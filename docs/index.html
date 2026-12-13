@@ -63,6 +63,13 @@
   footer .wrap{display:flex;gap:16px;flex-wrap:wrap}
   footer nav{margin-left:auto;display:flex;gap:16px}
   footer a{color:var(--muted)}
+  /* Feedback form (message-only, Google Forms) — scoped to #feedback */
+  #feedback label{display:block;font-weight:600;font-size:15px;margin-bottom:8px}
+  #feedback textarea{width:100%;box-sizing:border-box;background:var(--card);color:var(--ink);
+    border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:inherit;font-size:16px;
+    line-height:1.55;resize:vertical}
+  #feedback textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  #feedback button.btn{border:none;font-family:inherit;cursor:pointer;margin-top:12px}
 </style>
 </head>
 <body>
@@ -75,6 +82,7 @@
       <a href="#notebooks">Notebooks</a>
       <a href="#install">Install</a>
       <a href="#privacy">Privacy</a>
+      <a href="#feedback">Feedback</a>
       <a href="https://github.com/faisolkabir-sys/margin.opencode.v2">Source code</a>
     </nav>
   </div>
@@ -194,6 +202,19 @@
     </div>
   </section>
 
+  <section id="feedback">
+    <div class="wrap">
+      <h2>Tell us what you think</h2>
+      <p class="sub">Margin is a preview — your feedback decides what the next build fixes. Write it below and press Send; no account needed. (Only what you type here is sent.)</p>
+      <form action="https://docs.google.com/forms/d/e/1FAIpQLSeplV0Qj734UCas1hrDxy_EmbZYLxhmqFI7cH4o_anZjxFgHQ/formResponse" method="POST">
+        <label for="fb-message">Your feedback</label>
+        <textarea id="fb-message" name="entry.105834575" required rows="5" placeholder="What happened, or what would you like? (Margin version &amp; device helps too)"></textarea>
+        <button class="btn" type="submit">Send feedback</button>
+      </form>
+      <p class="fine">Prefer a public thread? <a href="https://github.com/faisolkabir-sys/margin.opencode.v2/issues/new?title=Feedback%3A+&amp;labels=feedback&amp;body=%23%23%20Feedback%0A%0AWhat%20were%20you%20trying%20to%20do%3F%0A%0AWhat%20happened%2C%20or%20what%20would%20you%20like%3F%0A%0AMargin%20version%20%26%20device%3A%20">Open a GitHub issue instead</a> (needs a free GitHub account).</p>
+    </div>
+  </section>
+
   <section id="privacy">
     <div class="wrap">
       <h2>Private by design</h2>
@@ -204,6 +225,7 @@
         <li>No account, no ads, no analytics, no tracking of any kind.</li>
         <li>Margin asks only for storage access, so it can open your PDFs and save your notes into them.</li>
         <li>Sharing happens only when you tap Share — you choose the app and the file.</li>
+        <li>Only if you use the feedback form above: what you type there is sent to Google Forms when you press Send, and stored in the maintainer's Google account. The Margin app itself still uploads nothing.</li>
         <li>This website is served by GitHub Pages; GitHub's own logging applies to page views, as with any GitHub site.</li>
       </ul>
     </div>
