@@ -1,12 +1,12 @@
 # Margin — PDF Reader & Notes for Android
 
-[![Build Margin APK](https://github.com/faisolkabir-sys/margin.opencode.v2/actions/workflows/build.yml/badge.svg)](https://github.com/faisolkabir-sys/margin.opencode.v2/actions/workflows/build.yml)
+[![Build Margin APK](https://github.com/margin-reader/margin.opencode.v2/actions/workflows/build.yml/badge.svg)](https://github.com/margin-reader/margin.opencode.v2/actions/workflows/build.yml)
 [![Licence: AGPL-3.0](https://img.shields.io/badge/Licence-AGPL--3.0-blue.svg)](COPYING)
 ![Android 5.1+](https://img.shields.io/badge/Android-5.1%2B-green.svg)
 
 **Read PDFs. Mark what matters. Keep your notes in the margin.**
 
-🌐 **Website:** [faisolkabir-sys.github.io/margin.opencode.v2](https://faisolkabir-sys.github.io/margin.opencode.v2/) — GitHub Pages, served from [`docs/index.html`](docs/index.html)
+🌐 **Website:** [margin-reader.github.io/margin.opencode.v2](https://margin-reader.github.io/margin.opencode.v2/) — GitHub Pages, served from [`docs/index.html`](docs/index.html)
 
 Margin is a fast, offline PDF reader for study, built natively for Android on **MuPDF 1.28.5**
 (`com.artifex.mupdf:fitz`) and on the ideas and project setup of Artifex's **mupdf-android-viewer**
@@ -28,7 +28,7 @@ App id `com.margin.reader`, Android 5.1+ (API 22).
 
 ## Download the preview
 
-1. Open the [latest pre-release](https://github.com/faisolkabir-sys/margin.opencode.v2/releases)
+1. Open the [latest pre-release](https://github.com/margin-reader/margin.opencode.v2/releases)
    and download `Margin.apk`.
 2. Open the file and allow installation if Android asks — or open any PDF from Files and
    choose **Open with Margin**.

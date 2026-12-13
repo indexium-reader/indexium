@@ -491,7 +491,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Feedback"',s)
         self.assertIn("R.drawable.ic_n_comment",s)
         self.assertIn("promptFeedbackBrowser()",s)
-        self.assertIn("https://faisolkabir-sys.github.io/margin.opencode.v2/#feedback",s)
+        self.assertIn("https://margin-reader.github.io/margin.opencode.v2/#feedback",s)
         self.assertIn("Intent.ACTION_VIEW",s)
         self.assertIn('"Open browser"',s)
         self.assertIn("No app can open this link",s)

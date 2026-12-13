@@ -17,7 +17,7 @@ class SettingsActivity : Activity() {
 
 	private companion object {
         const val REQ_NB_FOLDER = 33
-        const val FEEDBACK_URL = "https://faisolkabir-sys.github.io/margin.opencode.v2/#feedback"
+        const val FEEDBACK_URL = "https://margin-reader.github.io/margin.opencode.v2/#feedback"
     }
 
 	private lateinit var body: LinearLayout
