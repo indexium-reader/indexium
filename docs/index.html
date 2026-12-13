@@ -70,6 +70,121 @@
     line-height:1.55;resize:vertical}
   #feedback textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   #feedback button.btn{border:none;font-family:inherit;cursor:pointer;margin-top:12px}
+  /* App demo tour (scoped to #demo; palette vars mirror the prototype) */
+  #demo{--appground:#E9E6DF;--apppanel:#F7F5F0;--appaccent:#0F766E;--accent-soft:rgba(15,118,110,.13);--pink:#241d12;--wline:#e7dcc4;--wmuted:#6f6450;--waccent:#a8741a;--waccent-dark:#7d5510}
+/* ===== PROPOSED #demo section: every rule prefixed #demo (mirrors the plan) ===== */
+#demo .demo-layout{display:grid;grid-template-columns:340px 1fr;gap:30px;align-items:start}
+@media (max-width:700px){#demo .demo-layout{grid-template-columns:1fr}}
+#demo .phone{background:#221f1b;border-radius:36px;padding:10px;box-shadow:0 24px 60px rgba(28,27,25,.4);width:min(340px,92vw);margin:0 auto}
+#demo .screen{position:relative;background:var(--appground);border-radius:28px;overflow:hidden;height:520px;display:flex;flex-direction:column;font-size:14px;line-height:1.5;color:var(--pink)}
+#demo .scr{display:none;flex-direction:column;flex:1;min-height:0}
+#demo .scr.on{display:flex}
+#demo .appbar{display:flex;align-items:center;gap:8px;padding:12px 14px 6px;font-weight:700;font-size:15px}
+#demo .appbar .pgno{margin-left:auto;font-size:12px;color:var(--wmuted);font-weight:600}
+#demo .appscroll{flex:1;overflow:hidden;padding:8px 14px 12px}
+#demo .cont{display:flex;gap:12px;background:var(--apppanel);border:1px solid var(--wline);border-radius:14px;padding:12px;align-items:center;margin-bottom:14px}
+#demo .cover{width:52px;height:68px;border-radius:6px;flex:none;color:#fff;font-size:10px;font-weight:800;padding:7px;line-height:1.3}
+#demo .cont h4{margin:0 0 2px;font-size:14px}
+#demo .cont p{margin:0;color:var(--wmuted);font-size:12px}
+#demo .shelf{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#demo .shelf .cover{width:auto;height:84px;font-size:11px}
+#demo .shelf .cover.wide{grid-column:1/-1;height:58px}
+#demo .phonebtn{display:block;width:100%;background:var(--appaccent);color:#fff;font-weight:700;border-radius:12px;padding:12px;margin-top:12px;min-height:44px}
+#demo .phonebtn.secondary{background:var(--apppanel);color:var(--appaccent);border:2px solid var(--appaccent)}
+#demo .readerpage{position:relative;background:#fffdf8;color:#241d12;border-radius:8px;padding:16px 16px 20px;min-height:100%}
+#demo .readerpage h5{margin:0 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--waccent-dark)}
+#demo .readerpage p{margin:0 0 10px;font-size:13.5px}
+#demo .hl-target{border-radius:3px;padding:0 2px;transition:background .2s}
+#demo .hl-target.hint{outline:2px dotted var(--waccent);outline-offset:1px}
+#demo .hl-yellow{background:rgba(253,224,130,.8)}
+#demo .hl-green{background:rgba(134,239,172,.65)}
+#demo .hl-blue{background:rgba(147,197,253,.7)}
+#demo .hl-pink{background:rgba(249,168,212,.7)}
+#demo .sticky{position:absolute;top:12px;right:12px;width:150px;background:#fdf3b8;border:1px solid #e7d36a;border-radius:4px 14px 4px 14px;padding:10px 12px;font-size:12px;box-shadow:0 8px 20px rgba(0,0,0,.18);transform:rotate(2deg)}
+#demo .sticky b{display:block;font-size:11px;margin-bottom:2px}
+#demo .dock{display:flex;gap:6px;background:var(--apppanel);border-top:1px solid var(--wline);padding:8px 10px}
+#demo .dock button{flex:1;border-radius:10px;padding:7px 2px 5px;font-size:10.5px;font-weight:700;color:#4a4438;min-height:46px}
+#demo .dock button svg{display:block;margin:0 auto 2px}
+#demo .dock button.active{background:var(--accent-soft);color:var(--appaccent)}
+#demo .chips{display:flex;align-items:center;gap:8px;background:var(--apppanel);border-top:1px solid var(--wline);padding:8px 12px;font-size:12px;font-weight:700}
+#demo .swatch{width:34px;height:34px;border-radius:50%;border:3px solid transparent;min-height:34px}
+#demo .swatch.sel{border-color:var(--pink)}
+#demo .addnote{margin-left:auto;background:var(--appaccent);color:#fff;border-radius:999px;padding:9px 14px;font-size:12.5px;font-weight:700;min-height:40px}
+#demo .addnote:disabled{opacity:.45;cursor:default}
+#demo .split{display:grid;grid-template-columns:42% 58%;flex:1;min-height:0}
+#demo .split .mini{background:#fffdf8;padding:12px;font-size:11px;line-height:1.55;color:#241d12;border-right:1px solid var(--wline)}
+#demo .split .mini b{font-size:11px}
+#demo .notebook{background:#fffef9;padding:12px;font-size:13px;line-height:2.15;color:#2c4a73;
+  background-image:repeating-linear-gradient(transparent,transparent 27px,#d9e2ee 28px)}
+#demo .jumpchip{display:inline-block;background:var(--accent-soft);color:var(--appaccent);border:1px solid var(--appaccent);border-radius:999px;font-size:11.5px;font-weight:700;padding:5px 10px;margin:2px 0 6px}
+#demo .segctl{display:flex;background:#ddd6c6;border-radius:999px;padding:3px;margin:8px 14px 0}
+#demo .segctl button{flex:1;border-radius:999px;padding:8px 2px;font-size:12px;font-weight:700;min-height:38px}
+#demo .segctl button.on{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+/* step 5 · drag it in */
+#demo .srcbook{background:#fffdf8;border:1px solid var(--wline);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.55;margin-bottom:10px}
+#demo .srcbook p{margin:0}
+#demo .dragbtns{display:flex;gap:8px;margin-bottom:10px}
+#demo .dragbtn{flex:1;background:var(--apppanel);border:2px solid var(--appaccent);color:var(--appaccent);border-radius:12px;font-weight:700;font-size:13px;padding:10px 6px;min-height:44px}
+#demo .dragbtn:disabled{opacity:.4;cursor:default}
+#demo .dropzone{background-color:#fffef9;background-image:repeating-linear-gradient(transparent,transparent 27px,#d9e2ee 28px);border:1px solid var(--wline);border-radius:12px;padding:12px;min-height:150px}
+#demo .dropzone .dzlabel{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--wmuted);margin-bottom:8px}
+#demo .dropcard{background:#fff;border:1px solid var(--wline);border-radius:10px;padding:9px 11px;margin-bottom:9px;font-size:12.5px;line-height:1.5;box-shadow:0 3px 10px rgba(28,27,25,.08)}
+#demo .dropcard .jumpchip{margin:7px 0 0}
+#demo .capturethumb{height:56px;border-radius:8px;background:linear-gradient(135deg,#0F766E,#a8741a);color:#fff;font-size:12px;font-weight:700;padding:9px 11px;line-height:1.45}
+/* step 7 · paper & pages */
+#demo .seglabel{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--wmuted);margin:12px 2px 6px}
+#demo .miniseg{display:flex;background:#ddd6c6;border-radius:999px;padding:3px;gap:3px}
+#demo .miniseg button{flex:1;border-radius:999px;padding:8px 2px;font-size:12px;font-weight:700;min-height:38px}
+#demo .miniseg button.on{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+#demo .nbowner{font-size:12.5px;margin:8px 2px 0;color:#4a4438}
+#demo .paperpage{height:172px;border:1px solid var(--wline);border-radius:12px;padding:14px 16px;font-size:13.5px;line-height:28px;color:#2c4a73;margin-top:10px}
+#demo .paper-lined{background-color:#fffef9;background-image:repeating-linear-gradient(transparent,transparent 27px,#d9e2ee 28px)}
+#demo .paper-plain{background-color:#fffef9}
+#demo .paper-dotted{background-color:#fffef9;background-image:radial-gradient(#c3ccd8 1.2px,transparent 1.3px);background-size:18px 18px}
+#demo .paper-squared{background-color:#fffef9;background-image:linear-gradient(#e3e9f2 1px,transparent 1px),linear-gradient(90deg,#e3e9f2 1px,transparent 1px);background-size:24px 24px}
+#demo .pagerow{display:flex;justify-content:space-between;align-items:center;margin:10px 2px 0;font-size:12.5px;font-weight:700}
+#demo .pagerow button{width:42px;height:42px;border-radius:50%;background:var(--apppanel);border:1px solid var(--wline);font-weight:800;font-size:16px}
+#demo .pagerow button:disabled{opacity:.35;cursor:default}
+#demo .savestate{font-size:12.5px;color:var(--appaccent);font-weight:700;margin:10px 2px 0;min-height:18px}
+/* step 6 · floating capture */
+#demo .fabpill{margin:2px 14px 8px;background:var(--apppanel);border:1px solid var(--wline);border-radius:999px;padding:7px 12px;font-size:11.5px;font-weight:700;color:#4a4438}
+#demo .fabpill b{color:var(--appaccent)}
+#demo .fabstage{position:relative;flex:1;overflow:hidden;padding:10px 12px 12px;background:var(--appground);display:flex;flex-direction:column}
+#demo .fabstage>.readerpage{flex:1}
+#demo .fabbtn{position:absolute;right:18px;bottom:16px;width:56px;height:56px;border-radius:50%;background:#2b2620;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(0,0,0,.35);touch-action:none;transition:opacity .6s;z-index:6;cursor:grab}
+#demo .fabbtn:active{cursor:grabbing}
+#demo .fabbtn.faded{opacity:.45}
+#demo .capframe{position:absolute;left:14%;top:15%;width:62%;height:38%;border:2px solid #fff;border-radius:4px;box-shadow:0 0 0 999px rgba(22,19,16,.48);z-index:5}
+#demo .capframe i{position:absolute;width:15px;height:15px;border-radius:50%;background:#fff;border:3px solid var(--appaccent)}
+#demo .capframe i:nth-child(2){top:-10px;left:-10px}
+#demo .capframe i:nth-child(3){top:-10px;right:-10px}
+#demo .capframe i:nth-child(4){bottom:-10px;left:-10px}
+#demo .capframe i:nth-child(5){bottom:-10px;right:-10px}
+#demo .caplabel{position:absolute;left:8px;top:8px;background:rgba(43,38,32,.88);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:4px 9px}
+#demo .capbar{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:5px;flex-wrap:wrap;z-index:6}
+#demo .capbar button{flex:1 1 auto;background:#2b2620;color:#fff;border-radius:9px;font-size:11.5px;font-weight:700;padding:9px 4px;min-height:42px}
+#demo .capbar button.primary{background:var(--appaccent)}
+#demo .fabsaved{position:absolute;left:12px;right:12px;top:12px;z-index:7;background:#fff;border:1px solid var(--wline);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.5;box-shadow:0 10px 24px rgba(28,27,25,.2)}
+#demo .fabsaved .jumpchip{margin:7px 0 0}
+#demo .theme-day{--pgbg:#fffdf8;--pgink:#241d12}
+#demo .theme-sepia{--pgbg:#f4e9cf;--pgink:#3a2a12}
+#demo .theme-night{--pgbg:#2a251e;--pgink:#ece2cb}
+#demo .theme-black{--pgbg:#050505;--pgink:#f5f1e6}
+#demo .themed{background:var(--pgbg);color:var(--pgink)}
+#demo .themed h5{color:var(--waccent-dark)}
+#demo .themed .hl-target{color:inherit}
+#demo .tour-panel h3{margin:4px 0 6px;font-size:20px}
+#demo .tour-panel p{color:var(--wmuted);margin:0 0 14px;max-width:420px}
+#demo .dots{display:flex;gap:6px;margin:0 0 16px;flex-wrap:wrap}
+#demo .dots button{width:38px;height:38px;border-radius:50%;border:1.5px solid var(--wline);background:var(--card);font-weight:800;font-size:13px}
+#demo .dots button.on{background:var(--waccent);border-color:var(--waccent);color:#fff}
+#demo .dots button.done{background:var(--soft);color:var(--waccent-dark)}
+#demo .tour-nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#demo .tour-nav .btn{min-height:44px}
+#demo .tour-nav button.ghostbtn{border:2px solid var(--waccent);color:var(--waccent-dark);border-radius:10px;font-weight:700;padding:11px 18px;background:transparent;min-height:44px}
+#demo .tour-nav button:disabled{opacity:.4;cursor:default}
+#demo .stepmeta{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--waccent-dark);margin-bottom:2px}
+@media (prefers-reduced-motion: reduce){ #demo .scr{transition:none} }
 </style>
 </head>
 <body>
@@ -146,6 +261,225 @@
       </div>
     </div>
   </section>
+
+  <section id="demo"><div class="wrap">
+              <h2>Try a taster tour</h2>
+              <p class="sub">No install, no account — tap through eight moments in Margin. This is a miniature mock with a made-up book page, not a screenshot.</p>
+
+              <div class="demo-layout">
+                <div class="phone"><div class="screen">
+
+                  <!-- STEP 1 · LIBRARY -->
+                  <div class="scr on" id="scr1">
+                    <div class="appbar">Library <span class="pgno">Recent · All · ★</span></div>
+                    <div class="appscroll">
+                      <div class="cont">
+                        <div class="cover" style="background:#0F766E">HOW MEMORY WORKS</div>
+                        <div><h4>Continue reading</h4><p>How Memory Works · p.42 of 128<br>Notebook beside this book ✓</p></div>
+                      </div>
+                      <div class="shelf">
+                        <div class="cover wide" style="background:#7d5510">STUDY SKILLS — a fictional shelf</div>
+                        <div class="cover" style="background:#33526e">WORLD HISTORY</div>
+                        <div class="cover" style="background:#6e335e">FRENCH NOTES</div>
+                      </div>
+                      <button type="button" class="phonebtn" data-goto="2">Open book →</button>
+                      <p style="font-size:11.5px;color:#6f6450;margin:10px 2px 0">Demo books are invented covers — no real PDFs.</p>
+                    </div>
+                  </div>
+
+                  <!-- STEP 2 · READER -->
+                  <div class="scr" id="scr2">
+                    <div class="appbar">‹ How Memory Works <span class="pgno">42 / 128</span></div>
+                    <div class="appscroll">
+                      <div class="readerpage">
+                        <h5>Chapter 4 · How memory sticks</h5>
+                        <p>Learning lasts when practice is spaced out and retrieval feels a little effortful. Reading a page once, even carefully, leaves only a faint trace.</p>
+                        <p>What you do <em>after</em> reading decides what survives. Testing yourself changes the memory itself, not just your confidence about it.</p>
+                        <p>Short, regular sessions beat one long cram — the gaps are where consolidation happens.</p>
+                      </div>
+                    </div>
+                    <div class="dock">
+                      <button type="button" id="dockHighlight" data-goto="3" aria-label="Highlight tool">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.5-4.5L21 4l-1-1-9.5 9.5L12 14l1.5 1.5"/></svg>Highlight</button>
+                      <button type="button" aria-label="Pen (demo)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 3l4 4L8 20l-5 1 1-5z"/></svg>Pen</button>
+                      <button type="button" aria-label="Sticky note (demo)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8L3 21l1.9-5.7a8.4 8.4 0 0 1 4.7-7.6A8.5 8.5 0 0 1 21 11.5z"/></svg>Note</button>
+                      <button type="button" aria-label="Notebook (demo)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/></svg>Notebook</button>
+                    </div>
+                  </div>
+
+                  <!-- STEP 3 · HIGHLIGHT & NOTE -->
+                  <div class="scr" id="scr3">
+                    <div class="appbar">‹ How Memory Works <span class="pgno">42 / 128</span></div>
+                    <div class="appscroll">
+                      <div class="readerpage">
+                        <h5>Chapter 4 · How memory sticks</h5>
+                        <p>Learning lasts when practice is spaced out and retrieval feels a little effortful.</p>
+                        <p><span class="hl-target hint" id="hlTarget3">Repeated practice strengthens recall far more than re-reading a page.</span></p>
+                        <p>Short, regular sessions beat one long cram — the gaps are where consolidation happens.</p>
+                        <div class="sticky hidden" id="sticky3"><b>✎ My summary</b>Space it out. Test myself, don't re-read.</div>
+                      </div>
+                    </div>
+                    <div class="chips">Colour:
+                      <button type="button" class="swatch sel" data-colour="yellow" aria-label="Yellow highlight" style="background:#fde68a"></button>
+                      <button type="button" class="swatch" data-colour="green" aria-label="Green highlight" style="background:#86efac"></button>
+                      <button type="button" class="swatch" data-colour="blue" aria-label="Blue highlight" style="background:#93c5fd"></button>
+                      <button type="button" class="swatch" data-colour="pink" aria-label="Pink highlight" style="background:#f9a8d4"></button>
+                      <button type="button" class="addnote" id="addNoteBtn">Add note</button>
+                    </div>
+                    <div class="dock" style="padding-top:2px">
+                      <button type="button" class="active" aria-label="Highlight tool active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.5-4.5L21 4l-1-1-9.5 9.5L12 14l1.5 1.5"/></svg>Highlight</button>
+                      <button type="button" aria-label="Pen (demo)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 3l4 4L8 20l-5 1 1-5z"/></svg>Pen</button>
+                      <button type="button" aria-label="Sticky note (demo)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8L3 21l1.9-5.7a8.4 8.4 0 0 1 4.7-7.6A8.5 8.5 0 0 1 21 11.5z"/></svg>Note</button>
+                      <button type="button" data-goto="4" aria-label="Open notebook"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/></svg>Notebook</button>
+                    </div>
+                  </div>
+
+                  <!-- STEP 4 · NOTEBOOK BESIDE BOOK -->
+                  <div class="scr" id="scr4">
+                    <div class="appbar">Notebook — beside the book <span class="pgno">p.42</span></div>
+                    <div class="split">
+                      <div class="mini"><b>Book · p.42</b><br><br>Repeated practice strengthens recall far more than re-reading.<br><br>Short, regular sessions beat one long cram.</div>
+                      <div class="notebook">
+                        Key idea: test<br>myself, don't just<br>re-read. Space it out.<br>
+                        <button type="button" class="jumpchip" id="jumpChip">↩ Book · p.42</button><br>
+                        Summarise in my<br>own words → done ✓<br>
+                        <span style="font-size:11px;color:#5b6b82">Autosaves as you write.</span>
+                      </div>
+                    </div>
+                    <div style="padding:0 14px 14px;background:#E9E6DF">
+                      <button type="button" class="phonebtn" data-goto="5">See what you can drag in →</button>
+                    </div>
+                  </div>
+
+                  <!-- STEP 5 · DRAG IT IN (new notebook mock) -->
+                  <div class="scr" id="scr5">
+                    <div class="appbar">Drag it into the notebook <span class="pgno">Book · p.42</span></div>
+                    <div class="appscroll">
+                      <div class="srcbook">
+                        <p>From the book: “<span class="hl-target">Repeated practice strengthens recall far more than re-reading a page.</span>” — drag this highlight in, or capture the clip:</p>
+                      </div>
+                      <div class="dragbtns">
+                        <button type="button" class="dragbtn" id="dragHlBtn">＋ Highlight</button>
+                        <button type="button" class="dragbtn" id="dragCapBtn">＋ Capture</button>
+                      </div>
+                      <div class="dropzone" aria-live="polite">
+                        <div class="dzlabel">Notebook page — dragged-in pieces</div>
+                        <div class="dropcard">Key idea: test myself, don't just re-read.<br><button type="button" class="jumpchip js-jump">↩ Book · p.42</button></div>
+                        <div class="dropcard hidden" id="dropHlCard">“Repeated practice strengthens recall far more than re-reading.”<br><button type="button" class="jumpchip js-jump">↩ Book · p.42</button></div>
+                        <div class="dropcard hidden" id="dropCapCard"><div class="capturethumb">Captured clip · book page<br>(mock thumbnail)</div><button type="button" class="jumpchip js-jump">↩ Book · p.42 · capture</button></div>
+                      </div>
+                    </div>
+                    <div style="padding:0 14px 14px;background:#E9E6DF">
+                      <button type="button" class="phonebtn" data-goto="6">Floating capture →</button>
+                    </div>
+                  </div>
+
+                  <!-- STEP 6 · FLOATING CAPTURE (new) -->
+                  <div class="scr" id="scr6">
+                    <div class="appbar">Floating capture <span class="pgno">42 / 128</span></div>
+                    <div class="fabpill">Settings › Tools · Floating capture button — <b>On</b> (off by default)</div>
+                    <div class="fabstage" id="fabStage">
+                      <div class="readerpage">
+                        <h5>Chapter 4 · How memory sticks</h5>
+                        <p>Learning lasts when practice is spaced out and retrieval feels a little effortful.</p>
+                        <p><span class="hl-target">Repeated practice strengthens recall far more than re-reading a page.</span></p>
+                        <p>Short, regular sessions beat one long cram — the gaps are where consolidation happens.</p>
+                      </div>
+                      <div class="fabsaved hidden" id="fabSaved"><b>✓ Clip saved to Notebook</b> — exactly the frame you chose.<br><button type="button" class="jumpchip js-jump">↩ Book · p.42 · capture</button></div>
+                      <div class="capframe hidden" id="capFrame"><span class="caplabel">Capture frame</span><i></i><i></i><i></i><i></i></div>
+                      <button type="button" class="fabbtn" id="fabBtn" aria-label="Floating capture button (demo — drag or tap)">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/><circle cx="12" cy="12" r="3.2"/></svg>
+                      </button>
+                      <div class="capbar hidden" id="capBar" role="group" aria-label="Capture actions (demo)">
+                        <button type="button" data-cap="copy">Copy</button>
+                        <button type="button" data-cap="note">Note</button>
+                        <button type="button" data-cap="picture">Picture</button>
+                        <button type="button" data-cap="notebook" class="primary">Notebook</button>
+                        <button type="button" data-cap="share">Share</button>
+                        <button type="button" data-cap="save">Save</button>
+                        <button type="button" data-cap="cancel" aria-label="Cancel capture">✕</button>
+                      </div>
+                    </div>
+                    <div class="dock">
+                      <button type="button" aria-label="Highlight (demo)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.5-4.5L21 4l-1-1-9.5 9.5L12 14l1.5 1.5"/></svg>Highlight</button>
+                      <button type="button" aria-label="Pen (demo)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17 3l4 4L8 20l-5 1 1-5z"/></svg>Pen</button>
+                      <button type="button" aria-label="Sticky note (demo)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8L3 21l1.9-5.7a8.4 8.4 0 0 1 4.7-7.6A8.5 8.5 0 0 1 21 11.5z"/></svg>Note</button>
+                      <button type="button" aria-label="Notebook (demo)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/></svg>Notebook</button>
+                    </div>
+                    <div style="padding:0 14px 14px;background:#E9E6DF">
+                      <button type="button" class="phonebtn" data-goto="7">Paper &amp; pages →</button>
+                    </div>
+                  </div>
+
+                  <!-- STEP 7 · PAPER & PAGES (new notebook mock) -->
+                  <div class="scr" id="scr7">
+                    <div class="appbar">Notebook pages <span class="pgno">Autosaves</span></div>
+                    <div class="appscroll">
+                      <div class="seglabel" style="margin-top:2px">This notebook belongs to</div>
+                      <div class="miniseg" role="group" aria-label="Notebook belongs to (demo)">
+                        <button type="button" data-mode="book" class="on" aria-pressed="true">This book</button>
+                        <button type="button" data-mode="subject" aria-pressed="false">Subject</button>
+                      </div>
+                      <p class="nbowner" id="nbOwner">Notebook for <b>How Memory Works</b> — one per book</p>
+                      <div class="paperpage paper-lined" id="paperPage"><span id="paperText">Key idea: test myself, don't just re-read. Space it out, then summarise in my own words.</span></div>
+                      <div class="pagerow">
+                        <button type="button" id="paperPrev" aria-label="Previous notebook page" disabled>‹</button>
+                        <span id="paperNo">Page 1 of 3</span>
+                        <button type="button" id="paperNext" aria-label="Next notebook page">›</button>
+                      </div>
+                      <div class="seglabel">Paper</div>
+                      <div class="miniseg" role="group" aria-label="Paper style (demo)">
+                        <button type="button" data-paper="plain" aria-pressed="false">Plain</button>
+                        <button type="button" data-paper="lined" class="on" aria-pressed="true">Lined</button>
+                        <button type="button" data-paper="dotted" aria-pressed="false">Dotted</button>
+                        <button type="button" data-paper="squared" aria-pressed="false">Squared</button>
+                      </div>
+                      <p class="savestate" id="saveState">✓ Autosaved</p>
+                    </div>
+                    <div style="padding:0 14px 14px;background:#E9E6DF">
+                      <button type="button" class="phonebtn" data-goto="8">Page colour →</button>
+                    </div>
+                  </div>
+
+                  <!-- STEP 8 · PAGE COLOUR -->
+                  <div class="scr" id="scr8">
+                    <div class="appbar">‹ How Memory Works <span class="pgno">42 / 128</span></div>
+                    <div class="segctl" role="group" aria-label="Page colour (demo)">
+                      <button type="button" class="themebtn on" data-theme="day" aria-pressed="true">Day</button>
+                      <button type="button" class="themebtn" data-theme="sepia" aria-pressed="false">Sepia</button>
+                      <button type="button" class="themebtn" data-theme="night" aria-pressed="false">Night</button>
+                      <button type="button" class="themebtn" data-theme="black" aria-pressed="false">Black</button>
+                    </div>
+                    <div class="appscroll" style="padding-top:10px">
+                      <div class="readerpage themed theme-day" id="colourPage">
+                        <h5>Chapter 4 · How memory sticks</h5>
+                        <p>Learning lasts when practice is spaced out and retrieval feels a little effortful.</p>
+                        <p><span class="hl-target" id="hlTarget8">Repeated practice strengthens recall far more than re-reading a page.</span></p>
+                        <p>Short, regular sessions beat one long cram.</p>
+                      </div>
+                      <a class="phonebtn" id="dlBtn" style="text-decoration:none;text-align:center" href="https://github.com/faisolkabir-sys/margin.opencode.v2/releases/download/latest/Margin.apk">Tour done — get Margin ↓</a>
+                    </div>
+                  </div>
+
+                </div></div>
+
+                <div class="tour-panel">
+                  <div class="stepmeta" id="stepMeta">Step 1 of 8 · Library</div>
+                  <h3 id="stepTitle">Your library remembers</h3>
+                  <p id="stepText" aria-live="polite">Continue reading picks up mid-book, and every book can keep its own notebook beside it. Tap <b>Open book</b> in the phone — or use Next.</p>
+                  <div class="dots" id="dots" role="group" aria-label="Tour steps"></div>
+                  <div class="tour-nav">
+                    <button type="button" class="ghostbtn" id="demoBack" disabled>← Back</button>
+                    <button type="button" class="btn" id="demoNext">Next →</button>
+                    <button type="button" class="ghostbtn" id="demoRestart">Restart</button>
+                  </div>
+                  <p class="fine" id="demoStatus" aria-live="polite">Tap <b>Open book</b> inside the phone to start the tour — or use Next.</p>
+                  <p class="fine">Fictional book &amp; notes. In the real app this all works offline, inside your own PDFs — nothing to sign up for.</p>
+                  <p class="fine">Without JavaScript this section shows Step 1 as a static picture. No autoplay, ever.</p>
+                </div>
+              </div>
+
+            </div></section>
 
   <section id="notebooks" style="background:var(--soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
     <div class="wrap">
@@ -258,5 +592,312 @@
   </div>
 </footer>
 
+<script>
+"use strict";
+(function(){
+  const demo = document.getElementById("demo");
+  const $  = (s, r) => (r||demo).querySelector(s);
+  const $$ = (s, r) => Array.from((r||demo).querySelectorAll(s));
+
+  const STEPS = [
+    { meta:"Step 1 of 8 · Library", title:"Your library remembers",
+      text:"Continue reading picks up mid-book, and every book can keep its own notebook beside it. Tap Open book in the phone — or use Next." },
+    { meta:"Step 2 of 8 · Reader", title:"A quiet page, tools at hand",
+      text:"The page is just your PDF. The dock holds Highlight, Pen, Note and more — nothing leaves the device. Tap the Highlight tool in the phone." },
+    { meta:"Step 3 of 8 · Highlight & note", title:"Mark it, note it — in the PDF",
+      text:"Tap a colour to highlight the outlined sentence, then Add note to pin a sticky summary. Highlights saved into the file are standard PDF annotations other apps can open." },
+    { meta:"Step 4 of 8 · Notebook beside the book", title:"Notes sit beside the page",
+      text:"The notebook opens next to the book and autosaves as you write. Every captured piece keeps a jump-back chip — tap ↩ Book · p.42 in the phone, then Next for what you can drag in." },
+    { meta:"Step 5 of 8 · Drag it in", title:"Drag highlights & captures in",
+      text:"Tap ＋ Highlight and ＋ Capture: each lands in the notebook as its own card with a jump-back chip to p.42. Nothing is detached from its page — the chip is the way back." },
+    { meta:"Step 6 of 8 · Floating capture", title:"Capture from anywhere",
+      text:"The floating capture button sits over the page — drag it anywhere, or tap it to frame a clip. Tap Notebook in the capture bar and the clip lands in your notebook. Idle, it fades; touch it and it returns. (In the real app: Settings › Tools, off by default.)" },
+    { meta:"Step 7 of 8 · Paper & pages", title:"Paper, pages, autosave",
+      text:"Switch the paper (Plain / Lined / Dotted / Squared), flip This book ↔ Subject, and turn pages with ‹ ›. Every change saves continuously — there is no export step." },
+    { meta:"Step 8 of 8 · Page colour", title:"Read your way, per book",
+      text:"Day, Sepia, Night or Black — remembered per book, and your highlight stays visible in all of them. Try Night, then Restart to replay the tour." }
+  ];
+
+  const PAPER_PAGES = [
+    "Key idea: test myself, don't just re-read. Space it out, then summarise in my own words.",
+    "Question for next session: which of today's highlights can I recall without looking?",
+    "Plan: three short sessions this week. Test first — re-read only what I missed."
+  ];
+
+  const state = { step:1, colour:"yellow", highlighted:false, noted:false, theme:"day",
+                  paper:"lined", nbMode:"book", paperIdx:0, draggedHl:false, draggedCap:false,
+                  fabCaptured:false };
+  const toastEl = $("#demoStatus");
+  const statusEl = $("#demoStatus");
+  let toastTimer = null;
+  function toast(msg){ toastEl.textContent = msg; toastEl.classList.add("show");
+    clearTimeout(toastTimer); toastTimer = setTimeout(()=>toastEl.classList.remove("show"), 3000); }
+  function status(html){ statusEl.innerHTML = html; }
+
+  // step dots
+  const dotsWrap = $("#dots");
+  STEPS.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = String(i+1);
+    b.setAttribute("aria-label", "Go to step " + (i+1) + ": " + s.title);
+    b.addEventListener("click", () => goTo(i+1));
+    dotsWrap.appendChild(b);
+  });
+  const dots = $$("button", dotsWrap);
+
+  function syncHighlights(){
+    $$(".hl-target").forEach(el => {
+      el.classList.toggle("hint", !state.highlighted && el.id === "hlTarget3");
+      ["yellow","green","blue","pink"].forEach(c => el.classList.toggle("hl-" + c, state.highlighted && state.colour === c));
+    });
+    $$(".swatch").forEach(b => b.classList.toggle("sel", b.dataset.colour === state.colour));
+    const st = $("#sticky3");
+    if (st) st.classList.toggle("hidden", !state.noted);
+    const add = $("#addNoteBtn");
+    if (add){ add.disabled = state.noted; add.textContent = state.noted ? "Note added ✓" : "Add note"; }
+  }
+
+  function goTo(n){
+    state.step = Math.max(1, Math.min(STEPS.length, n));
+    for (let i = 1; i <= STEPS.length; i++) $("#scr" + i).classList.toggle("on", i === state.step);
+    const s = STEPS[state.step - 1];
+    $("#stepMeta").textContent = s.meta;
+    $("#stepTitle").textContent = s.title;
+    $("#stepText").innerHTML = s.text;
+    dots.forEach((d, i) => {
+      d.classList.toggle("on", i === state.step - 1);
+      d.classList.toggle("done", i < state.step - 1);
+      if (i === state.step - 1) d.setAttribute("aria-current", "step"); else d.removeAttribute("aria-current");
+    });
+    $("#demoBack").disabled = state.step === 1;
+    $("#demoNext").textContent = state.step === STEPS.length ? "Finish ✓" : "Next →";
+    syncHighlights();
+    if (state.step === 6) scheduleFabFade();
+    else { clearTimeout(fabFadeTimer); closeCapture(); }
+  }
+
+  function markSaving(){
+    const el = $("#saveState"); if (!el) return;
+    el.textContent = "Saving…";
+    setTimeout(() => { el.textContent = "✓ Autosaved"; }, 400);
+  }
+  function applyPaper(p, silent){
+    state.paper = p;
+    const pg = $("#paperPage"); if (pg) pg.className = "paperpage paper-" + p;
+    $$("[data-paper]").forEach(b => {
+      const on = b.dataset.paper === p;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    if (!silent){ markSaving(); toast("Paper: " + p); }
+  }
+  function setNbMode(m, silent){
+    state.nbMode = m;
+    const owner = $("#nbOwner");
+    if (owner) owner.innerHTML = (m === "subject")
+      ? "Notebook for <b>Study Skills</b> — one per subject, shared across its books"
+      : "Notebook for <b>How Memory Works</b> — one per book";
+    $$("[data-mode]").forEach(b => {
+      const on = b.dataset.mode === m;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    if (!silent){ markSaving(); toast(m === "subject" ? "Notebook now follows the subject" : "Notebook now follows this book"); }
+  }
+  function setPaperPage(i){
+    state.paperIdx = Math.max(0, Math.min(PAPER_PAGES.length - 1, i));
+    const t = $("#paperText"), no = $("#paperNo");
+    if (t) t.textContent = PAPER_PAGES[state.paperIdx];
+    if (no) no.textContent = "Page " + (state.paperIdx + 1) + " of " + PAPER_PAGES.length;
+    const prev = $("#paperPrev"), next = $("#paperNext");
+    if (prev) prev.disabled = state.paperIdx === 0;
+    if (next) next.disabled = state.paperIdx === PAPER_PAGES.length - 1;
+  }
+
+  function resetTour(){
+    state.colour = "yellow"; state.highlighted = false; state.noted = false; state.theme = "day";
+    state.draggedHl = false; state.draggedCap = false;
+    const cp = $("#colourPage");
+    if (cp) cp.className = "readerpage themed theme-day";
+    $$(".themebtn").forEach(b => {
+      const on = b.dataset.theme === "day";
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    const dh = $("#dropHlCard"), dc = $("#dropCapCard");
+    if (dh) dh.classList.add("hidden");
+    if (dc) dc.classList.add("hidden");
+    const bh = $("#dragHlBtn"), bc = $("#dragCapBtn");
+    if (bh) bh.disabled = false;
+    if (bc) bc.disabled = false;
+    applyPaper("lined", true);
+    setNbMode("book", true);
+    setPaperPage(0);
+    const sv = $("#saveState"); if (sv) sv.textContent = "✓ Autosaved";
+    resetFab();
+    goTo(1);
+  }
+
+  $("#demoBack").addEventListener("click", () => goTo(state.step - 1));
+  $("#demoRestart").addEventListener("click", () => { resetTour(); toast("Tour restarted — highlight and note cleared"); });
+  $("#demoNext").addEventListener("click", () => {
+    if (state.step === STEPS.length){ toast("Tour complete"); status("<b>Tour complete.</b> On the live page this button links to the real preview APK. Restart replays the tour."); return; }
+    goTo(state.step + 1);
+  });
+
+  // in-phone actions that advance the tour
+  $$("[data-goto]").forEach(b => b.addEventListener("click", () => {
+    goTo(parseInt(b.dataset.goto, 10));
+    if (b.id === "dockHighlight") status("<b>Highlight tool:</b> now pick a colour — each tap restyles the same sentence, and the choice is remembered if you navigate away and back.");
+  }));
+
+  // step 3 interactions
+  $$(".swatch").forEach(b => b.addEventListener("click", () => {
+    state.colour = b.dataset.colour; state.highlighted = true; syncHighlights();
+    toast("Highlighted in " + state.colour + " (demo state persisted across steps)");
+  }));
+  $("#addNoteBtn").addEventListener("click", () => {
+    state.noted = true; syncHighlights();
+    toast("Sticky note pinned to the page (demo)");
+    status("<b>Note pinned.</b> Now open the Notebook from the dock — or press Next — to see the same idea beside the book.");
+  });
+
+  // step 4 jump-back chip
+  $("#jumpChip").addEventListener("click", () => {
+    toast("In the real app this chip jumps straight back to Book · p.42");
+    status("<b>Jump-back chip:</b> in the real app this returns to the exact highlighted passage. Press Next to drag highlights and captures into the notebook.");
+  });
+
+  // step 5 · drag it in
+  $("#dragHlBtn").addEventListener("click", () => {
+    state.draggedHl = true; state.highlighted = true; syncHighlights();
+    $("#dropHlCard").classList.remove("hidden");
+    $("#dragHlBtn").disabled = true;
+    toast("Highlight dragged into the notebook — chip kept ↩ p.42");
+    status("<b>Highlight landed.</b> It keeps its jump-back chip to p.42. Try ＋ Capture next, or Next for paper &amp; pages.");
+  });
+  $("#dragCapBtn").addEventListener("click", () => {
+    state.draggedCap = true;
+    $("#dropCapCard").classList.remove("hidden");
+    $("#dragCapBtn").disabled = true;
+    toast("Capture clip dragged into the notebook — chip kept ↩ p.42");
+    status("<b>Capture landed.</b> Clips, text and highlights all keep their chips. Press Next to change the paper itself.");
+  });
+  $$(".js-jump").forEach(b => b.addEventListener("click", () => {
+    toast("Demo: this chip jumps straight back to Book · p.42");
+  }));
+
+  // step 7 · paper & pages
+  $$("[data-paper]").forEach(b => b.addEventListener("click", () => applyPaper(b.dataset.paper, false)));
+  $$("[data-mode]").forEach(b => b.addEventListener("click", () => setNbMode(b.dataset.mode, false)));
+  $("#paperPrev").addEventListener("click", () => { setPaperPage(state.paperIdx - 1); markSaving(); });
+  $("#paperNext").addEventListener("click", () => { setPaperPage(state.paperIdx + 1); markSaving(); });
+
+  // step 6 · floating capture (56dp capture button: drag / tap / idle fade)
+  let capOpen = false;
+  let fabFadeTimer = null;
+  let fabDragged = false;
+  const fabDrag = { active:false, moved:false, startX:0, startY:0, origL:0, origT:0 };
+  function scheduleFabFade(){
+    clearTimeout(fabFadeTimer);
+    fabFadeTimer = setTimeout(() => {
+      const b = $("#fabBtn");
+      if (b && state.step === 6 && !capOpen) b.classList.add("faded");
+    }, 2500);
+  }
+  function openCapture(){
+    const fab = $("#fabBtn"); if (!fab || capOpen) return;
+    capOpen = true;
+    clearTimeout(fabFadeTimer);
+    fab.classList.remove("faded");
+    fab.style.display = "none"; /* real app: overlay added last covers the button */
+    $("#capFrame").classList.remove("hidden");
+    $("#capBar").classList.remove("hidden");
+    toast("Capture frame open — tap Notebook to save the clip, ✕ to cancel");
+    status("<b>Capture frame:</b> in the real app this frame is draggable/resizable over the page snapshot. Tap <b>Notebook</b> to save the clip into the notebook, or <b>✕</b> to cancel.");
+  }
+  function closeCapture(){
+    capOpen = false;
+    const fr = $("#capFrame"), bar = $("#capBar"), fab = $("#fabBtn");
+    if (fr) fr.classList.add("hidden");
+    if (bar) bar.classList.add("hidden");
+    if (fab) fab.style.display = "";
+  }
+  function resetFab(){
+    clearTimeout(fabFadeTimer);
+    state.fabCaptured = false;
+    closeCapture();
+    const saved = $("#fabSaved"); if (saved) saved.classList.add("hidden");
+    const fab = $("#fabBtn");
+    if (fab){ fab.style.left = ""; fab.style.top = ""; fab.style.right = ""; fab.style.bottom = "";
+              fab.classList.remove("faded"); }
+  }
+  const fabBtn = $("#fabBtn"), fabStage = $("#fabStage");
+  if (fabBtn && fabStage){
+    fabBtn.addEventListener("pointerdown", (e) => {
+      clearTimeout(fabFadeTimer);
+      fabBtn.classList.remove("faded");
+      fabDrag.active = true; fabDrag.moved = false;
+      fabDrag.startX = e.clientX; fabDrag.startY = e.clientY;
+      fabDrag.origL = fabBtn.offsetLeft; fabDrag.origT = fabBtn.offsetTop;
+      try { fabBtn.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+    fabBtn.addEventListener("pointermove", (e) => {
+      if (!fabDrag.active) return;
+      const dx = e.clientX - fabDrag.startX, dy = e.clientY - fabDrag.startY;
+      if (!fabDrag.moved && Math.hypot(dx, dy) > 6) fabDrag.moved = true;
+      if (!fabDrag.moved) return;
+      const maxL = Math.max(8, fabStage.clientWidth - fabBtn.offsetWidth - 8);
+      const maxT = Math.max(8, fabStage.clientHeight - fabBtn.offsetHeight - 52); /* keep above where the dock sits */
+      fabBtn.style.right = "auto"; fabBtn.style.bottom = "auto";
+      fabBtn.style.left = Math.max(8, Math.min(maxL, fabDrag.origL + dx)) + "px";
+      fabBtn.style.top = Math.max(8, Math.min(maxT, fabDrag.origT + dy)) + "px";
+    });
+    const endDrag = () => {
+      if (!fabDrag.active) return;
+      fabDrag.active = false;
+      if (fabDrag.moved){ fabJustDragged(); scheduleFabFade(); }
+    };
+    function fabJustDragged(){ fabDragged = true; }
+    fabBtn.addEventListener("pointerup", endDrag);
+    fabBtn.addEventListener("pointercancel", endDrag);
+    fabBtn.addEventListener("click", () => {
+      if (fabDragged){ fabDragged = false; return; } /* release after a drag is not a tap */
+      openCapture();
+    });
+  }
+  $$("#scr6 [data-cap]").forEach(b => b.addEventListener("click", () => {
+    const act = b.dataset.cap;
+    if (act === "cancel"){
+      closeCapture(); scheduleFabFade();
+      toast("Capture cancelled — back to reading, button intact");
+      return;
+    }
+    closeCapture();
+    if (act === "notebook"){
+      state.fabCaptured = true;
+      $("#fabSaved").classList.remove("hidden");
+      toast("Clip saved to Notebook ✓ — chip kept ↩ p.42");
+      status("<b>Clip saved.</b> In the real app the Notebook action stores the clip in the notebook beside this book. Press Next for paper &amp; pages.");
+    } else {
+      toast(b.textContent + " — in the real app this finishes the capture");
+    }
+    scheduleFabFade();
+  }));
+
+  // step 8 page colour
+  $$(".themebtn").forEach(b => b.addEventListener("click", () => {
+    state.theme = b.dataset.theme;
+    $("#colourPage").className = "readerpage themed theme-" + state.theme;
+    $$(".themebtn").forEach(x => {
+      const on = x === b;
+      x.classList.toggle("on", on); x.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    toast("Page colour: " + state.theme + (state.highlighted ? " — highlight still visible ✓" : " (highlight it in step 3 to see it survive every mode)"));
+  }));
+  /* Step 8 download is a real link in the markup. */
+
+  resetTour();
+  status("Tap <b>Open book</b> inside the phone to start the tour — or use Next.");
+
+})();
+</script>
 </body>
 </html>
