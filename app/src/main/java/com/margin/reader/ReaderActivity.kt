@@ -768,7 +768,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				gravity = Gravity.CENTER_VERTICAL
 				setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 4f), 0)
 				val r = Ui.dpf(c, 10f)
-				background = if (active) Ui.round(Ui.PANEL, 0f).apply { cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) } else Ui.ripple(null, r)
+				background = when {
+					d.notebookTabId != null && d.notebookTabId == highlightedTabId && !active -> Ui.round(Ui.ACCENT_SOFT, r, Ui.dp(c, 1f), Ui.ACCENT)
+					active -> Ui.round(Ui.PANEL, 0f).apply { cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
+					else -> Ui.ripple(null, r)
+				}
 				isClickable = true
 				setOnClickListener { activate(d) }
 				setOnLongClickListener { v -> tabMenu(v, d); true }
@@ -4559,6 +4563,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	/** Floating vs docked (either side) — most call sites only care about that distinction. */
 	private val noteFloat: Boolean get() = notePlace == Store.PLACE_FLOAT
 	private var notebookClosing = false
+	/** Intents queued while a notebook is closing/saving, drained when the close finishes. */
+	private val afterNotebookClosed = ArrayList<() -> Unit>()
+	private var notebookSaveToastShown = false
+	/** Notebook tab chip to highlight briefly (it is already open as a tab). */
+	private var highlightedTabId: String? = null
 	private var floatX = Float.NaN
 	private var floatY = Float.NaN
 	private lateinit var noteResize: View
@@ -5201,7 +5210,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	/** Shows notebook [nb] (opens its file if another notebook, or none, was open). */
 	private fun showNotebook(nb: Store.Notebook, then: (() -> Unit)? = null, page: Int = -1) {
-		if (notebookClosing) { toast("Notebook is saving; try again shortly"); return }
+		if (notebookClosing) {
+			afterNotebookClosed.add { showNotebook(nb, then, page) }
+			if (!notebookSaveToastShown) { notebookSaveToastShown = true; toast("Saving notebook…") }
+			return
+		}
 		Store.setLastNotebookId(this, nb.id)
 		Thread { Notebooks.sweepStale(applicationContext) }.start()
 		val have = noteDoc
@@ -5211,6 +5224,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			if (have.opened) { activateNotebook(); then?.invoke() }
 			return
 		}
+		val tabDoc = docs.firstOrNull { it.notebookTabId == nb.id && it !== noteDoc }
+		if (tabDoc != null) { promptNotebookAlreadyInTab(nb, tabDoc, then, page); return }
 		shutNotebook {
 			val f = try { Notebooks.file(this, nb.id) } catch (t: Throwable) { toast("Could not locate this notebook: ${t.message}"); return@shutNotebook }
 			if (!f.isFile || f.length() <= 0L) { toast("Notebook file is missing or empty; it was not replaced"); return@shutNotebook }
@@ -5242,6 +5257,34 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 	}
 
+	/** Highlights a notebook's tab chip briefly and scrolls it into view. */
+	private fun highlightNotebookTab(d: Doc) {
+		highlightedTabId = d.notebookTabId
+		renderTabs()
+		val idx = docs.indexOf(d)
+		if (idx >= 0) tabRow.post { tabRow.getChildAt(idx)?.let { tabScroll.requestChildRectangleOnScreen(tabRow, android.graphics.Rect(it.left, it.top, it.right, it.bottom), false) } }
+		main.postDelayed({ if (highlightedTabId == d.notebookTabId) { highlightedTabId = null; renderTabs() } }, 1800)
+	}
+
+	/** The notebook to open floating is already open as a tab: prompt instead of starting a second engine for the same file. */
+	private fun promptNotebookAlreadyInTab(nb: Store.Notebook, tabDoc: Doc, then: (() -> Unit)?, page: Int) {
+		highlightNotebookTab(tabDoc)
+		AlertDialog.Builder(this, Ui.dialogStyle(this))
+			.setTitle(nb.name + " is already open in a tab")
+			.setMessage("Opening it here as well can't work while its tab is open. Switch to its tab, or open a new notebook instead — choose another in the picker.")
+			.setPositiveButton("Switch to tab") { _, _ ->
+				if (page >= 0) tabDoc.book?.page = page
+				then?.invoke()
+				activate(tabDoc)
+			}
+			.setNeutralButton("Open new notebook…") { _, _ ->
+				val b = bookDoc()?.book
+				if (b == null) toast("Open a PDF first") else chooseNotebook(b, null)
+			}
+			.setNegativeButton("Cancel", null)
+			.show()
+	}
+
 	private fun showNotebookPane() {
 		closePopup()
 		if (!noteFloat && panel.visibility == View.VISIBLE) closePanel()
@@ -5259,8 +5302,16 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	}
 
 	/** Saves and closes the open notebook file (the pane stays), then runs [then]. */
+	/** Runs intents queued while a notebook was closing (after the current close's own callback). */
+	private fun drainAfterNotebookClosed() {
+		notebookSaveToastShown = false
+		if (afterNotebookClosed.isEmpty()) return
+		val pending = afterNotebookClosed.toList(); afterNotebookClosed.clear()
+		pending.forEach { it() }
+	}
+
 	private fun shutNotebook(then: () -> Unit) {
-		if (notebookClosing) return
+		if (notebookClosing) { afterNotebookClosed.add(then); return }
 		if (notebookExportPreparing) { toast("Preparing notebook export; try again shortly"); return }
 		val d = noteDoc
 		if (d == null) { then(); return }
@@ -5273,7 +5324,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			notePages.clearAll()
 			noteDoc = null; noteNb = null
 			d.engine = null
-			fun closed() { notebookClosing = false; notePages.readOnly = false; if (!destroying) then() }
+			fun closed() { notebookClosing = false; notePages.readOnly = false; if (!destroying) { then(); drainAfterNotebookClosed() } }
 			if (e == null) closed() else e.close { closed() }
 		}
 		notebookClosing = true
@@ -5284,6 +5335,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			if (err != null) {
 				notebookClosing = false; notePages.readOnly = false
 				e.log("notebook save failed: $err"); toast("Notebook not closed: $err"); showNotebookPane()
+				if (!destroying) drainAfterNotebookClosed()
 			} else finishClose()
 		}
 	}
@@ -5758,6 +5810,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				sendToTarget(text, pic, page, rect, direct); return
 			}
 			showSendTargetPopup(b, targets, text, pic, page, rect); return
+		}
+		if (forceTargetId != null && noteNb?.id != forceTargetId) {
+			val tabDoc = docs.firstOrNull { it.notebookTabId == forceTargetId && it !== noteDoc }
+			val tabNb = tabDoc?.let { Store.notebooks(this).firstOrNull { n -> n.id == forceTargetId } }
+			if (tabDoc != null && tabNb != null) { sendToTarget(text, pic, page, rect, SendTarget(tabNb, tabDoc, true)); return }
 		}
 		if (!notesOpen() || noteDoc?.opened != true) {
 			if (forceTargetId != null) {

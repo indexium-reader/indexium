@@ -214,7 +214,8 @@ class PdfEngine(private val ctx: Context) {
 				} else {
 					privateNotebook(uri)?.let { f ->
 						val lock = notebookLocks.computeIfAbsent(f.canonicalPath) { java.util.concurrent.Semaphore(1) }
-						lock.acquire(); notebookLock = lock
+						if (!lock.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS)) throw java.io.IOException("Notebook is already open elsewhere")
+						notebookLock = lock
 					}
 					val path = if (uri.scheme == "file") uri.path ?: "" else uri.toString()
 					d = Document.openDocument(path)
