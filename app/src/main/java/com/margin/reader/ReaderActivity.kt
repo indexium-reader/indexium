@@ -3052,7 +3052,10 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		// only their typing display is stood in (applyBase/spanned displayBg).
 		if (t is EditTarget.NewObj) {
 			edStyle.color = Ui.readableOn(edStyle.color, pages.paperColor)
-			for (sp in edStyle.spans) if (sp.type == 'c') sp.v = Ui.readableOn(sp.v, pages.paperColor)
+			for (si in edStyle.spans.indices) {
+				val sp = edStyle.spans[si]
+				if (sp.type == 'c') edStyle.spans[si] = TSpan(sp.start, sp.end, sp.type, Ui.readableOn(sp.v, pages.paperColor))
+			}
 		}
 		inlineExisting = if (t is EditTarget.Existing) t.an.id else 0
 		if (inlineExisting != 0) applyFilter()
@@ -5649,7 +5652,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val ex = PdfEngine.Extras(link, true, null, emptyList(), emptyList(), null)
 		val w = Notebooks.W - 72f
 		val est = if (pic != null) minOf(300f, w) * pic.height / maxOf(1, pic.width) + 8f else 18f + text.length / 90f * 14f
-		fun openAsPane() { showNotebook(nb) { sendToNotebook(text, pic, page, rect, null, nb.id) } }
+		fun openAsPane() { showNotebook(nb, then = { sendToNotebook(text, pic, page, rect, null, nb.id) }) }
 		val d = target.doc
 		if (d == null) { openAsPane(); return }
 		if (target.inTab) {

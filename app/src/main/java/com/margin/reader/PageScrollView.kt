@@ -2231,8 +2231,8 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				axisLock = 0
 				hlPendChar = -1; hlPendPage = -1
 				val tt = ev.getToolType(0)
-				if (tt == MotionEvent.TOOL_TYPE_STYLUS || tt == MotionEvent.TOOL_TYPE_ERASER) Store.setStylusSeen(ctx, true)
-				fingerNav = Store.stylusSeen(ctx) && tt == MotionEvent.TOOL_TYPE_FINGER &&
+				if (tt == MotionEvent.TOOL_TYPE_STYLUS || tt == MotionEvent.TOOL_TYPE_ERASER) Store.setStylusSeen(context, true)
+				fingerNav = Store.stylusSeen(context) && tt == MotionEvent.TOOL_TYPE_FINGER &&
 					(tool == Tool.HIGHLIGHTER || tool == Tool.PEN || tool == Tool.HPEN || tool == Tool.SHAPE || tool == Tool.ERASER)
 				downX = ev.x; downY = ev.y
 				if (startOwnDrag(ev)) {
