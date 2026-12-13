@@ -22,12 +22,15 @@ jobs:
       - name: Accept Android SDK licenses
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
+      - name: Install Android SDK 34
+        run: "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
       - name: Build release APK
-        run: gradle --no-daemon :app:assembleRelease
+        run: ./gradlew --no-daemon :app:assembleRelease
 
       - name: Collect APK
         run: |
@@ -40,15 +43,11 @@ jobs:
           name: Margin-apk
           path: Margin.apk
 
-      # Preview publishing: the rolling `latest` tag is published as a
-      # pre-release with the notes in docs/releases/preview.md (see
-      # docs/PUBLISHING.md). For a stable release, set prerelease: false,
-      # restore make_latest: true, and replace the body file.
-      - name: Publish preview release
+      - name: Publish latest release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Margin 1.0.1 — Preview build (native Android)
-          prerelease: true
-          body_path: docs/releases/preview.md
+          name: Margin native (latest build)
+          prerelease: false
+          make_latest: true
           files: Margin.apk
