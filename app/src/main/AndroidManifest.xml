@@ -5,6 +5,7 @@
 	<!-- Only for saving screenshots to Pictures on Android 9 and older (the Fire HD 10). -->
 	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+	<uses-permission android:name="android.permission.READ_MEDIA_DOCUMENTS" />
 
 	<application
 		android:label="Margin"
