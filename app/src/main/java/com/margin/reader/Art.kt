@@ -32,6 +32,22 @@ class ColSpan(val c: Int) : CharacterStyle() {
 	override fun updateDrawState(tp: TextPaint) { tp.color = c }
 }
 
+/**
+ * A colour part drawn in [shown] but saved as [saved]: used only inside the
+ * editors, where the true colour would vanish on the surface being typed on
+ * (e.g. black text in the Dark note panel). [TextStyle.fromSpanned] reads back
+ * [saved], so what reaches the PDF is untouched.
+ */
+class DisplayColSpan(val shown: Int, val saved: Int) : CharacterStyle() {
+	override fun updateDrawState(tp: TextPaint) { tp.color = shown }
+}
+
+/** The span to draw colour [c] on ground [bg]: true colour, or readable stand-in (see [DisplayColSpan]). */
+fun colourSpan(c: Int, bg: Int): Any {
+	val shown = Ui.readableOn(c, bg)
+	return if (shown == c) ColSpan(c) else DisplayColSpan(shown, c)
+}
+
 /** Bold on or off for a part. */
 class BoldSpan(val on: Boolean) : MetricAffectingSpan() {
 	override fun updateDrawState(tp: TextPaint) = apply(tp)
@@ -107,13 +123,21 @@ class TextStyle(
 
 	private fun esc(t: String) = t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br/>")
 
-	/** [text] with this style's parts as Android spans; [k] turns points into drawing units. */
-	fun spanned(text: String, k: Float = 1f): SpannableString {
+	/**
+	 * [text] with this style's parts as Android spans; [k] turns points into drawing units.
+	 * With [displayBg] given (editing/preview surfaces only), a colour part that
+	 * would vanish on that ground is drawn readable via [DisplayColSpan] while
+	 * still saving as itself; without it, spans are the true colours (the page).
+	 */
+	fun spanned(text: String, k: Float = 1f, displayBg: Int? = null): SpannableString {
 		val sp = SpannableString(text)
 		for (s in spans) {
 			val a = s.start.coerceIn(0, text.length); val b = s.end.coerceIn(0, text.length)
 			if (a >= b) continue
-			val span: Any = when (s.type) { 'c' -> ColSpan(s.v); 'b' -> BoldSpan(s.v == 1); 'i' -> ItalSpan(s.v == 1); else -> PtSpan(s.v, k) }
+			val span: Any = when (s.type) {
+				'c' -> if (displayBg == null) ColSpan(s.v) else colourSpan(s.v, displayBg)
+				'b' -> BoldSpan(s.v == 1); 'i' -> ItalSpan(s.v == 1); else -> PtSpan(s.v, k)
+			}
 			sp.setSpan(span, a, b, Spanned.SPAN_EXCLUSIVE_INCLUSIVE)
 		}
 		return sp
@@ -142,6 +166,7 @@ class TextStyle(
 				val a = s.getSpanStart(x); val b = s.getSpanEnd(x)
 				if (a < 0 || b <= a) continue
 				when (x) {
+					is DisplayColSpan -> st.spans.add(TSpan(a, b, 'c', x.saved))
 					is ColSpan -> st.spans.add(TSpan(a, b, 'c', x.c))
 					is BoldSpan -> st.spans.add(TSpan(a, b, 'b', if (x.on) 1 else 0))
 					is ItalSpan -> st.spans.add(TSpan(a, b, 'i', if (x.on) 1 else 0))

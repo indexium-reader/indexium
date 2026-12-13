@@ -19,6 +19,7 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -183,10 +184,15 @@ object Sheets {
 	}
 
 
-/** A simple colour picker: swatches plus a hex code.
- *  With [applyOnSwatch] (tool-strip dot editing) tapping a swatch applies and closes
- *  immediately, like GoodNotes; otherwise swatches just preview and OK confirms. */
-	fun pickColour(a: Activity, title: String, initial: Int, applyOnSwatch: Boolean = false, done: (Int) -> Unit) {
+/** A simple colour picker: swatches, a hex code and an opacity slider.
+ *  The returned colour carries the slider's alpha (100% by default, as before);
+ *  [PdfEngine] writes it as the annotation's PDF opacity for standard
+ *  annotations. With [applyOnSwatch] (tool-strip dot editing) tapping a swatch
+ *  applies and closes immediately, like GoodNotes; otherwise swatches just
+ *  preview and OK confirms.
+ *  [showOpacity] can hide the slider (the text‑colour picker does: PDF rich
+ *  text carries RGB only, so an alpha there would be lost in other viewers). */
+	fun pickColour(a: Activity, title: String, initial: Int, applyOnSwatch: Boolean = false, showOpacity: Boolean = true, done: (Int) -> Unit) {
 		val c = a
 		val swatches = intArrayOf(
 			0xFFFFD60A.toInt(), 0xFFFFEB3B.toInt(), 0xFFFFE58A.toInt(), 0xFFFF9F0A.toInt(), 0xFFFF6B5E.toInt(), 0xFFFF3B30.toInt(),
@@ -194,7 +200,10 @@ object Sheets {
 			0xFF4AA3FF.toInt(), 0xFFA9D4F5.toInt(), 0xFF64D2FF.toInt(), 0xFF30D5C8.toInt(), 0xFF0F766E.toInt(), 0xFF34C759.toInt(),
 			0xFFA8E6B8.toInt(), 0xFF00E676.toInt(), 0xFF8E8E93.toInt(), 0xFFA2845E.toInt(), 0xFF1C1B19.toInt(), 0xFFD7263D.toInt()
 		)
-		var chosen = initial
+		// Opacity % from the initial colour's alpha (0 = unset legacy colour → opaque).
+		var opacityPct = if (!showOpacity) 100 else Color.alpha(initial).let { if (it == 0) 100 else it * 100 / 255 }
+		fun withOpacity(rgb: Int): Int = ((opacityPct * 255 + 50) / 100 shl 24) or (rgb and 0xFFFFFF)
+		var chosen = withOpacity(initial)
 		val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 20f), Ui.dp(c, 10f), Ui.dp(c, 20f), 0) }
 		val preview = View(c).apply { background = Ui.round(chosen, Ui.dpf(c, 10f), 1, Ui.LINE) }
 		val hex = Ui.styleEditText(EditText(c)).apply {
@@ -203,14 +212,26 @@ object Sheets {
 			inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 		}
 		var star: TextView? = null
-		fun set(col: Int, fromHex: Boolean) {
-			chosen = col or 0xFF000000.toInt()
+		var slider: SeekBar? = null
+		var pctLabel: TextView? = null
+		fun set(col: Int, fromHex: Boolean, adoptAlpha: Boolean = false) {
+			// Favourite/recent swatches carry their own opacity: adopt it. Plain
+			// swatches and hex keep the slider's current opacity for the new RGB.
+			if (adoptAlpha && showOpacity) {
+				val a = Color.alpha(col)
+				if (a in 1..254) {
+					opacityPct = (a * 100 + 127) / 255
+					slider?.progress = opacityPct
+					pctLabel?.text = opacityPct.toString() + "%"
+				}
+			}
+			chosen = withOpacity(col)
 			preview.background = Ui.round(chosen, Ui.dpf(c, 10f), 1, Ui.LINE)
 			if (!fromHex) hex.setText(String.format("#%06X", chosen and 0xFFFFFF))
 			star?.text = if (Store.favouriteColours(c).contains(chosen)) "★" else "☆"
 		}
 		fun finish(col: Int) {
-			val v = col or 0xFF000000.toInt()
+			val v = withOpacity(col)
 			val r = Store.recentColours(c)
 			r.remove(v); r.add(0, v)
 			Store.setRecentColours(c, r.take(12))
@@ -226,7 +247,7 @@ object Sheets {
 				rrow!!.addView(View(c).apply {
 					background = Ui.ripple(Ui.round(col, Ui.dpf(c, 14f), 1, Ui.LINE), Ui.dpf(c, 14f))
 					isClickable = true
-					setOnClickListener { set(col, false); if (applyOnSwatch) { finish(chosen); dlg?.dismiss() } }
+					setOnClickListener { set(col, false, true); if (applyOnSwatch) { finish(chosen); dlg?.dismiss() } }
 				}, LinearLayout.LayoutParams(0, Ui.dp(c, 30f), 1f).apply { setMargins(Ui.dp(c, 3f), Ui.dp(c, 3f), Ui.dp(c, 3f), Ui.dp(c, 3f)) })
 			}
 		}
@@ -250,7 +271,7 @@ object Sheets {
 			contentDescription = "Favourite this colour"
 			setOnClickListener {
 				val favs = Store.favouriteColours(c)
-				val v = chosen or 0xFF000000.toInt()
+				val v = chosen
 				if (v in favs) favs.remove(v) else favs.add(0, v)
 				Store.setFavouriteColours(c, favs)
 				text = if (v in favs) "★" else "☆"
@@ -258,6 +279,31 @@ object Sheets {
 		}
 		hr.addView(star!!)
 		box.addView(hr)
+		// Opacity: the chosen colour's alpha, previewed on the swatch above.
+		pctLabel = Ui.text(c, opacityPct.toString() + "%", 12f, Ui.INK).apply { minWidth = Ui.dp(c, 40f); gravity = Gravity.END }
+		slider = SeekBar(c).apply {
+			max = 100; progress = opacityPct
+			progressTintList = android.content.res.ColorStateList.valueOf(Ui.ACCENT)
+			thumbTintList = android.content.res.ColorStateList.valueOf(Ui.ACCENT)
+			setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+				override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+					opacityPct = progress
+					pctLabel?.text = progress.toString() + "%"
+					chosen = withOpacity(chosen)
+					preview.background = Ui.round(chosen, Ui.dpf(c, 10f), 1, Ui.LINE)
+					star?.text = if (Store.favouriteColours(c).contains(chosen)) "★" else "☆"
+				}
+				override fun onStartTrackingTouch(sb: SeekBar?) {}
+				override fun onStopTrackingTouch(sb: SeekBar?) {}
+			})
+		}
+		if (showOpacity) box.addView(LinearLayout(c).apply {
+			orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+			setPadding(0, Ui.dp(c, 10f), 0, 0)
+			addView(Ui.text(c, "Opacity", 12f, Ui.MUTED).apply { setPadding(0, 0, Ui.dp(c, 12f), 0) })
+			addView(slider!!, Ui.lp(0, Ui.WRAP, 1f))
+			addView(pctLabel!!)
+		})
 		hex.addTextChangedListener(object : TextWatcher {
 			override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
 			override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}

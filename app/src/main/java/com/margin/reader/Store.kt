@@ -311,6 +311,13 @@ object Store {
 	fun themeMode(ctx: Context) = prefs(ctx).getInt("themeMode", THEME_LIGHT).coerceIn(THEME_LIGHT, THEME_SYSTEM)
 	fun setThemeMode(ctx: Context, m: Int) = prefs(ctx).edit().putInt("themeMode", m.coerceIn(THEME_LIGHT, THEME_SYSTEM)).apply()
 
+	/** A stylus has touched this device (shared by both reader panes, kept across
+	 *  launches): from then on a finger navigates in the pen tools and only the
+	 *  stylus draws — the GoodNotes/Samsung Notes split. Touch‑only devices never
+	 *  set it, so finger drawing keeps working there. */
+	fun stylusSeen(ctx: Context) = prefs(ctx).getBoolean("stylusSeen", false)
+	fun setStylusSeen(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("stylusSeen", v).apply()
+
 	fun hideBars(ctx: Context) = prefs(ctx).getBoolean("hideBars", true)
 	fun setHideBars(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("hideBars", v).apply()
 
@@ -525,11 +532,6 @@ object Store {
 	/** Tool-dock position: 0 in the bottom bar, 1 as a vertical dock on the left edge. */
 	fun toolDockPos(ctx: Context) = prefs(ctx).getInt("toolDockPos", 0).coerceIn(0, 1)
 	fun setToolDockPos(ctx: Context, v: Int) = prefs(ctx).edit().putInt("toolDockPos", v.coerceIn(0, 1)).apply()
-
-	/** Bottom-bar size scale on top of the automatic device sizing: 0 Compact, 1 Standard, 2 Large.
-	 *  Scales dock icons/labels/tile heights and the horizontal slider row. */
-	fun toolDockSize(ctx: Context) = prefs(ctx).getInt("toolDockSize", 1).coerceIn(0, 2)
-	fun setToolDockSize(ctx: Context, v: Int) = prefs(ctx).edit().putInt("toolDockSize", v.coerceIn(0, 2)).apply()
 
 	/** The height new stamps get (the last size used), in points. */
 	fun stampH(ctx: Context) = prefs(ctx).getFloat("stampH", 24f)

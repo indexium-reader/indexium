@@ -201,8 +201,6 @@ class SettingsActivity : Activity() {
 		box.addView(Sheets.segment(c, arrayOf("Horizontal (bottom)", "Vertical (right edge)"), if (Store.sliderVertical(c)) 1 else 0) { Store.setSliderVertical(c, it == 1) })
 		box.addView(Ui.text(c, "Tool dock position", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
 		box.addView(Sheets.segment(c, arrayOf("Bottom", "Left edge"), Store.toolDockPos(c)) { Store.setToolDockPos(c, it) })
-		box.addView(Ui.text(c, "Bottom bar size — auto-adjusts to the screen; this scales the dock and the slider row", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
-		box.addView(Sheets.segment(c, arrayOf("Compact", "Standard", "Large"), Store.toolDockSize(c)) { Store.setToolDockSize(c, it) })
 		box.addView(Ui.text(c, "Layout for PDFs opened for the first time (the layout button at the top changes the open PDF: layout, page colour)", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
 		box.addView(Sheets.segment(c, arrayOf("Scroll", "Single page", "Two pages"), Store.defaultLayout(c)) { Store.setDefaultLayout(c, it) })
 		box.addView(Ui.text(c, "Default page colour for PDFs opened for the first time", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })

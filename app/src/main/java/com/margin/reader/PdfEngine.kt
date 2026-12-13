@@ -897,8 +897,12 @@ class PdfEngine(private val ctx: Context) {
 			}
 		} catch (_: Throwable) { }
 		val c = try { a.color } catch (_: Throwable) { null }
-		val rgb = if (c != null && c.size >= 3) Color.rgb((c[0] * 255).toInt(), (c[1] * 255).toInt(), (c[2] * 255).toInt())
-			else if (c != null && c.size == 1) Color.rgb((c[0] * 255).toInt(), (c[0] * 255).toInt(), (c[0] * 255).toInt())
+		// Fold the annotation's PDF opacity back into the colour's alpha, so
+		// translucent highlights/strokes keep their transparency in Margin
+		// (dots, previews, copies) instead of coming back opaque.
+		val alpha = Math.round(opacityOf(a) * 255f)
+		val rgb = if (c != null && c.size >= 3) Color.argb(alpha, (c[0] * 255).toInt(), (c[1] * 255).toInt(), (c[2] * 255).toInt())
+			else if (c != null && c.size == 1) Color.argb(alpha, (c[0] * 255).toInt(), (c[0] * 255).toInt(), (c[0] * 255).toInt())
 			else Color.YELLOW
 		val contents = try { a.contents ?: "" } catch (_: Throwable) { "" }
 		val obj = Obj.parse(str(o, Obj.KEY), contents)
@@ -937,6 +941,31 @@ class PdfEngine(private val ctx: Context) {
 	}
 
 	private fun rgbFloats(rgb: Int) = floatArrayOf(Color.red(rgb) / 255f, Color.green(rgb) / 255f, Color.blue(rgb) / 255f)
+
+	/** An annotation's PDF opacity (1 when it can't be read). Via [Reflect] so a
+	 *  MuPDF rename degrades to opaque instead of breaking the build. */
+	private fun opacityOf(a: PDFAnnotation): Float {
+		val v = Reflect.callOrNull(a, "getOpacity")
+		return if (v is Number) v.toFloat().coerceIn(0f, 1f) else 1f
+	}
+
+	/** A colour's alpha as a 0–1 opacity; alpha 0 (unset/legacy colours) counts as opaque. */
+	private fun alphaOf(rgb: Int): Float {
+		val a = Color.alpha(rgb)
+		return if (a == 0) 1f else a / 255f
+	}
+
+	/**
+	 * Writes a standard annotation's colour and transparency. The alpha of
+	 * [rgb] (from the picker's opacity slider) becomes the PDF opacity (CA),
+	 * always set — including back to 1 — so recolouring a translucent
+	 * annotation opaque clears its old transparency. Not for Margin objects:
+	 * their appearance bitmap already carries alpha (see writeObj).
+	 */
+	private fun setColourAlpha(a: PDFAnnotation, rgb: Int) {
+		a.setColor(rgbFloats(rgb))
+		try { a.setOpacity(alphaOf(rgb)) } catch (_: Throwable) { }
+	}
 
 	/** One undoable step (MuPDF's journal). */
 	private fun <T> op(name: String, body: () -> T): T {
@@ -1001,7 +1030,7 @@ class PdfEngine(private val ctx: Context) {
 		ex: Extras? = null, onDone: (List<Annot>?, Int) -> Unit) = edit(page, "Mark text", onDone) { pg ->
 		val a = pg.createAnnotation(type)
 		a.setQuadPoints(quads.map { Quad(it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7]) }.toTypedArray())
-		a.setColor(rgbFloats(rgb))
+		setColourAlpha(a, rgb)
 		if (!note.isNullOrEmpty()) writeText(a, note, st)
 		addPics(a, pics)
 		applyExtras(a, ex)
@@ -1013,7 +1042,7 @@ class PdfEngine(private val ctx: Context) {
 	fun recolor(page: Int, id: Int, rgb: Int, onDone: (List<Annot>?, Int) -> Unit) = edit(page, "Colour", onDone) { pg ->
 		val a = findAnnot(pg, id) ?: throw IllegalStateException("note not found")
 		val o = readOne(a)?.obj
-		if (o != null) { o.color = rgb; writeObj(pg, a, o) } else { a.setColor(rgbFloats(rgb)); upd(a); id }
+		if (o != null) { o.color = rgb; writeObj(pg, a, o) } else { setColourAlpha(a, rgb); upd(a); id }
 	}
 
 	/** Turns a highlight into an underline or back (a new annotation with the same quads, colour and note). */
@@ -1023,6 +1052,7 @@ class PdfEngine(private val ctx: Context) {
 		val n = pg.createAnnotation(nt)
 		n.setQuadPoints(a.quadPoints)
 		n.setColor(a.color)
+		try { n.setOpacity(opacityOf(a)) } catch (_: Throwable) { }
 		val ct = a.contents
 		if (!ct.isNullOrEmpty()) writeText(n, ct, TextStyle.parse(str(a.getObject(), TextStyle.KEY)))
 		copyPics(a, n)
@@ -1059,7 +1089,7 @@ class PdfEngine(private val ctx: Context) {
 		val a = pg.createAnnotation(PDFAnnotation.TYPE_TEXT)
 		a.setRect(Rect(x, y, x + 40f, y + 40f))
 		try { a.setIcon(icon) } catch (_: Throwable) { }
-		a.setColor(rgbFloats(rgb))
+		setColourAlpha(a, rgb)
 		writeText(a, text, st)
 		addPics(a, pics)
 		applyExtras(a, ex)
@@ -1070,7 +1100,7 @@ class PdfEngine(private val ctx: Context) {
 
 	fun setIcon(page: Int, id: Int, icon: String, rgb: Int?, onDone: (List<Annot>?, Int) -> Unit) = edit(page, "Icon", onDone) { pg ->
 		val a = findAnnot(pg, id) ?: throw IllegalStateException("note not found")
-		a.setIcon(icon); if (rgb != null) a.setColor(rgbFloats(rgb)); upd(a); id
+		a.setIcon(icon); if (rgb != null) setColourAlpha(a, rgb); upd(a); id
 	}
 
 	/** A reply to a note: a hidden note that points at it (the PDF "in reply to" link, as Adobe does). */
@@ -1238,6 +1268,8 @@ class PdfEngine(private val ctx: Context) {
 				a.setRect(Rect(r.left, r.top, r.right, r.bottom))
 				try { a.setDefaultAppearance("Helv", o.style.pt.toFloat(), rgbFloats(o.style.color)) } catch (_: Throwable) { }
 				writeText(a, o.text, o.style)
+				// No setColourAlpha here: the appearance bitmap below already
+				// carries the colour's alpha; CA would apply it a second time.
 				a.setColor(rgbFloats(o.color))
 				try { a.setBorderWidth(if (o.kind == Obj.TYPEWRITER) 0f else 0.9f) } catch (_: Throwable) { }
 				// Where the text box sits inside the annotation (for apps that redraw it).
@@ -1263,6 +1295,7 @@ class PdfEngine(private val ctx: Context) {
 			} else {
 				a.setRect(Rect(r.left, r.top, r.right, r.bottom))
 				a.setContents(if (o.kind == Obj.STAMP) o.label else o.text)
+				// As above: stamp image carries alpha, CA would double it.
 				a.setColor(rgbFloats(o.color))
 				po.put(Obj.KEY, o.json())
 				a.setStampImage(img)
@@ -1365,7 +1398,7 @@ class PdfEngine(private val ctx: Context) {
 			val sz = if (s > 20) s.toFloat() else maxOf(r.y1 - r.y0, r.x1 - r.x0)
 			na.setRect(Rect(newX, newY, newX + sz, newY + sz))
 			try { na.setIcon(r0.icon) } catch (_: Throwable) { }
-			na.setColor(rgbFloats(r0.color))
+			setColourAlpha(na, r0.color)
 			writeText(na, a.contents, r0.style)
 			copyPics(a, na); copyKeys(a, na)
 			if (s > 20) na.getObject().put(SIZE, s)
@@ -1373,21 +1406,21 @@ class PdfEngine(private val ctx: Context) {
 		} else if (a.type == PDFAnnotation.TYPE_INK) {
 			val na = pgTo.createAnnotation(PDFAnnotation.TYPE_INK)
 			for (st in r0.ink) na.addInkList(Array(st.size / 2) { k -> tr(st[k * 2], st[k * 2 + 1]) })
-			na.setColor(rgbFloats(r0.color))
+			setColourAlpha(na, r0.color)
 			copyPics(a, na); copyKeys(a, na)
 			stamp(na); upd(na); nid = idOf(na)
 		} else if (a.type == PDFAnnotation.TYPE_LINE) {
 			val l = r0.line ?: throw IllegalStateException("no line")
 			val na = pgTo.createAnnotation(PDFAnnotation.TYPE_LINE)
 			na.setLine(tr(l[0], l[1]), tr(l[2], l[3]))
-			na.setColor(rgbFloats(r0.color))
+			setColourAlpha(na, r0.color)
 			copyKeys(a, na)
 			stamp(na); upd(na); nid = idOf(na)
 		} else if (a.type == PDFAnnotation.TYPE_SQUARE || a.type == PDFAnnotation.TYPE_CIRCLE) {
 			val na = pgTo.createAnnotation(a.type)
 			val r = a.rect
 			na.setRect(Rect(newX, newY, newX + (r.x1 - r.x0), newY + (r.y1 - r.y0)))
-			na.setColor(rgbFloats(r0.color))
+			setColourAlpha(na, r0.color)
 			copyKeys(a, na)
 			stamp(na); upd(na); nid = idOf(na)
 		} else throw IllegalStateException("this annotation cannot move to another page")
@@ -1616,7 +1649,10 @@ class PdfEngine(private val ctx: Context) {
 		a.addInkList(pts)
 		a.setColor(rgbFloats(rgb))
 		a.setBorderWidth(width)
-		if (opacity < 1f) a.setOpacity(opacity)
+		// The caller's base opacity (pen 1, freehand highlighter 0.35) scaled by
+		// the picked colour's own alpha from the opacity slider.
+		val eff = opacity * alphaOf(rgb)
+		if (eff < 1f) a.setOpacity(eff)
 		stamp(a)
 		upd(a)
 		idOf(a)
@@ -1633,7 +1669,7 @@ class PdfEngine(private val ctx: Context) {
 			a.setLine(com.artifex.mupdf.fitz.Point(x0, y0), com.artifex.mupdf.fitz.Point(x1, y1))
 			if (kind == 3) a.setLineEndingStyles(PDFAnnotation.LINE_ENDING_NONE, PDFAnnotation.LINE_ENDING_CLOSED_ARROW)
 		}
-		a.setColor(rgbFloats(rgb))
+		setColourAlpha(a, rgb)
 		a.setBorderWidth(width)
 		stamp(a)
 		upd(a)
@@ -1686,7 +1722,7 @@ class PdfEngine(private val ctx: Context) {
 		try { a.setIcon("Paperclip") } catch (_: Throwable) { }
 		a.setFilespec(fs)
 		a.setContents(meta.name)
-		a.setColor(rgbFloats(rgb))
+		setColourAlpha(a, rgb)
 		stamp(a)
 		upd(a)
 		idOf(a)

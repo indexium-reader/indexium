@@ -45,7 +45,8 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		/** The text selection or the selected note changed or moved (or went away). */
 		fun onSelectionChanged()
 		fun onHighlighterDone(page: Int, quads: List<FloatArray>)
-		fun onStroke(page: Int, stroke: FloatArray, highlighter: Boolean)
+		/** A finished pen stroke; [byFinger] is true when a finger (not stylus/mouse) drew it. */
+		fun onStroke(page: Int, stroke: FloatArray, highlighter: Boolean, byFinger: Boolean)
 		fun onShape(page: Int, kind: Int, x0: Float, y0: Float, x1: Float, y1: Float)
 		fun onErase(page: Int, ids: List<Int>)
 		fun onErasePartial(page: Int, path: FloatArray, radius: Float)
@@ -214,6 +215,9 @@ class PageScrollView(ctx: Context) : View(ctx) {
 	private var magnifier: Magnifier? = null
 	private var stroke = ArrayList<Float>()
 	private var strokePage = -1
+	/** The stroke being drawn came from a finger (not stylus/mouse): on touch‑only
+	 *  devices a scroll‑like finger drag is recognised from this at lift. */
+	private var strokeByFinger = false
 	private val erasing = LinkedHashSet<Int>()
 	private var erasePage = -1
 	private var eraseX = 0f
@@ -245,9 +249,9 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		engine?.setDrawFilter(0, emptySet()) { redrawAll() }
 	}
 	private var multiTouch = false
-	/** A stylus has touched the screen: from then on a finger scrolls and only the stylus draws. */
-	private var stylusSeen = false
-	/** This finger sequence navigates even though a drawing tool is active (stylus-only drawing). */
+	/** This finger sequence navigates even though a drawing tool is active: a stylus
+	 *  has been seen on this device ([Store.stylusSeen], shared by both panes and
+	 *  kept across launches), so only the stylus draws and fingers scroll. */
 	private var fingerNav = false
 	/** One-finger scroll with a tool active: 0 undecided, 1 horizontal, 2 vertical. */
 	private var axisLock = 0
@@ -267,6 +271,9 @@ class PageScrollView(ctx: Context) : View(ctx) {
 
 	private val bmPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
 	private val paperPaint = Paint()
+
+	/** The paper colour currently shown (Day/Sepia/Night/Black): the ground on-page text is read against. */
+	val paperColor: Int get() = paperPaint.color
 	private val hitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66F2B33D }
 	private val selPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (Ui.ACCENT and 0x00FFFFFF) or 0x40000000 }
 	private val toolPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1085,20 +1092,27 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				if (an.hidden || an.obj != null) continue
 				val sel = sa != null && sa.first == p && sa.second.id == an.id
 				val ar = (if (sel) editArrow ?: an.arrow else an.arrow) ?: continue
-				// While the note itself is dragged, its (unanchored) arrow travels with it, live.
-				if (sel && dragging == 6 && ar.anchored) continue
-				val ox = if (sel && dragging == 6) moveDx else 0f
-				val oy = if (sel && dragging == 6) moveDy else 0f
-				val pts = arrowPts(an, ar)
+				// While the note itself is dragged, its arrow travels live: host + elbow shift with the
+				// finger, the target only when unanchored (an anchored tip stays pinned to its text).
+				var effAr = ar; var effHost = hostRectOf(an)
+				if (sel && dragging == 6) {
+					val s = scaleOf(p); val dxp = moveDx / s; val dyp = moveDy / s
+					effHost = RectF(effHost).apply { offset(dxp, dyp) }
+					effAr = ar.copy().apply {
+						if (!ex.isNaN()) { ex += dxp; ey += dyp }
+						if (!anchored) { tx += dxp; ty += dyp }
+					}
+				}
+				val pts = arrowPts(an, effAr, effHost)
 				if (pts.size < 2) continue
 				path.reset()
-				path.moveTo(psx(p, pts[0][0]) + ox, psy(p, pts[0][1]) + oy)
-				for (k in 1 until pts.size) path.lineTo(psx(p, pts[k][0]) + ox, psy(p, pts[k][1]) + oy)
+				path.moveTo(psx(p, pts[0][0]), psy(p, pts[0][1]))
+				for (k in 1 until pts.size) path.lineTo(psx(p, pts[k][0]), psy(p, pts[k][1]))
 				arrowPaint.color = an.color or 0xFF000000.toInt()
 				canvas.drawPath(path, arrowPaint)
 				// Arrowhead at the target, along the last stretch.
 				val e = pts[pts.size - 2]; val t = pts[pts.size - 1]
-				val x1 = psx(p, e[0]) + ox; val y1 = psy(p, e[1]) + oy; val x2 = psx(p, t[0]) + ox; val y2 = psy(p, t[1]) + oy
+				val x1 = psx(p, e[0]); val y1 = psy(p, e[1]); val x2 = psx(p, t[0]); val y2 = psy(p, t[1])
 				val ang = Math.atan2((y2 - y1).toDouble(), (x2 - x1).toDouble())
 				val len = Ui.dpf(context, 10f); val half = 0.46
 				val head = Path()
@@ -1137,8 +1151,20 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				canvas.drawRect(hostCoverScreenRect(p, sa.second), coverPaint)
 			}
 			if (dragging == 6) {
-				val shot = dragShot
-				if (shot != null) { val r = RectF(dragShotRect); r.offset(moveDx, moveDy); canvas.drawBitmap(shot, null, r, null) }
+				val live = editObj
+				if (live != null) {
+					// Text box with arrow: drawn live (like modes 15/16) — a screen-crop shot over the
+					// box+arrow span would carry a rectangle of the PDF page along with the finger.
+					canvas.save()
+					val k = scaleOf(p)
+					canvas.translate((pr[p * 4] - cr[p * 4] * ps[p] - offX) * zoom, (pr[p * 4 + 1] - cr[p * 4 + 1] * ps[p] - offY) * zoom)
+					canvas.scale(k, k)
+					Art.draw(canvas, movedCopy(live, moveDx / scaleOf(p), moveDy / scaleOf(p)))
+					canvas.restore()
+				} else {
+					val shot = dragShot
+					if (shot != null) { val r = RectF(dragShotRect); r.offset(moveDx, moveDy); canvas.drawBitmap(shot, null, r, null) }
+				}
 			} else if (dragging == 9 && o != null) {
 				val shot = dragShot
 				if (shot != null) canvas.drawBitmap(shot, null, RectF(psx(p, o.box.left), psy(p, o.box.top), psx(p, o.box.right), psy(p, o.box.bottom)), null)
@@ -1237,7 +1263,13 @@ class PageScrollView(ctx: Context) : View(ctx) {
 			}
 		}
 		if (dragging == 4 && stroke.size >= 4 && strokePage >= 0) {
-			inkPaint.color = if (tool == Tool.HPEN) (toolColour and 0x00FFFFFF) or 0x66000000 else toolColour
+			// Freehand highlighter draws at 0.35 × the picked colour's alpha
+			// (matching addInk); pen/shape previews use the colour as picked.
+			inkPaint.color = if (tool == Tool.HPEN) {
+				val a = Color.alpha(toolColour)
+				val base = if (a == 0) 255 else a
+				(toolColour and 0x00FFFFFF) or (((base * 0.35f).toInt().coerceIn(0, 255)) shl 24)
+			} else toolColour
 			inkPaint.strokeWidth = maxOf(1f, penWidth * scaleOf(strokePage))
 			path.reset()
 			path.moveTo(psx(strokePage, stroke[0]), psy(strokePage, stroke[1]))
@@ -1509,6 +1541,13 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		} catch (_: Throwable) { }
 	}
 
+	/** [o] shifted by a drag delta (page points): box + elbow always, tip unless pinned — mirrors PdfEngine.moveAnnot, so the live preview is what will be saved. */
+	private fun movedCopy(o: Obj, dx: Float, dy: Float) = o.copy().apply {
+		box.offset(dx, dy)
+		if (!elbowX.isNaN()) { elbowX += dx; elbowY += dy }
+		if (hasTip && !arrowAnchored) { tipX += dx; tipY += dy }
+	}
+
 	/** The arrow of an annotation, whichever host carries it (text boxes keep theirs in the object). */
 	private fun arrowOf(an: PdfEngine.Annot): PdfEngine.ArrowVal? {
 		val o = an.obj
@@ -1528,8 +1567,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 	}
 
 	/** The arrow as page points (curves sampled): perimeter start, elbow bend, target with the head. */
-	private fun arrowPts(an: PdfEngine.Annot, ar: PdfEngine.ArrowVal): List<FloatArray> {
-		val host = hostRectOf(an)
+	private fun arrowPts(an: PdfEngine.Annot, ar: PdfEngine.ArrowVal, host: RectF = hostRectOf(an)): List<FloatArray> {
 		val t = Art.pushOutside(host, ar.tx, ar.ty, 10f)
 		val e = if (ar.mode == 0 || ar.ex.isNaN()) {
 			val s = Art.edgePoint(host, t[0], t[1]); floatArrayOf((s[0] + t[0]) / 2f, (s[1] + t[1]) / 2f)
@@ -1891,10 +1929,18 @@ class PageScrollView(ctx: Context) : View(ctx) {
 					dragging = 6; moveDx = 0f; moveDy = 0f
 					beginDragFilter(sa.second.id)
 					toPage(ev.x, ev.y)?.let { gp -> val ref = hostRectOf(sa.second); grabOffX = gp.second - ref.left; grabOffY = gp.third - ref.top }
-					// Cut the object out of the screen so it can follow the finger.
-					val whole = coverScreenRect(p, sa.second)
-					dragShotRect = whole
-					dragShot?.recycle(); dragShot = shot(whole)
+					// Cut the object out of the screen so it can follow the finger — except arrow hosts:
+					// a text box with arrow is drawn live from this snapshot (its shot would span
+					// box+arrow and carry the PDF behind it), and a note's shot is host-only (its
+					// arrow is drawn live by drawArrowOverlay).
+					editObj = if (o != null && o.hasArrow) o.copy() else null
+					if (editObj == null) {
+						val whole = if (o == null && arrowOf(sa.second) != null) hostCoverScreenRect(p, sa.second) else coverScreenRect(p, sa.second)
+						dragShotRect = whole
+						dragShot?.recycle(); dragShot = shot(whole)
+					} else {
+						dragShot?.recycle(); dragShot = null
+					}
 					return true
 				}
 			}
@@ -1925,6 +1971,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				if (selectedAnnot != null) { selectedAnnot = null; listener?.onSelectionChanged() }
 				stroke = arrayListOf(pt.second, pt.third)
 				strokePage = pt.first
+				strokeByFinger = ev.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
 				dragging = 4
 				return true
 			}
@@ -2089,9 +2136,10 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				if (hit != null) { selectAnnot(hit.first, hit.second); stroke = ArrayList() }
 				else if (stroke.size >= 2 && strokePage >= 0) {
 					val f = if (stroke.size == 2) floatArrayOf(stroke[0], stroke[1], stroke[0] + 0.5f, stroke[1] + 0.5f) else stroke.toFloatArray()
-					listener?.onStroke(strokePage, f, tool == Tool.HPEN)
+					listener?.onStroke(strokePage, f, tool == Tool.HPEN, strokeByFinger)
 				}
 				stroke = ArrayList()
+				strokeByFinger = false
 			}
 			5 -> {
 				if (eraserPartial) { if (erasePath.size >= 2 && erasePage >= 0) listener?.onErasePartial(erasePage, erasePath.toFloatArray(), Ui.dpf(context, 14f) / scaleOf(erasePage)) }
@@ -2129,12 +2177,20 @@ class PageScrollView(ctx: Context) : View(ctx) {
 					} else {
 						val s = scaleOf(sa.first)
 						val cover = toPts(sa.first, hostCoverScreenRect(sa.first, sa.second))
-						val dest = RectF(dragShotRect); dest.offset(moveDx, moveDy)
-						startGhost(sa.first, cover, toPts(sa.first, dest), dragShot, null)
-						dragShot = null
+						val live = editObj
+						if (live != null) {
+							// Live-dragged text box with arrow: bridge with the drawn object itself
+							// (mode 8 precedent), never the screen-crop bitmap.
+							startGhost(sa.first, cover, RectF(), null, movedCopy(live, moveDx / s, moveDy / s))
+						} else {
+							val dest = RectF(dragShotRect); dest.offset(moveDx, moveDy)
+							startGhost(sa.first, cover, toPts(sa.first, dest), dragShot, null)
+							dragShot = null
+						}
 						listener?.onMoveAnnot(sa.first, sa.second.id, moveDx / s, moveDy / s)
 					}
 				}
+				editObj = null
 				moveDx = 0f; moveDy = 0f
 			}
 			15, 16 -> {
@@ -2175,8 +2231,8 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				axisLock = 0
 				hlPendChar = -1; hlPendPage = -1
 				val tt = ev.getToolType(0)
-				if (tt == MotionEvent.TOOL_TYPE_STYLUS || tt == MotionEvent.TOOL_TYPE_ERASER) stylusSeen = true
-				fingerNav = stylusSeen && tt == MotionEvent.TOOL_TYPE_FINGER &&
+				if (tt == MotionEvent.TOOL_TYPE_STYLUS || tt == MotionEvent.TOOL_TYPE_ERASER) Store.setStylusSeen(ctx, true)
+				fingerNav = Store.stylusSeen(ctx) && tt == MotionEvent.TOOL_TYPE_FINGER &&
 					(tool == Tool.HIGHLIGHTER || tool == Tool.PEN || tool == Tool.HPEN || tool == Tool.SHAPE || tool == Tool.ERASER)
 				downX = ev.x; downY = ev.y
 				if (startOwnDrag(ev)) {

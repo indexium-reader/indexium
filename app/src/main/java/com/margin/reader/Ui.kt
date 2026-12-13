@@ -104,6 +104,34 @@ object Ui {
 		setHintTextColor(MUTED)
 	}
 
+	/** WCAG relative luminance of a colour (alpha ignored). */
+	fun luminance(c: Int): Float {
+		fun lin(v: Int): Float {
+			val s = v / 255f
+			return if (s <= 0.03928f) s / 12.92f else Math.pow(((s + 0.055) / 1.055).toDouble(), 2.4).toFloat()
+		}
+		return 0.2126f * lin(Color.red(c)) + 0.7152f * lin(Color.green(c)) + 0.0722f * lin(Color.blue(c))
+	}
+
+	/** WCAG contrast ratio between two colours (1 = identical, 21 = black on white). */
+	fun contrast(a: Int, b: Int): Float {
+		val x = luminance(a); val y = luminance(b)
+		return (maxOf(x, y) + 0.05f) / (minOf(x, y) + 0.05f)
+	}
+
+	/**
+	 * [fg] unchanged unless it would (nearly) vanish on [bg] — contrast under 1.6,
+	 * e.g. the default document ink on a dark panel or Night page. Then the ink
+	 * that reads on [bg]: light ink on a dark ground, dark ink on a light one.
+	 * Deliberately keyed to [bg], not to the app theme, so a
+	 * field over a white page keeps dark text in Dark chrome and vice-versa.
+	 * Palette colours with real contrast (red, blue, …) always pass through.
+	 */
+	fun readableOn(fg: Int, bg: Int): Int =
+		if (contrast(fg, bg) >= 1.6f) fg
+		else if (luminance(bg) > 0.18f) 0xFF1C1B19.toInt()
+		else 0xFFF1EDE3.toInt()
+
 	val SANS: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
 	val SANS_MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 	val SERIF: Typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)

@@ -842,17 +842,10 @@ class LibraryActivity : Activity() {
 
 	/* ---------- Update library ---------- */
 
-	/**
-	 * Whether a library scan may run. Up to API 32 that needs READ_EXTERNAL_STORAGE. On
-	 * API 33+ there is nothing to ask for: this app targets 34, so the system ignores
-	 * READ_EXTERNAL_STORAGE, and there is no document equivalent of READ_MEDIA_IMAGES
-	 * (no such Manifest.permission constant exists in any API level). The scan then runs
-	 * best-effort — Shelf.scan's MediaStore query by content Uri — with Folders → Add a
-	 * folder… (SAF) and Open PDF covering whatever scoped storage won't show it.
-	 */
+	/** Modern Android (API 34+, this app targets 34): READ_EXTERNAL_STORAGE is auto-denied without a dialog, so scanning asks for READ_MEDIA_DOCUMENTS instead. */
 	private fun hasStorage(): Boolean {
-		if (android.os.Build.VERSION.SDK_INT >= 33) return true
-		return checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+		val perm = if (android.os.Build.VERSION.SDK_INT >= 34) android.Manifest.permission.READ_MEDIA_DOCUMENTS else android.Manifest.permission.READ_EXTERNAL_STORAGE
+		return checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
 	}
 
 	/** Looks for every PDF on the tablet and adds the new ones to the Library. */
@@ -861,7 +854,8 @@ class LibraryActivity : Activity() {
 		if (!hasStorage()) {
 			if (quiet) return
 			scanAfterPerm = true
-			val perms = arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
+			val perms = if (android.os.Build.VERSION.SDK_INT >= 34) arrayOf(android.Manifest.permission.READ_MEDIA_DOCUMENTS)
+				else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
 			requestPermissions(perms, REQ_PERM)
 			return
 		}

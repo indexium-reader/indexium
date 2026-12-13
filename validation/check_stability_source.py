@@ -49,6 +49,102 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Add arrow"',r)
         # Objects are still fitted on save.
         self.assertIn("if (o.isText || o.kind == Obj.STAMP) Art.fit(o)",e)
+    def test_textbox_arrow_drag_has_no_pdf_ghost(self):
+        # Mode-6 move of an arrow host must not drag a screen-crop bitmap: shot()
+        # over the box+arrow span carried a rectangle of the PDF page along.
+        p=self.text("PageScrollView.kt")
+        # Preview copies mirror PdfEngine.moveAnnot: elbow always, target unless pinned.
+        h=p[p.index("private fun movedCopy"):p.index("The arrow of an annotation, whichever host")]
+        self.assertIn("box.offset(dx, dy)",h)
+        self.assertIn("!arrowAnchored",h)
+        # Grab: arrow text box snapshots for a live draw; a note's shot is host-only.
+        gi=p.index("if (sa.second.movable)")
+        g=p[gi:p.index("val pt = toPage(ev.x, ev.y) ?: return false",gi)]
+        self.assertIn("o.hasArrow",g)
+        self.assertIn("editObj = if (o != null && o.hasArrow) o.copy() else null",g)
+        self.assertIn("hostCoverScreenRect(p, sa.second)",g)
+        # Draw: the live branch precedes the bitmap in drawSelection's mode-6 case.
+        d=p[p.index("private fun drawSelection"):p.index("private val headPaint")]
+        self.assertLess(d.index("movedCopy(live, moveDx / scaleOf(p), moveDy / scaleOf(p))"),d.index("canvas.drawBitmap(shot, null, r, null)"))
+        # Drop: the live path ghosts the object itself, never the bitmap.
+        ui=p.index("private fun ownUp()")
+        u=p[ui:p.index("15, 16 -> {",ui)]
+        seg=u[u.index("6 -> {"):]
+        self.assertIn("startGhost(sa.first, cover, RectF(), null, movedCopy(live, moveDx / s, moveDy / s))",seg)
+        # Plain and picture shot paths are preserved.
+        self.assertIn("dragShot = shot(whole)",p)
+        self.assertIn("dragShot = shot(annotScreenRect(p, sa.second))",p)
+        # Note overlay: an anchored arrow stays drawn (tip pinned), never skipped.
+        o=p[p.index("private fun drawArrowOverlay"):p.index("private fun drawSelection")]
+        self.assertNotIn("ar.anchored) continue",o)
+        self.assertIn("arrowPts(an, effAr, effHost)",o)
+    def test_other_book_notebooks_open_here(self):
+        # The picker offers other books' notebooks ("From other books") and opens
+        # them here WITHOUT transferring ownership (no bookKey assignment).
+        r=self.text("ReaderActivity.kt")
+        s=r[r.index("private fun chooseNotebook"):r.index("fun notebookRowMenu")]
+        # Main list filter unchanged; others are the disjoint complement, on-disk, sorted.
+        self.assertIn(".filter { mine(it.bookKey) || it.subject || it.bookKey.isBlank() }",s)
+        self.assertIn("!mine(nb.bookKey)",s)
+        self.assertIn("sortedWith(compareBy",s)
+        # use() (this book's own rows) is still the only bookKey assignment.
+        self.assertEqual(s.count("nb.bookKey = b.key"),1)
+        # openHere: mappings only, then show — subject-notebook pattern.
+        h=s[s.index("fun openHere"):s.index("fun make(")]
+        self.assertIn("Store.setNotebookFor(c, b.key, nb.id)",h)
+        self.assertIn("Store.setNotebookFor(c, b.name, nb.id)",h)
+        self.assertIn("showNotebook(nb, then)",h)
+        self.assertNotIn("bookKey =",h)
+        # Section header, per-book subtitle, and height counting the new rows.
+        self.assertIn('"FROM OTHER BOOKS"',s)
+        self.assertIn('else "For " + forBook',s)
+        self.assertIn("all.size + others.size + 3",s)
+        self.assertIn("rowFor(nb, sub, selected) { openHere(nb) }",s)
+        self.assertIn("rowFor(nb, sub, selected) { use(nb) }",s)
+        # Subject folder suffix on other-book rows: explicit folder, else the book's subject.
+        self.assertIn("val folderLabel = notebookFolderLabel(nb)",s)
+        self.assertIn("private fun notebookFolderLabel",r)
+        self.assertIn("nb.folder.ifBlank",r)
+        self.assertIn("Shelf.subjectOf(it, subs, learnedWords, aliases, subjectsOn)",r)
+        self.assertIn('" · " + folderLabel',s)
+        # Renamed creation row (label only; flow unchanged).
+        self.assertNotIn("New book notebook in a subject folder",s)
+        self.assertIn('"New notebook in a subject folder…"',s)
+    def test_send_targets_include_notebook_tabs(self):
+        # Tap-send considers notebooks open as tabs (not just the pane), asks
+        # when several are open with the original first, and delivers into
+        # the tab's own engine without switching tabs.
+        r=self.text("ReaderActivity.kt")
+        # Candidates: original (notebookForBook) added before pane/tabs, de-duped by id.
+        s=r[r.index("private fun sendTargets"):r.index("private fun ensureTabEngine")]
+        self.assertLess(s.index("add(original, paneDoc, false)"),s.index("add(paneNb, paneDoc, false)"))
+        self.assertLess(s.index("add(paneNb, paneDoc, false)"),s.index("for (d in tabDocs)"))
+        self.assertIn("docs.filter { it.notebookTabId != null && it !== noteDoc }",s)
+        self.assertIn("!seen.add(nb.id)",s)
+        self.assertIn("lastOpenedNotebook()",s)
+        # Resolution: direct only for a single open candidate, original prioritised.
+        t=r[r.index("private fun sendToNotebook"):r.index("private fun putInNotebook")]
+        self.assertIn("val targets = sendTargets(b)",t)
+        self.assertIn("open.singleOrNull()",t)
+        self.assertIn("original.id == direct.nb.id",t)
+        self.assertIn("showSendTargetPopup(b, targets, text, pic, page, rect)",t)
+        # Drag-drop onto the pane is unchanged and never asks.
+        self.assertIn("notePages.pointAtScreen",t)
+        # Popup iterates the candidates with the original highlighted first.
+        p=r[r.index("private fun showSendTargetPopup"):r.index("private fun sendToNotebook")]
+        self.assertIn("targets.forEach { t ->",p)
+        self.assertIn('"Original · For "',p)
+        self.assertIn('"Open in tab · "',p)
+        self.assertIn('"Open in pane · "',p)
+        self.assertIn("sendToTarget(text, pic, page, rect, t)",p)
+        # Tab delivery: background engine open (never startOpen), parked state dropped.
+        e=r[r.index("private fun ensureTabEngine"):r.index("private fun sendToTarget")]
+        self.assertNotIn("startOpen(d",e)
+        self.assertIn("PdfEngine(applicationContext)",e)
+        pl=r[r.index("private fun placeInTarget"):r.index("private fun sendToTarget")]
+        self.assertIn("d.parked = null",pl)
+        self.assertIn("saveDoc(d, force = true, compact = true)",pl)
+        self.assertIn("Notebooks.changePages(applicationContext, nb.id",pl)
     def test_rotation_geometry(self):
         s=self.text("ReaderActivity.kt")
         r=s[s.index("override fun onConfigurationChanged"):s.index("override fun onTrimMemory")]
@@ -188,14 +284,14 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn("private fun setChip(",s)
         self.assertNotIn("private fun saveFavourite(",s)
         r=self.text("ReaderActivity.kt")
-        self.assertIn("private fun editSlotColour(i: Int)",r)
+        self.assertIn("private fun editSlotColour(i: Int, applyToSelection: Boolean = false)",r)
         self.assertIn("applyOnSwatch = true",r)
-        self.assertIn("if (enabled && i == sel) { editSlotColour(i); return@setOnClickListener }",r)
+        self.assertIn("if (enabled && i == sel && !useCustom) { editSlotColour(i); return@setOnClickListener }",r)
         self.assertIn("setOnLongClickListener { editSlotColour(i); true }",r)
         self.assertIn("Store.setColours(c, all)",r)
         sh=self.text("Sheets.kt")
         self.assertIn("applyOnSwatch: Boolean = false",sh)
-        self.assertIn("if (applyOnSwatch) { done(chosen); dlg?.dismiss() }",sh)
+        self.assertIn("if (applyOnSwatch) { finish(chosen); dlg?.dismiss() }",sh)
 
     def test_settings_single_build_and_tools_save(self):
         # One fixed section order for every entry point (About last); opening from a
@@ -219,6 +315,11 @@ class StabilityChecks(unittest.TestCase):
         # Side-margin annotation markers were removed entirely.
         self.assertNotIn("Annotation margin markers",r)
         self.assertNotIn("Store.setMarginMarkers(c, it)",r)
+        # No bottom-bar size option: Standard is the only size (no preference).
+        self.assertNotIn("Bottom bar size",r)
+        self.assertNotIn("toolDockSize",self.text("Store.kt"))
+        self.assertNotIn("toolDockSize",self.text("ReaderActivity.kt"))
+        self.assertIn("private fun sliderRowDp() = 46f",self.text("ReaderActivity.kt"))
         # Customize Tools: Done persists all three surfaces; Cancel discards.
         t=self.text("Tools.kt")
         self.assertIn("bar.save(c, bar.cur); text.save(c, text.cur); empty.save(c, empty.cur)",t)
@@ -242,7 +343,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("private fun noteStyleChip(",r)
         self.assertIn("Store.setMarkerStyles(c, l.takeLast(6))",r)
         self.assertIn("Store.setNoteStyles(c, l.takeLast(6))",r)
-        self.assertIn("editColour = { i -> editSlotColour(i) }",r)
+        self.assertIn("editColour = { i -> editSlotColour(i, true) }",r)
         sh=self.text("Sheets.kt")
         self.assertIn("Store.favouriteColours(c)",sh)
         self.assertIn("Store.recentColours(c)",sh)
@@ -365,18 +466,14 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn('"share" -> barIcon(R.drawable.ic_share_w) { v -> textAction(id, v) }',r)
 
     def test_modern_android_scan_permissions(self):
-        # targetSdk 34: on API 33+ READ_EXTERNAL_STORAGE is ignored/auto-denied and scoped
-        # storage blocks direct-path walks + redacts MediaStore DATA. There is no
-        # READ_MEDIA_DOCUMENTS permission (no such Manifest.permission constant in any
-        # API level — referencing it does not compile), so the scan must not gate on a
-        # permission request there: it runs best-effort via MediaStore content uris,
-        # with the SAF folder picker as the fallback.
+        # targetSdk 34: READ_EXTERNAL_STORAGE is auto-denied without a dialog and scoped
+        # storage blocks direct-path walks + redacts MediaStore DATA, so the scan must ask
+        # for READ_MEDIA_DOCUMENTS on API 34+ and carry MediaStore content uris.
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
-        self.assertNotIn("android.permission.READ_MEDIA_DOCUMENTS",man)
+        self.assertIn("READ_MEDIA_DOCUMENTS",man)
         self.assertIn('READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"',man)
         lib=self.text("LibraryActivity.kt")
-        self.assertNotIn("Manifest.permission.READ_MEDIA_DOCUMENTS",lib)
-        self.assertIn("VERSION.SDK_INT >= 33",lib)
+        self.assertIn("READ_MEDIA_DOCUMENTS",lib)
         self.assertIn('Folders → Add a folder…',lib)
         sh=self.text("Shelf.kt")
         self.assertIn("val uri: String = \"\"",sh)
