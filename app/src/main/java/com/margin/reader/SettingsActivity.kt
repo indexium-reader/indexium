@@ -1,6 +1,7 @@
 package com.margin.reader
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -14,7 +15,10 @@ import android.widget.Toast
  *  Annotation colours are edited on the reader's tool strip (see annotationToolsSection). */
 class SettingsActivity : Activity() {
 
-	private companion object { const val REQ_NB_FOLDER = 33 }
+	private companion object {
+        const val REQ_NB_FOLDER = 33
+        const val FEEDBACK_URL = "https://faisolkabir-sys.github.io/margin.opencode.v2/#feedback"
+    }
 
 	private lateinit var body: LinearLayout
 	private var scrollView: ScrollView? = null
@@ -261,11 +265,26 @@ class SettingsActivity : Activity() {
 		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 		wrap.addView(header("ABOUT"))
 		val v = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
-		wrap.addView(Ui.text(c, "Margin $v — built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.", 13f, Ui.MUTED))
+		wrap.addView(Ui.text(c, "Margin $v — built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.", 13f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
+        wrap.addView(card().apply {
+            addView(Sheets.row(c, R.drawable.ic_n_comment, "Feedback") { promptFeedbackBrowser() })
+        })
 		return wrap
 	}
 
 
-	private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+	private fun promptFeedbackBrowser() {
+        AlertDialog.Builder(this, Ui.dialogStyle(this))
+            .setTitle("Send feedback")
+            .setMessage("Feedback is collected on Margin's webpage. Your browser will open — the app itself stays offline and sends nothing. No account is needed to send a message.")
+            .setPositiveButton("Open browser") { _, _ ->
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FEEDBACK_URL))) }
+                catch (_: Throwable) { toast("No app can open this link") }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
 }

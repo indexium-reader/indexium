@@ -483,6 +483,21 @@ class StabilityChecks(unittest.TestCase):
         # The highlighter bottom-bar button is untouched by this change.
         self.assertIn('"highlighter"',st[st.index("val BAR_DEFAULT"):st.index("\n",st.index("val BAR_DEFAULT"))])
 
+    def test_feedback_option_opens_webpage(self):
+        # Settings › About Feedback row prompts, then opens the webpage
+        # #feedback section in the browser; the app stays offline
+        # (no INTERNET permission is ever added for this).
+        s=self.text("SettingsActivity.kt")
+        self.assertIn('"Feedback"',s)
+        self.assertIn("R.drawable.ic_n_comment",s)
+        self.assertIn("promptFeedbackBrowser()",s)
+        self.assertIn("https://faisolkabir-sys.github.io/margin.opencode.v2/#feedback",s)
+        self.assertIn("Intent.ACTION_VIEW",s)
+        self.assertIn('"Open browser"',s)
+        self.assertIn("No app can open this link",s)
+        man=(D.parents[3]/"AndroidManifest.xml").read_text()
+        self.assertNotIn("android.permission.INTERNET",man)
+
     def test_text_menu_has_no_share_or_capture(self):
         # User decision: the highlighting (text-selection) menu carries no Share-text
         # or Capture entries. Capture stays in the bar/More, empty-place menu and on
