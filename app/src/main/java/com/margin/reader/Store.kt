@@ -8,11 +8,13 @@ import org.json.JSONObject
 import java.io.File
 
 object Files {
-	class Meta(val name: String, val size: Long)
+	/** [modified] is the source's last-modified time in ms, or -1 when the provider does not report one. */
+	class Meta(val name: String, val size: Long, val modified: Long = -1L)
 
 	fun meta(ctx: Context, uri: Uri): Meta {
 		var name: String? = null
 		var size = -1L
+		var modified = -1L
 		if (uri.scheme == "content") {
 			try {
 				ctx.contentResolver.query(uri, null, null, null, null)?.use { c ->
@@ -21,6 +23,13 @@ object Files {
 						if (ni >= 0 && !c.isNull(ni)) name = c.getString(ni)
 						val si = c.getColumnIndex(OpenableColumns.SIZE)
 						if (si >= 0 && !c.isNull(si)) size = c.getLong(si)
+						// DocumentsContract reports last_modified (ms); MediaStore reports date_modified (seconds).
+						val mi = c.getColumnIndex("last_modified")
+						if (mi >= 0 && !c.isNull(mi)) modified = c.getLong(mi)
+						else {
+							val di = c.getColumnIndex("date_modified")
+							if (di >= 0 && !c.isNull(di)) modified = c.getLong(di) * 1000L
+						}
 					}
 				}
 			} catch (_: Throwable) { }
@@ -31,9 +40,10 @@ object Files {
 			val f = File(uri.path ?: "")
 			name = f.name
 			size = f.length()
+			modified = f.lastModified()
 		}
 		val n = name ?: (uri.lastPathSegment?.substringAfterLast('/') ?: "Document.pdf")
-		return Meta(n, size)
+		return Meta(n, size, modified)
 	}
 
 	/** Keeps permission to read (and, if Android allows, write) the file after a restart. */

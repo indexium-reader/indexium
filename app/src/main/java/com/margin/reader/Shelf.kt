@@ -37,11 +37,26 @@ object Shelf {
 	fun prepare(ctx: Context, b: Book, cover: File, width: Int = 300): String? {
 		val u = Uri.parse(b.uri)
 		var pfd: ParcelFileDescriptor? = null
+		var copy: File? = null
 		var doc: Document? = null
 		try {
 			doc = if (u.scheme == "content") {
-				pfd = ctx.contentResolver.openFileDescriptor(u, "r") ?: return null
-				Document.openDocument("/proc/self/fd/" + pfd.fd)
+				try {
+					pfd = ctx.contentResolver.openFileDescriptor(u, "r") ?: return null
+					Document.openDocument("/proc/self/fd/" + pfd.fd)
+				} catch (t: Throwable) {
+					// Some providers' descriptors cannot be reopened by path ("cannot open
+					// /proc/self/fd/N: Permission denied") – fall back to a temporary copy, like the reader.
+					try { pfd?.close() } catch (_: Throwable) { }
+					pfd = null
+					val f = File.createTempFile("cover-", ".pdf", ctx.cacheDir)
+					copy = f
+					ctx.contentResolver.openInputStream(u).use { inp ->
+						if (inp == null) throw IllegalStateException("Android could not open the file")
+						FileOutputStream(f).use { os -> inp.copyTo(os, 256 * 1024) }
+					}
+					Document.openDocument(f.absolutePath)
+				}
 			} else Document.openDocument(u.path ?: return null)
 			val d = doc ?: return null
 			if (d.needsPassword()) return ""
@@ -86,6 +101,7 @@ object Shelf {
 		} finally {
 			try { doc?.destroy() } catch (_: Throwable) { }
 			try { pfd?.close() } catch (_: Throwable) { }
+			try { copy?.delete() } catch (_: Throwable) { }
 		}
 	}
 

@@ -113,6 +113,8 @@ class PdfEngine(private val ctx: Context) {
 	private var doc: Document? = null
 	private var pdf: PDFDocument? = null
 	private var pfd: ParcelFileDescriptor? = null
+	/** The cache copy the live document was opened from after a full save (deleted on the next swap/close). */
+	private var repackedCopy: File? = null
 	private val loaded = LinkedHashMap<Int, Loaded>(8, 0.75f, true)
 
 	/* ---------- UI-thread state: page sizes in points (the first page's size until each one is known) ---------- */
@@ -205,10 +207,12 @@ class PdfEngine(private val ctx: Context) {
 						try { pfd?.close() } catch (_: Throwable) { }
 						pfd = null
 						d = null
+						openedInPlace = false
 					}
 					if (d == null) {
 						val f = copyOnce(uri)
 						d = Document.openDocument(f.absolutePath)
+						openedInPlace = false
 						mode = "copied to the cache once (" + (f.length() / 1024 / 1024) + " MB)"
 					}
 				} else {
@@ -288,7 +292,9 @@ class PdfEngine(private val ctx: Context) {
 		val dir = File(ctx.cacheDir, "open").apply { mkdirs() }
 		val meta = Files.meta(ctx, uri)
 		val ext = meta.name.substringAfterLast('.', "pdf").lowercase().take(5)
-		val out = File(dir, "doc-" + Integer.toHexString(uri.toString().hashCode()) + "." + ext)
+		// The cache name carries size+modified, not just the URI: a file rewritten at the same size
+		// (e.g. the repaired copy written back by a full save) must not be served the stale copy.
+		val out = File(dir, "doc-" + Integer.toHexString(uri.toString().hashCode()) + "-" + meta.size + "-" + meta.modified + "." + ext)
 		if (meta.size > 0 && out.exists() && out.length() == meta.size) return out
 		// Keep at most two copies.
 		dir.listFiles()?.sortedBy { it.lastModified() }?.dropLast(1)?.forEach { if (it != out) it.delete() }
@@ -2021,26 +2027,119 @@ class PdfEngine(private val ctx: Context) {
 				val now = Files.meta(ctx, u).size
 				if (now > len) log("warning: the file is longer than what was written ($now > $len)")
 			}
-		} finally {
-			// On a notebook failure retain a nonempty recovery candidate, never overwrite the old PDF.
-			if (notebook == null || published || tmp.length() == 0L) tmp.delete()
-			else log("Notebook recovery candidate: " + tmp.name)
+		} catch (t: Throwable) {
+			// The write failed (the live document is untouched): clean up and report as before.
+			cleanupSaveTmp(tmp, notebook, published)
+			throw t
 		}
-		// The file under the open document was replaced: open it again.
-		for (l in loaded.values) free(l)
-		loaded.clear()
-		try { doc?.destroy() } catch (_: Throwable) { }
-		try { pfd?.close() } catch (_: Throwable) { }
-		pfd = null
-		val d: Document = if (u.scheme == "content") {
-			val fd = ctx.contentResolver.openFileDescriptor(u, "r") ?: throw IOException("could not reopen")
-			pfd = fd
-			Document.openDocument("/proc/self/fd/" + fd.fd)
-		} else Document.openDocument(u.path ?: "")
-		doc = d
-		pdf = (d as? PDFDocument) ?: (Reflect.callOrNull(d, "asPDF") as? PDFDocument)
-		try { pdf?.enableJournal() } catch (_: Throwable) { }
-		log("reopened after saving")
+		// The file under the open document was replaced: open it again. The replacement is opened
+		// BEFORE the live document is destroyed and only swapped in on success – destroying first
+		// left the engine pointing at a destroyed Document when reopening failed (every later job
+		// then failed with "cannot use already destroyed Document").
+		try {
+			val fresh = openAfterSave(u, tmp, notebook)
+			for (l in loaded.values) free(l)
+			loaded.clear()
+			val oldDoc = doc
+			val oldCopy = repackedCopy
+			try { oldDoc?.destroy() } catch (_: Throwable) { }
+			try { pfd?.close() } catch (_: Throwable) { }
+			doc = fresh.doc
+			pdf = (fresh.doc as? PDFDocument) ?: (Reflect.callOrNull(fresh.doc, "asPDF") as? PDFDocument)
+			pfd = fresh.pfd
+			repackedCopy = fresh.copy
+			openedInPlace = fresh.pfd != null
+			try { pdf?.enableJournal() } catch (_: Throwable) { }
+			if (oldCopy != null && oldCopy.absolutePath != fresh.copy?.absolutePath) oldCopy.delete()
+			log("reopened after saving" + if (fresh.copy != null) " from the saved copy in the cache" else "")
+			if (u.scheme == "content") {
+				// The original just changed: purge provider copies cached by copyOnce for it, so a
+				// later open can never serve the pre-save bytes (in case a provider reports neither
+				// size nor modified time reliably). The copy the live document now reads is kept.
+				val stale = "doc-" + Integer.toHexString(u.toString().hashCode())
+				File(ctx.cacheDir, "open").listFiles()?.forEach {
+					if (it.name.startsWith(stale) && it.absolutePath != fresh.copy?.absolutePath) it.delete()
+				}
+			}
+		} catch (t: Throwable) {
+			// The file was written, so this is not a save failure for the caller – but the replacement
+			// could not be opened. The live document is untouched above (the swap only happens after a
+			// successful open): keep serving it rather than bricking the session.
+			log("the file was written, but reopening it failed: $t; keeping the open document")
+		}
+		cleanupSaveTmp(tmp, notebook, published)
+	}
+
+	private fun cleanupSaveTmp(tmp: File, notebook: File?, published: Boolean) {
+		// On a notebook failure retain a nonempty recovery candidate, never overwrite the old PDF.
+		// (After a successful reopen from tmp the file was moved aside as the cache copy, so this
+		// delete is then a no-op.)
+		if (notebook == null || published || tmp.length() == 0L) tmp.delete()
+		else log("Notebook recovery candidate: " + tmp.name)
+	}
+
+	/** A freshly reopened document after a full save: the document, the descriptor to keep (only
+	 * when opened in place through /proc/self/fd), and the cache copy it was opened from, if any. */
+	private class Reopened(val doc: Document, val pfd: ParcelFileDescriptor?, val copy: File?)
+
+	/**
+	 * Opens the just-written file again, without touching the live document. Tries, in order: its
+	 * plain path (a private notebook after its atomic rename, or a file:// original – opening it
+	 * while the old document is still open is fine, the handles are separate); in place through a
+	 * fresh descriptor (only when that worked at open time: some providers' descriptors cannot be
+	 * reopened by path at all – "cannot open /proc/self/fd/N: Permission denied" – and retrying
+	 * that here is what used to brick the document); the tmp file just saved (it holds exactly the
+	 * bytes written to the original), kept aside as this engine's cache copy; and finally a fresh
+	 * copy from the provider. Throws only when every way failed.
+	 */
+	private fun openAfterSave(u: Uri, tmp: File, notebook: File?): Reopened {
+		var err: Throwable? = null
+		val path = notebook?.absolutePath ?: if (u.scheme == "file") u.path else null
+		if (!path.isNullOrEmpty()) {
+			try { return Reopened(Document.openDocument(path), null, null) }
+			catch (t: Throwable) { err = t; log("reopen from its path failed: $t") }
+		}
+		if (u.scheme == "content" && openedInPlace) {
+			var fd: ParcelFileDescriptor? = null
+			try {
+				val newFd = ctx.contentResolver.openFileDescriptor(u, "r") ?: throw IOException("could not reopen")
+				fd = newFd
+				val d = Document.openDocument("/proc/self/fd/" + newFd.fd)
+				return Reopened(d, newFd, null)
+			} catch (t: Throwable) {
+				err = t
+				log("reopen in place failed, reopening the saved copy from the cache: $t")
+				try { fd?.close() } catch (_: Throwable) { }
+			}
+		}
+		if (tmp.exists() && tmp.length() > 0L) {
+			var stable: File? = null
+			try {
+				val dir = File(ctx.cacheDir, "open").apply { mkdirs() }
+				val f = File(dir, "repacked-" + Integer.toHexString(u.toString().hashCode()) + "-" + System.currentTimeMillis() + ".pdf")
+				stable = f
+				if (!tmp.renameTo(f)) tmp.copyTo(f, overwrite = true)
+				return Reopened(Document.openDocument(f.absolutePath), null, f)
+			} catch (t: Throwable) {
+				err = t
+				log("reopen from the saved copy failed: $t")
+				try { stable?.delete() } catch (_: Throwable) { }
+			}
+		}
+		if (u.scheme == "content") {
+			// Last resort: a fresh copy from the provider (never copyOnce's file – the full save just
+			// changed the original, so a same-size cache hit there could be the pre-save bytes).
+			try {
+				val dir = File(ctx.cacheDir, "open").apply { mkdirs() }
+				val fresh = File(dir, "doc-" + Integer.toHexString(u.toString().hashCode()) + "-" + System.currentTimeMillis() + ".pdf")
+				ctx.contentResolver.openInputStream(u).use { inp ->
+					if (inp == null) throw IllegalStateException("Android could not open the file")
+					FileOutputStream(fresh).use { os -> inp.copyTo(os, 256 * 1024) }
+				}
+				return Reopened(Document.openDocument(fresh.absolutePath), null, fresh)
+			} catch (t: Throwable) { err = t; log("reopen from a fresh copy failed: $t") }
+		}
+		throw err ?: IOException("could not reopen the saved file")
 	}
 
 	/** The open file as a stream MuPDF can read, write, seek and truncate. */
@@ -2137,6 +2236,8 @@ class PdfEngine(private val ctx: Context) {
 			pdf = null
 			try { pfd?.close() } catch (_: Throwable) { }
 			pfd = null
+			try { repackedCopy?.delete() } catch (_: Throwable) { }
+			repackedCopy = null
 			notebookLock?.release(); notebookLock = null
 			main.post {
 				terminated = true

@@ -219,10 +219,47 @@ class StabilityChecks(unittest.TestCase):
         r=self.text("ReaderActivity.kt")
         self.assertIn("e.saveAndClose(d.notebookId)",r)
         self.assertIn("e.close { closed() }",r)
-        self.assertIn("effectiveCompact",e)
-        self.assertIn("shouldCompactNotebook",e)
+        self.assertIn("effectiveCompact",s)
+        self.assertIn("shouldCompactNotebook",s)
         self.assertIn("fun sweepStale",self.text("Notebooks.kt"))
         self.assertIn("syncDue",r)
+    def test_full_save_reopen_cannot_brick_document(self):
+        # Regression (Full-bio-129443.pdf log): opening fell back to the cache copy because
+        # /proc/self/fd/N was permission-denied, the damaged file was repaired and written back,
+        # then fullSave reopened via /proc/self/fd again AFTER destroying the live Document. The
+        # reopen failed the same way, leaving the engine pointing at a destroyed Document, so every
+        # later job (draw/text/delete/outline) failed with "cannot use already destroyed Document".
+        e=self.text("PdfEngine.kt")
+        fs=e[e.index("private fun fullSave"):e.index("private fun openAfterSave")]
+        # The replacement is opened before the old document is destroyed, and swapped in only then.
+        self.assertLess(fs.index("openAfterSave("),fs.index("oldDoc?.destroy()"))
+        # A failed reopen keeps the live document instead of propagating a bricked state.
+        self.assertIn("keeping the open document",fs)
+        h=e[e.index("private fun openAfterSave"):e.index("/** The open file as a stream")]
+        # /proc/self/fd is retried only when it worked at open time (openedInPlace)…
+        self.assertIn("u.scheme == \"content\" && openedInPlace",h)
+        self.assertIn('"/proc/self/fd/" + newFd.fd',h)
+        self.assertIn("reopen in place failed, reopening the saved copy from the cache",h)
+        # …otherwise (and as fallback) the just-saved tmp becomes the cache copy the doc opens from.
+        self.assertIn("repacked-",h)
+        self.assertIn("tmp.renameTo(f)",h)
+        self.assertIn("reopen from a fresh copy failed",h)
+        # The cache copy is deleted with the engine, after its document is destroyed.
+        q=e[e.index("private inner class QuitJob"):]
+        self.assertLess(q.index("doc?.destroy()"),q.index("repackedCopy?.delete()"))
+        # copyOnce must not serve a same-size stale copy: its cache name carries size+modified
+        # (from Files.Meta), and a successful full save purges this URI's cached provider copies.
+        co=e[e.index("private fun copyOnce"):e.index("/* ---------- pages (worker only) ---------- */")]
+        self.assertIn('"-" + meta.size + "-" + meta.modified',co)
+        self.assertIn("it.name.startsWith(stale)",fs)
+        st=self.text("Store.kt")
+        self.assertIn("val modified: Long = -1L",st)
+        self.assertIn('"last_modified"',st)
+        # Shelf.prepare (covers/metadata) had the same /proc-only open: copy fallback there too.
+        sh=self.text("Shelf.kt")
+        prep=sh[sh.index("fun prepare("):sh.index("/** Outline (contents) titles")]
+        self.assertLess(prep.index('"/proc/self/fd/"'),prep.index("createTempFile"))
+        self.assertIn("copy?.delete()",prep)
     def test_annotation_gesture_navigation_handoff(self):
         s=self.text("PageScrollView.kt")
         self.assertIn("private var annotationGesture = false",s)
