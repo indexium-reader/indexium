@@ -2110,7 +2110,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				val quads = pages.selectionQuads()
 				if (quads.isEmpty()) return
 				val t = quadLeftCenter(quads)
-				val slot = nextMarginSlot(sel.page, 150f, 56f, t[1])
+				val slot = nextArrowSlot(sel.page, 150f, 56f, quadUnion(quads))
 				pages.clearSelection()
 				val o = Obj(Obj.TEXTBOX, slot, color = colourFor("note"), style = Store.lastStyle(c, "textbox") ?: TextStyle(), solid = Store.lastSolid(c, "textbox"))
 				setObjArrow(o, t[0], t[1], true)
@@ -2121,7 +2121,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				val quads = pages.selectionQuads()
 				if (quads.isEmpty()) return
 				val t = quadLeftCenter(quads)
-				val slot = nextMarginSlot(sel.page, 44f, 44f, t[1])
+				val slot = nextArrowSlot(sel.page, 44f, 44f, quadUnion(quads))
 				pages.clearSelection()
 				val host = RectF(slot.left, slot.top, slot.left + 40f, slot.top + 40f)
 				openEditor(EditTarget.NewNote(sel.page, slot.left, slot.top, colourFor("note"), arrowForRect(host, t[0], t[1], true)), "")
@@ -2428,6 +2428,51 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun quadLeftCenter(quads: List<FloatArray>): FloatArray {
 		val q = quads.first()
 		return floatArrayOf((q[0] + q[4]) / 2f - 4f, (q[1] + q[5]) / 2f)
+	}
+
+	/** Union rect of the selection's quads, in page points. */
+	private fun quadUnion(quads: List<FloatArray>): RectF {
+		var l = Float.POSITIVE_INFINITY; var t = Float.POSITIVE_INFINITY
+		var r = Float.NEGATIVE_INFINITY; var b = Float.NEGATIVE_INFINITY
+		for (q in quads) for (i in 0..7 step 2) {
+			l = minOf(l, q[i]); r = maxOf(r, q[i]); t = minOf(t, q[i + 1]); b = maxOf(b, q[i + 1])
+		}
+		return RectF(l, t, r, b)
+	}
+
+	/** Slot for a note/text box created (with arrow) from selected text: the first
+	 * free spot on screen beside the selection — right, below, left, then the
+	 * visible right edge — falling back to the page-margin slot. A box wider
+	 * than the viewport shrinks to fit it (floor 96 pt; a 44 pt note never grows). */
+	private fun nextArrowSlot(page: Int, w: Float, h: Float, sel: RectF): RectF {
+		val area = pages.pageArea(page) ?: RectF(0f, 0f, 612f, 792f)
+		val vis = pages.visiblePageRect(page) ?: area
+		val taken = pages.annotsOf(page).map { it.obj?.box ?: it.rect }
+		fun free(r: RectF) = taken.none { o -> r.left < o.right && r.right > o.left && r.top < o.bottom && r.bottom > o.top }
+		fun inVis(r: RectF) = r.left >= vis.left && r.top >= vis.top && r.right <= vis.right && r.bottom <= vis.bottom && free(r)
+		val ew = minOf(w, maxOf(96f, vis.right - vis.left))
+		val cy = sel.centerY()
+		// Only while the selection itself is in view; otherwise the margin slot below is today's behaviour.
+		if (sel.centerX() in vis.left..vis.right && cy in vis.top..vis.bottom) {
+			val besideY = (cy - h / 2f).coerceIn(vis.top, maxOf(vis.top, vis.bottom - h))
+			val beside = RectF(sel.right + 10f, besideY, sel.right + 10f + ew, besideY + h)
+			if (inVis(beside)) return beside
+			val belowX = sel.left.coerceIn(vis.left, maxOf(vis.left, vis.right - ew))
+			val below = RectF(belowX, sel.bottom + 10f, belowX + ew, sel.bottom + 10f + h)
+			if (inVis(below)) return below
+			val left = RectF(sel.left - ew - 10f, besideY, sel.left - 10f, besideY + h)
+			if (inVis(left)) return left
+			val visRightX = vis.right - ew - 12f
+			val topLim = vis.top + 6f; val botLim = vis.bottom - h - 6f
+			val y0 = besideY.coerceIn(topLim, maxOf(topLim, botLim))
+			var cand = RectF(visRightX, y0, visRightX + ew, y0 + h)
+			if (inVis(cand)) return cand
+			var y = y0 + h + 8f
+			while (y <= botLim) { cand = RectF(visRightX, y, visRightX + ew, y + h); if (inVis(cand)) return cand; y += h + 8f }
+			y = y0 - h - 8f
+			while (y >= topLim) { cand = RectF(visRightX, y, visRightX + ew, y + h); if (inVis(cand)) return cand; y -= h + 8f }
+		}
+		return nextMarginSlot(page, w, h, cy)
 	}
 
 	/** The next free slot down the right margin beside [besideY], clear of the page's other objects. */

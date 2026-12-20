@@ -209,6 +209,29 @@ class StabilityChecks(unittest.TestCase):
         self.assertLess(lk.index("a.setRect(Rect(x0, y0, x1, y1))"),lk.index("a.setAppearance(Rect(0f, 0f, bw, bh)"))
         # Creation still goes through the shared markup path (no new entry points).
         self.assertIn("fun addMarkup(",e)
+    def test_arrow_slot_visible_first(self):
+        # Note/Box + arrow from selected text lands in view: beside the selection
+        # first (inside the visible page rect), page-margin slot only as fallback.
+        p=self.text("PageScrollView.kt")
+        v=p[p.index("fun visiblePageRect"):p.index("fun linesOf")]
+        self.assertIn("toScreen(p, area)",v)
+        self.assertIn("intersect(RectF(0f, 0f, width.toFloat(), height.toFloat()))",v)
+        self.assertIn("toPage(scr.left - screenDx, scr.top - screenDy)",v)
+        self.assertIn("r.intersect(area)",v)
+        r=self.text("ReaderActivity.kt")
+        s=r[r.index("private fun nextArrowSlot"):r.index("private fun nextMarginSlot")]
+        # Candidate order: beside -> below -> left -> visible right -> margin fallback.
+        self.assertLess(s.index("val beside"),s.index("val below"))
+        self.assertLess(s.index("val below"),s.index("val left"))
+        self.assertLess(s.index("val left"),s.index("val visRightX"))
+        self.assertLess(s.index("val visRightX"),s.index("return nextMarginSlot(page, w, h, cy)"))
+        # Box wider than the viewport shrinks to fit (96 pt floor); a 44 pt note never grows.
+        self.assertIn("minOf(w, maxOf(96f, vis.right - vis.left))",s)
+        # Both arrow creations use it with the selection union rect; old helper kept as fallback.
+        self.assertIn("nextArrowSlot(sel.page, 150f, 56f, quadUnion(quads))",r)
+        self.assertIn("nextArrowSlot(sel.page, 44f, 44f, quadUnion(quads))",r)
+        self.assertIn("private fun nextMarginSlot(",r)
+        self.assertIn("private fun quadUnion(",r)
     def test_floating_notebook_tab_conflict(self):
         # Opening a notebook floating while the SAME notebook is open in a tab
         # prompts + highlights the tab (never a second engine / black pane);

@@ -2322,6 +2322,19 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		return RectF(e.originX[p], e.originY[p], e.originX[p] + e.widths[p], e.originY[p] + e.heights[p])
 	}
 
+	/** The portion of page [p] currently on screen, in page points (intersected with [pageArea]).
+	 * Falls back to the whole page area when the page is off-screen or the conversion lands on a neighbour. */
+	fun visiblePageRect(p: Int): RectF? {
+		val area = pageArea(p) ?: return null
+		val scr = toScreen(p, area)
+		if (!scr.intersect(RectF(0f, 0f, width.toFloat(), height.toFloat())) || scr.isEmpty) return area
+		val tl = toPage(scr.left - screenDx, scr.top - screenDy) ?: return area
+		val br = toPage(scr.right - screenDx, scr.bottom - screenDy) ?: return area
+		if (tl.first != p || br.first != p) return area
+		val r = RectF(minOf(tl.second, br.second), minOf(tl.third, br.third), maxOf(tl.second, br.second), maxOf(tl.third, br.third))
+		return if (r.intersect(area) && !r.isEmpty) r else area
+	}
+
 	/** The text lines of page [p] (page points), once its text is known. */
 	fun linesOf(p: Int, then: (List<RectF>) -> Unit) {
 		val e = engine ?: return
