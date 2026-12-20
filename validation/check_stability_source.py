@@ -216,7 +216,11 @@ class StabilityChecks(unittest.TestCase):
         v=p[p.index("fun visiblePageRect"):p.index("fun linesOf")]
         self.assertIn("toScreen(p, area)",v)
         self.assertIn("intersect(RectF(0f, 0f, width.toFloat(), height.toFloat()))",v)
-        self.assertIn("toPage(scr.left - screenDx, scr.top - screenDy)",v)
+        # Direct inverse of this page's transform (toPage's nearest-page search misfires
+        # at reading zoom in scroll mode, where screen corners sit on neighbouring pages).
+        self.assertIn("cr[p * 4] + ((offX + (vx - screenDx) / zoom) - pr[p * 4]) / ps[p]",v)
+        self.assertIn("cr[p * 4 + 1] + ((offY + (vy - screenDy) / zoom) - pr[p * 4 + 1]) / ps[p]",v)
+        self.assertNotIn("toPage(scr.left",v)
         self.assertIn("r.intersect(area)",v)
         r=self.text("ReaderActivity.kt")
         s=r[r.index("private fun nextArrowSlot"):r.index("private fun nextMarginSlot")]

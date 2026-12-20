@@ -2323,15 +2323,17 @@ class PageScrollView(ctx: Context) : View(ctx) {
 	}
 
 	/** The portion of page [p] currently on screen, in page points (intersected with [pageArea]).
-	 * Falls back to the whole page area when the page is off-screen or the conversion lands on a neighbour. */
+	 * Inverts page [p]'s own screen transform directly (not toPage's nearest-page search —
+	 * at reading zoom the screen corners often sit on neighbouring pages in scroll mode).
+	 * Falls back to the whole page area when the page is off-screen or geometry is unavailable. */
 	fun visiblePageRect(p: Int): RectF? {
 		val area = pageArea(p) ?: return null
+		if (p !in 0 until n || pr.size != n * 4 || ps[p] == 0f || zoom == 0f) return area
 		val scr = toScreen(p, area)
 		if (!scr.intersect(RectF(0f, 0f, width.toFloat(), height.toFloat())) || scr.isEmpty) return area
-		val tl = toPage(scr.left - screenDx, scr.top - screenDy) ?: return area
-		val br = toPage(scr.right - screenDx, scr.bottom - screenDy) ?: return area
-		if (tl.first != p || br.first != p) return area
-		val r = RectF(minOf(tl.second, br.second), minOf(tl.third, br.third), maxOf(tl.second, br.second), maxOf(tl.third, br.third))
+		fun px(vx: Float) = cr[p * 4] + ((offX + (vx - screenDx) / zoom) - pr[p * 4]) / ps[p]
+		fun py(vy: Float) = cr[p * 4 + 1] + ((offY + (vy - screenDy) / zoom) - pr[p * 4 + 1]) / ps[p]
+		val r = RectF(minOf(px(scr.left), px(scr.right)), minOf(py(scr.top), py(scr.bottom)), maxOf(px(scr.left), px(scr.right)), maxOf(py(scr.top), py(scr.bottom)))
 		return if (r.intersect(area) && !r.isEmpty) r else area
 	}
 
