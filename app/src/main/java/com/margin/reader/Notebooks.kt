@@ -211,7 +211,7 @@ object Notebooks {
 		var target=prefs.getString("file:$id",null)?.let { Uri.parse(it) }
 		var obsolete: Uri? = null
 		if (target != null) {
-			val insideTree = try { android.provider.DocumentsContract.isChildDocument(cr,tree,target) } catch (_: Throwable) { false }
+			val insideTree = try { if (android.os.Build.VERSION.SDK_INT >= 29) android.provider.DocumentsContract.isChildDocument(cr,tree,target) else false } catch (_: Throwable) { false }
 			if (!insideTree) { obsolete = target; target = null }
 		}
 		if (target != null) {

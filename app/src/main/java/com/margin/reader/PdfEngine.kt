@@ -64,8 +64,12 @@ class PdfEngine(private val ctx: Context) {
 		private val SEQ = AtomicLong()
 		// One worker may own a private notebook path across Activity recreation.
 		private val notebookLocks = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.Semaphore>()
+		/** computeIfAbsent needs API 24; this synchronized get-or-put works on every supported API. */
+		private fun lockFor(path: String): java.util.concurrent.Semaphore = synchronized(notebookLocks) {
+			notebookLocks[path] ?: java.util.concurrent.Semaphore(1).also { notebookLocks[path] = it }
+		}
 		fun snapshotClosed(ctx: Context, source: File): File? {
-			val lock = notebookLocks.computeIfAbsent(source.canonicalPath) { java.util.concurrent.Semaphore(1) }
+			val lock = lockFor(source.canonicalPath)
 			if (!lock.tryAcquire()) return null
 			return try { Notebooks.snapshot(ctx,source) } finally { lock.release() }
 		}
@@ -224,7 +228,7 @@ class PdfEngine(private val ctx: Context) {
 					}
 				} else {
 					privateNotebook(uri)?.let { f ->
-						val lock = notebookLocks.computeIfAbsent(f.canonicalPath) { java.util.concurrent.Semaphore(1) }
+						val lock = lockFor(f.canonicalPath)
 						if (!lock.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS)) throw java.io.IOException("Notebook is already open elsewhere")
 						notebookLock = lock
 					}

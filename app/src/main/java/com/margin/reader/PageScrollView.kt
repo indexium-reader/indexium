@@ -374,7 +374,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		n = 0
 		dragging = 0
 		scroller.forceFinished(true)
-		magnifier?.dismiss()
+		clearMagnifier()
 	}
 
 	fun release() = clearAll()
@@ -1444,7 +1444,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		selection = null
 		selectedAnnot = null
 		editObj = null
-		magnifier?.dismiss()
+		clearMagnifier()
 		invalidate()
 		listener?.onSelectionChanged()
 	}
@@ -1539,6 +1539,11 @@ class PageScrollView(ctx: Context) : View(ctx) {
 			if (Build.VERSION.SDK_INT >= 29) m.show(sourceX, sourceY, x, maxOf(Ui.dpf(context, 48f), y - Ui.dpf(context, 72f)))
 			else m.show(sourceX, sourceY)
 		} catch (_: Throwable) { }
+	}
+
+	/** Dismisses the magnifier; the class only exists on API 28+, where showMagnifier creates it. */
+	private fun clearMagnifier() {
+		if (Build.VERSION.SDK_INT >= 28) magnifier?.dismiss()
 	}
 
 	/** [o] shifted by a drag delta (page points): box + elbow always, tip unless pinned — mirrors PdfEngine.moveAnnot, so the live preview is what will be saved. */
@@ -2105,7 +2110,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 	private fun ownUp() {
 		val d = dragging
 		dragging = 0
-		magnifier?.dismiss()
+		clearMagnifier()
 		when (d) {
 			17 -> {
 				// Never decided (a tap): select the annotation under the finger, else highlight the one letter.
@@ -2264,14 +2269,14 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				if (dragging != 0) {
 					if (ev.actionMasked == MotionEvent.ACTION_CANCEL) {
 						dragging = 0; stroke.clear(); erasePath.clear(); erasing.clear(); selection = null
-						dragShot?.recycle(); dragShot = null; editObj = null; editArrow = null; hlPendChar = -1; endDragFilter(); magnifier?.dismiss(); invalidate()
+						dragShot?.recycle(); dragShot = null; editObj = null; editArrow = null; hlPendChar = -1; endDragFilter(); clearMagnifier(); invalidate()
 						listener?.onSelectionChanged()
 					} else ownUp()
 				}
 				if (scroller.isFinished) { removeCallbacks(settle); postDelayed(settle, 140) }
 				if (longPressDrag) {
 					longPressDrag = false
-					magnifier?.dismiss()
+					clearMagnifier()
 					listener?.onSelectionChanged()
 				}
 			}

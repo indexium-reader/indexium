@@ -326,9 +326,9 @@ object Art {
 	/** Sets bold and/or italic on a paint, keeping what is not given. */
 	fun face(tp: TextPaint, bold: Boolean?, italic: Boolean?) {
 		val cur = tp.typeface?.style ?: 0
-		var s = cur
-		if (bold != null) s = if (bold) s or Typeface.BOLD else s and Typeface.BOLD.inv()
-		if (italic != null) s = if (italic) s or Typeface.ITALIC else s and Typeface.ITALIC.inv()
+		val b = bold ?: (cur == Typeface.BOLD || cur == Typeface.BOLD_ITALIC)
+		val i = italic ?: (cur == Typeface.ITALIC || cur == Typeface.BOLD_ITALIC)
+		val s = when { b && i -> Typeface.BOLD_ITALIC; b -> Typeface.BOLD; i -> Typeface.ITALIC; else -> Typeface.NORMAL }
 		if (s != cur) tp.typeface = Typeface.create(tp.typeface ?: Typeface.SANS_SERIF, s)
 	}
 
@@ -342,7 +342,7 @@ object Art {
 	fun paint(st: TextStyle): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
 		textSize = st.pt.toFloat()
 		color = st.color
-		val f = (if (st.bold) Typeface.BOLD else 0) or (if (st.italic) Typeface.ITALIC else 0)
+		val f = when { st.bold && st.italic -> Typeface.BOLD_ITALIC; st.bold -> Typeface.BOLD; st.italic -> Typeface.ITALIC; else -> Typeface.NORMAL }
 		typeface = Typeface.create(family(st.font), f)
 	}
 
@@ -663,7 +663,7 @@ object Art {
 		val bm = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
 		if (bm == null) null else {
 			var deg = 0
-			try {
+			if (android.os.Build.VERSION.SDK_INT >= 24) try {
 				ctx.contentResolver.openInputStream(uri)?.use {
 					val ex = android.media.ExifInterface(it)
 					deg = when (ex.getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) { 6 -> 90; 3 -> 180; 8 -> 270; else -> 0 }

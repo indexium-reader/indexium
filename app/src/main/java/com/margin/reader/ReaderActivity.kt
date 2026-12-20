@@ -2060,7 +2060,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun styledText(tv: TextView, text: String, st: TextStyle?, bg: Int = Ui.CARD) {
 		val s = st ?: TextStyle()
 		tv.setTextColor(Ui.readableOn(s.color, bg))
-		tv.setTypeface(Typeface.SANS_SERIF, (if (s.bold) Typeface.BOLD else 0) or (if (s.italic) Typeface.ITALIC else 0))
+		tv.setTypeface(Typeface.SANS_SERIF, when { s.bold && s.italic -> Typeface.BOLD_ITALIC; s.bold -> Typeface.BOLD; s.italic -> Typeface.ITALIC; else -> Typeface.NORMAL })
 		tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, s.pt * panelK)
 		tv.text = s.spanned(text, panelK, bg)
 	}
@@ -2984,7 +2984,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun curEdit(): RichEdit = if (inline != null) inlineText else editorText
 	private fun curK(): Float = if (inline != null) inlineK else panelK
 
-	private fun faceOf(st: TextStyle): Typeface = Typeface.create(Art.family(st.font), (if (st.bold) Typeface.BOLD else 0) or (if (st.italic) Typeface.ITALIC else 0))
+	private fun faceOf(st: TextStyle): Typeface = Typeface.create(Art.family(st.font), when { st.bold && st.italic -> Typeface.BOLD_ITALIC; st.bold -> Typeface.BOLD; st.italic -> Typeface.ITALIC; else -> Typeface.NORMAL })
 
 	/**
 	 * The ground the text being written sits on: the page's paper colour for

@@ -124,8 +124,10 @@ object Images {
 				val u = a.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: throw IllegalStateException("no gallery")
 				a.contentResolver.openOutputStream(u).use { os -> bm.compress(Bitmap.CompressFormat.PNG, 100, os!!) }
 			} else {
-				if (a.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-					a.requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
+				// checkSelfPermission/requestPermissions need API 23; before that, permissions are granted at install time.
+				val granted = if (Build.VERSION.SDK_INT < 23) true else a.checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+				if (!granted) {
+					if (Build.VERSION.SDK_INT >= 23) a.requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
 					return false
 				}
 				@Suppress("DEPRECATION")

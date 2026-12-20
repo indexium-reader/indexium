@@ -843,7 +843,11 @@ class LibraryActivity : Activity() {
 
 	/* ---------- Update library ---------- */
 
-	private fun hasStorage() = checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+	private fun hasStorage(): Boolean {
+		// checkSelfPermission needs API 23; before that, permissions are granted at install time.
+		if (android.os.Build.VERSION.SDK_INT < 23) return true
+		return checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+	}
 
 	/** Looks for every PDF on the tablet and adds the new ones to the Library. */
 	private fun updateLibrary(quiet: Boolean) {
@@ -851,7 +855,7 @@ class LibraryActivity : Activity() {
 		if (!hasStorage()) {
 			if (quiet) return
 			scanAfterPerm = true
-			requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_PERM)
+			if (android.os.Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_PERM)
 			return
 		}
 		scanning = true
