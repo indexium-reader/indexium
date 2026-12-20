@@ -31,7 +31,12 @@ android {
 	buildTypes {
 		// debug: default per-machine debug signing (no shared key).
 		release {
-			signingConfig signingConfigs.release
+			// Only attach the signing config when a key is supplied; otherwise AGP
+			// fails packaging (empty SigningConfig). CI's build job relies on this
+			// to produce the unsigned APK that the publish job signs with apksigner.
+			if (System.getenv("MARGIN_RELEASE_KEYSTORE")) {
+				signingConfig signingConfigs.release
+			}
 			minifyEnabled false
 		}
 	}
