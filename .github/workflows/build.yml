@@ -108,7 +108,7 @@ jobs:
         run: |
           BT="$ANDROID_HOME/build-tools/34.0.0"
           "$BT/zipalign" -f -p 4 Margin.apk Margin-aligned.apk
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/margin-release.p12" --ks-type PKCS12 --ks-key-alias margin --ks-pass env:MARGIN_RELEASE_PASSWORD --key-pass env:MARGIN_RELEASE_PASSWORD --v1-signing-enabled false --out Margin-signed.apk Margin-aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/margin-release.p12" --ks-type PKCS12 --ks-key-alias margin --ks-pass env:MARGIN_RELEASE_PASSWORD --key-pass env:MARGIN_RELEASE_PASSWORD --v1-signing-enabled true --out Margin-signed.apk Margin-aligned.apk
           mv Margin-signed.apk Margin.apk
 
       - name: Verify signature and pin cert fingerprint
@@ -183,7 +183,7 @@ jobs:
         run: |
           BT="$ANDROID_HOME/build-tools/34.0.0"
           "$BT/zipalign" -f -p 4 Margin.apk Margin-aligned.apk
-          "$BT/apksigner" sign --ks "$RUNNER_TEMP/margin-release.p12" --ks-type PKCS12 --ks-key-alias margin --ks-pass env:MARGIN_RELEASE_PASSWORD --key-pass env:MARGIN_RELEASE_PASSWORD --v1-signing-enabled false --out Margin-signed.apk Margin-aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/margin-release.p12" --ks-type PKCS12 --ks-key-alias margin --ks-pass env:MARGIN_RELEASE_PASSWORD --key-pass env:MARGIN_RELEASE_PASSWORD --v1-signing-enabled true --out Margin-signed.apk Margin-aligned.apk
           mv Margin-signed.apk Margin.apk
 
       - name: Verify signature and pin cert fingerprint
