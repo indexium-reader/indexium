@@ -1,0 +1,60 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R] >>
+endobj
+4 0 obj
+<< /Length 438 >>
+stream
+BT /F1 14 Tf 1 0 0 1 72 720 Tm (Margin link canary. Tap each line:) Tj 1 0 0 1 72 692 Tm (https -> dialog then browser) Tj 1 0 0 1 72 664 Tm (mailto -> dialog then mail app) Tj 1 0 0 1 72 636 Tm (intent: -> must do nothing) Tj 1 0 0 1 72 608 Tm (javascript: -> must do nothing) Tj 1 0 0 1 72 580 Tm (file: -> must do nothing) Tj 1 0 0 1 72 552 Tm (market: -> must do nothing) Tj 1 0 0 1 72 524 Tm (HTTPS caps -> dialog then browser) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Link /Rect [60 686 560 708] /Border [0 0 0] /A << /S /URI /URI (https://example.com) >> >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Link /Rect [60 658 560 680] /Border [0 0 0] /A << /S /URI /URI (mailto:test@example.com) >> >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Link /Rect [60 630 560 652] /Border [0 0 0] /A << /S /URI /URI (intent://scan/#Intent;scheme=zxing;end) >> >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Link /Rect [60 602 560 624] /Border [0 0 0] /A << /S /URI /URI (javascript:alert(1)) >> >>
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Link /Rect [60 574 560 596] /Border [0 0 0] /A << /S /URI /URI (file:///sdcard/Download) >> >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Link /Rect [60 546 560 568] /Border [0 0 0] /A << /S /URI /URI (market://details?id=x) >> >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Link /Rect [60 518 560 540] /Border [0 0 0] /A << /S /URI /URI (HTTPS://EXAMPLE.COM) >> >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000296 00000 n 
+0000000785 00000 n 
+0000000855 00000 n 
+0000000987 00000 n 
+0000001123 00000 n 
+0000001274 00000 n 
+0000001406 00000 n 
+0000001543 00000 n 
+0000001678 00000 n 
+trailer
+<< /Size 13 /Root 1 0 R >>
+startxref
+1811
+%%EOF

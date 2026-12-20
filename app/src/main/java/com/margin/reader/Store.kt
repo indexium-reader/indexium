@@ -42,7 +42,11 @@ object Files {
 			size = f.length()
 			modified = f.lastModified()
 		}
-		val n = name ?: (uri.lastPathSegment?.substringAfterLast('/') ?: "Document.pdf")
+		var n = name ?: (uri.lastPathSegment?.substringAfterLast('/') ?: "Document.pdf")
+		// DISPLAY_NAME comes from another app's provider: strip separators/control chars so it can never
+		// act as a path when embedded into a PDF or used as a library key.
+		n = n.map { if (it == '/' || it == '\\' || it.code < 32 || it.code == 127) '_' else it }.joinToString("").take(255)
+		if (n.isEmpty() || n == "." || n == "..") n = "Document.pdf"
 		return Meta(n, size, modified)
 	}
 

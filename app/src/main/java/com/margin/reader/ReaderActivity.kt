@@ -71,6 +71,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		private const val REQ_NB_STORAGE = 34
 		private const val MAX_OPEN = 4
 		private const val MAX_TABS = 12
+		/** Embedded-file types Margin will not open from inside a PDF (see confirmOpenEmbedded). */
+		private val RISKY_EXT = setOf("apk", "apks", "xapk", "aab", "dex", "jar", "html", "htm", "xhtml", "shtml", "svg", "js", "mht", "mhtml", "sh", "exe", "bat", "cmd", "msi", "ps1", "vbs")
 		private const val AUTOSAVE_LIMIT = 80L * 1024 * 1024
 		private const val P_CONTENTS = 0
 		private const val P_NOTES = 1
@@ -101,6 +103,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		var book: Book? = Store.findByUri(this@ReaderActivity, uri.toString())
 		var engine: PdfEngine? = null
 		var opened = false
+		/** Opened via an incoming VIEW intent and not already in the Library: read-only guest (no persistable grants, not saved as a tab). */
+		var fromView = false
 		var error: String? = null
 		var parked: PageScrollView.Parked? = null
 		var noteCounts = IntArray(0)
@@ -305,9 +309,9 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		buildUi()
 		val active = Store.activeTab(this)
 		for (u in Store.tabs(this)) docs.add(Doc(Uri.parse(u)))
-		val incoming = intent?.data
+		val incoming = intent?.data?.takeIf { allowedIncoming(it) }
 		when {
-			incoming != null -> { openTab(incoming); openNotebookExtra(intent) }
+			incoming != null -> { openTab(incoming, fromView = true); if (intent?.action != Intent.ACTION_VIEW) openNotebookExtra(intent) }
 			docs.isNotEmpty() -> activate(docs.firstOrNull { it.uri.toString() == active } ?: docs[0])
 			else -> { finish(); return }
 		}
@@ -319,7 +323,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	override fun onNewIntent(i: Intent?) {
 		super.onNewIntent(i)
-		i?.data?.let { openTab(it); openNotebookExtra(i) }
+		i?.data?.takeIf { allowedIncoming(it) }?.let { openTab(it, fromView = true); if (i?.action != Intent.ACTION_VIEW) openNotebookExtra(i) }
 	}
 
 	/** Library asked to show one notebook beside its book. */
@@ -623,7 +627,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	/* ---------- tabs ---------- */
 
-	private fun openTab(u: Uri) {
+	private fun openTab(u: Uri, fromView: Boolean = false) {
 		val existing = docs.firstOrNull { it.uri == u }
 		if (existing != null) { activate(existing); return }
 		val meta = Files.meta(this, u)
@@ -635,6 +639,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			if (old != null) closeTab(old, switch = false)
 		}
 		val d = Doc(u)
+		d.fromView = fromView && d.book == null
 		val i = cur?.let { docs.indexOf(it) } ?: -1
 		if (i >= 0) docs.add(i + 1, d) else docs.add(d)
 		activate(d)
@@ -756,7 +761,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		for (b in p.fulls.values) b.recycle()
 	}
 
-	private fun saveTabs() = Store.setTabs(this, docs.map { it.uri.toString() }, bookDoc()?.uri?.toString())
+	private fun saveTabs() = Store.setTabs(this, docs.filter { !it.fromView }.map { it.uri.toString() }, bookDoc()?.takeIf { !it.fromView }?.uri?.toString())
 
 	private fun renderTabs() {
 		val c = this
@@ -842,13 +847,13 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun startOpen(d: Doc) {
 		val u = d.uri
-		Files.keepAccess(this, u)
+		if (!d.fromView) Files.keepAccess(this, u)
 		val meta = Files.meta(this, u)
 		val key = Files.key(meta)
 		val b = Store.find(this, key) ?: Store.findByUri(this, u.toString()) ?: Book(key, u.toString(), meta.name, meta.size)
 		b.key = key; b.uri = u.toString(); b.name = meta.name; b.size = meta.size
-		b.opened = System.currentTimeMillis()
-		Store.put(this, b)
+		if (!d.fromView) b.opened = System.currentTimeMillis()
+		if (!d.fromView) Store.put(this, b)
 		d.book = b
 		d.error = null
 		val e = PdfEngine(applicationContext)
@@ -918,15 +923,10 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun colourOf(d: Doc?) = d?.book?.colour?.takeIf { it >= 0 } ?: Store.defaultColour(this)
 
-	/** A damaged PDF (MuPDF repaired it while opening): write the repaired file back once, quietly. */
+	/** A damaged PDF (MuPDF repaired it while opening): never rewrite the user's file on a mere open —
+	 *  offer to save a repaired copy instead (repairedNotice), which needs an explicit yes. */
 	private fun autoRepair(d: Doc) {
-		val e = d.engine ?: return
-		val size = d.book?.size ?: -1L
-		if (!e.isPdf || size < 0 || size > 200L * 1024 * 1024) { if (d === cur) repairedNotice(); return }
-		e.repairSave { err ->
-			if (err == null) { toast("This PDF was damaged — Margin fixed it"); renderTabs(); if (d === cur) updateSub() }
-			else if (d === cur) repairedNotice()
-		}
+		if (d === cur) repairedNotice()
 	}
 
 	private fun repairedNotice() {
@@ -1210,9 +1210,47 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	override fun onLink(link: PdfEngine.PLink) {
 		val u = link.uri
-		if (u != null) {
-			try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) } catch (t: Throwable) { toast("No app can open $u") }
-		} else if (link.page >= 0) pages.goToPage(link.page)
+		if (u != null) confirmOpenUrl(u)
+		else if (link.page >= 0) pages.goToPage(link.page)
+	}
+
+	/** A link from a PDF or a note: only http, https and mailto, and only after the reader has seen the full address. */
+	private fun confirmOpenUrl(u: String) {
+		if (!NoteLink.isSafeWeb(u)) { toast("Blocked a link that is not a web or mail address"); return }
+		AlertDialog.Builder(this, Ui.dialogStyle(this)).setTitle("Open this link?").setMessage(u.trim())
+			.setPositiveButton("Open") { _, _ ->
+				val i = Intent(Intent.ACTION_VIEW, Uri.parse(u.trim())).addCategory(Intent.CATEGORY_BROWSABLE)
+				try { startActivity(i) } catch (_: Throwable) { toast("No app can open $u") }
+			}
+			.setNegativeButton("Cancel", null).show()
+	}
+
+	/** A file from inside a PDF was put there by whoever made the PDF: risky types are refused, others need a yes. */
+	private fun confirmOpenEmbedded(f: java.io.File, open: () -> Unit) {
+		if (f.extension.lowercase() in RISKY_EXT) { toast("Margin will not open ." + f.extension.lowercase() + " files from a PDF. Use Share to save it."); return }
+		AlertDialog.Builder(this, Ui.dialogStyle(this)).setTitle("Open this file?")
+			.setMessage("\"" + f.name + "\" came from inside the PDF. Only open it if you trust where the PDF came from.")
+			.setPositiveButton("Open") { _, _ -> open() }
+			.setNegativeButton("Cancel", null).show()
+	}
+
+	/** Refuses file:// addresses inside Margin's own storage (another app could point at them). */
+	private fun allowedIncoming(u: Uri): Boolean {
+		val scheme = u.scheme?.lowercase()
+		if (scheme == "content") {
+			val t = try { contentResolver.getType(u) } catch (_: Throwable) { null }
+			val ok = t == null || t == "application/pdf" || t == "application/octet-stream" || t == "application/x-pdf"
+			if (!ok) toast("Margin opens PDFs only")
+			return ok
+		}
+		if (scheme != "file") return false
+		if (!(u.path ?: "").lowercase().endsWith(".pdf")) { toast("Margin opens PDFs only"); return false }
+		return try {
+			val p = java.io.File(u.path ?: return false).canonicalPath
+			val own = mutableListOf(java.io.File(applicationInfo.dataDir).canonicalPath)
+			if (android.os.Build.VERSION.SDK_INT >= 24) own.add(java.io.File(applicationInfo.deviceProtectedDataDir).canonicalPath)
+			own.none { p == it || p.startsWith(it + "/") }
+		} catch (_: Throwable) { false }
 	}
 
 	override fun onSelectionChanged() {
@@ -2288,7 +2326,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	/** Follows a note's link: a website, a place in this PDF, or another PDF (opened in a tab). */
 	private fun openLink(l: NoteLink) {
 		if (l.isWeb) {
-			try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(l.url))) } catch (_: Throwable) { toast("No app can open " + l.url) }
+			confirmOpenUrl(l.url)
 			return
 		}
 		// A link in the notebook opens its place in the book beside it.
@@ -2347,7 +2385,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
 			val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 			i.clipData = ClipData.newRawUri("", u)
-			try { startActivity(i) } catch (_: Throwable) { toast("No app can open " + f.name) }
+			confirmOpenEmbedded(f) { try { startActivity(i) } catch (_: Throwable) { toast("No app can open " + f.name) } }
 		}
 	}
 
@@ -2921,7 +2959,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			else Intent(Intent.ACTION_VIEW).setDataAndType(u, mime)
 			i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 			i.clipData = ClipData.newRawUri("", u)
-			try { startActivity(if (share) Intent.createChooser(i, "Share file") else i) } catch (_: Throwable) { toast("No app can open " + f.name) }
+			if (share) { try { startActivity(Intent.createChooser(i, "Share file")) } catch (_: Throwable) { toast("No app can share " + f.name) } }
+			else confirmOpenEmbedded(f) { try { startActivity(i) } catch (_: Throwable) { toast("No app can open " + f.name) } }
 		}
 	}
 

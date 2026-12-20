@@ -201,10 +201,24 @@ class NoteLink(val kind: Char, val url: String = "", val key: String = "", val n
 
 	companion object {
 		const val KEY = "MgnLink"
+
+		/** Only these schemes may be opened from a PDF or a note link; anything else (intent:, javascript:, app deep links) is refused. */
+		fun isSafeWeb(u: String?): Boolean {
+			val s = u?.trim() ?: return false
+			if (s.isEmpty() || s.length > 2000 || s.any { it.isWhitespace() || it.code < 32 }) return false
+			return when (Uri.parse(s).scheme?.lowercase()) { "http", "https", "mailto" -> true; else -> false }
+		}
+
+		/** A link stored in a PDF comes from whoever made the PDF: web links must be safe, PDF addresses content:// or file://. */
 		fun parse(js: String?): NoteLink? = try {
 			if (js.isNullOrEmpty()) null else JSONObject(js).let { o ->
-				NoteLink(o.optString("k", "p").firstOrNull() ?: 'p', o.optString("u"), o.optString("key"), o.optString("n"),
-					o.optInt("p"), o.optDouble("y", 0.0).toFloat(), o.optString("l"), o.optString("uri"))
+				val k = o.optString("k", "p").firstOrNull() ?: 'p'
+				val u = o.optString("u")
+				var uri = o.optString("uri")
+				if (uri.isNotEmpty() && Uri.parse(uri).scheme?.lowercase() !in setOf("content", "file")) uri = ""
+				if (k == 'u' && !isSafeWeb(u)) null
+				else NoteLink(k, u, o.optString("key"), o.optString("n"),
+					o.optInt("p"), o.optDouble("y", 0.0).toFloat(), o.optString("l"), uri)
 			}
 		} catch (_: Throwable) { null }
 

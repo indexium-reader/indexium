@@ -31,12 +31,24 @@ class ShareProvider : ContentProvider() {
 	companion object {
 		fun dir(ctx: Context) = File(ctx.cacheDir, "share").apply { mkdirs() }
 		fun uriFor(ctx: Context, f: File): Uri = Uri.parse("content://" + ctx.packageName + ".share/" + Uri.encode(f.name))
+
+		/** Deletes shared/temporary files older than a day (screenshots, exports, files opened from PDFs, save leftovers). */
+		fun sweep(ctx: Context) {
+			val old = System.currentTimeMillis() - 24 * 3600_000L
+			fun clean(d: File, match: (File) -> Boolean) = d.listFiles()?.forEach { if (it.isFile && it.lastModified() < old && match(it)) it.delete() }
+			try {
+				clean(dir(ctx)) { true }
+				clean(ctx.cacheDir) { f -> listOf("save-", "export-", "notebook-snapshot-").any { f.name.startsWith(it) } }
+			} catch (_: Throwable) { }
+		}
 	}
 
 	private fun fileOf(uri: Uri): File {
 		val name = uri.lastPathSegment ?: throw IllegalArgumentException("no file")
-		val f = File(dir(context!!), name)
-		if (f.parentFile != dir(context!!)) throw SecurityException("bad path")
+		val d = dir(context!!).canonicalFile
+		val f = File(d, name)
+		// Canonical check: no "..", no separators, no symlink leading out of the share folder.
+		if (name.contains('/') || name.contains('\\') || f.canonicalFile.parentFile != d) throw SecurityException("bad path")
 		return f
 	}
 

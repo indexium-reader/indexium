@@ -39,7 +39,7 @@ android {
 			enable false
 		}
 	}
-	lint { abortOnError false; checkReleaseBuilds false }
+	lint { abortOnError true; checkReleaseBuilds true }
 }
 
 dependencies {

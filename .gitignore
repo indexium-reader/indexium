@@ -19,3 +19,16 @@ Margin.apk
 
 # Note: android-signing/debug.keystore is intentionally committed.
 # app/build.gradle uses it as the fixed signing key for every build.
+# (Known residual risk, accepted while Margin is preview/sideload-only:
+#  a real release key must NEVER be committed. The patterns below keep
+#  future signing material and local secrets out of the repo.)
+
+# Signing keys and secrets (never commit)
+*.jks
+*.p12
+*.pem
+key.properties
+.env
+.env.*
+google-services.json
+**/secrets.properties

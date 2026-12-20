@@ -90,6 +90,7 @@ class LibraryActivity : Activity() {
 		appliedDark = Ui.applyTheme(this)
 		if (appliedDark) setTheme(R.style.MarginThemeDark)
 		if (intent?.getBooleanExtra(EXTRA_EXIT, false) == true) { finishAndRemoveTask(); return }
+		Thread { ShareProvider.sweep(applicationContext) }.start()
 		tab = Store.libraryTab(this).let { if (it in TAB_ORDER) it else T_RECENT }
 		buildUi()
 		if (saved == null && intent?.getBooleanExtra(EXTRA_PICK, false) == true) pickPdf()
@@ -406,7 +407,7 @@ class LibraryActivity : Activity() {
 				5 -> renameBookDialog(b)
 				2 -> {
 					Store.remove(this, b.key)
-					try { contentResolver.releasePersistableUriPermission(Uri.parse(b.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Throwable) { }
+					try { contentResolver.releasePersistableUriPermission(Uri.parse(b.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Throwable) { }
 				}
 			}
 			refresh()
@@ -464,7 +465,7 @@ class LibraryActivity : Activity() {
 					m.menu.add("Remove this folder")
 					m.setOnMenuItemClickListener {
 						Store.removeFolder(c, x.uri)
-						try { contentResolver.releasePersistableUriPermission(Uri.parse(x.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Throwable) { }
+						try { contentResolver.releasePersistableUriPermission(Uri.parse(x.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Throwable) { }
 						showBody(); true
 					}
 					m.show(); true
@@ -842,11 +843,7 @@ class LibraryActivity : Activity() {
 
 	/* ---------- Update library ---------- */
 
-	/** Modern Android (API 34+, this app targets 34): READ_EXTERNAL_STORAGE is auto-denied without a dialog, so scanning asks for READ_MEDIA_DOCUMENTS instead. */
-	private fun hasStorage(): Boolean {
-		val perm = if (android.os.Build.VERSION.SDK_INT >= 34) "android.permission.READ_MEDIA_DOCUMENTS" else android.Manifest.permission.READ_EXTERNAL_STORAGE
-		return checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
-	}
+	private fun hasStorage() = checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
 	/** Looks for every PDF on the tablet and adds the new ones to the Library. */
 	private fun updateLibrary(quiet: Boolean) {
@@ -854,9 +851,7 @@ class LibraryActivity : Activity() {
 		if (!hasStorage()) {
 			if (quiet) return
 			scanAfterPerm = true
-			val perms = if (android.os.Build.VERSION.SDK_INT >= 34) arrayOf("android.permission.READ_MEDIA_DOCUMENTS")
-				else arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE)
-			requestPermissions(perms, REQ_PERM)
+			requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_PERM)
 			return
 		}
 		scanning = true

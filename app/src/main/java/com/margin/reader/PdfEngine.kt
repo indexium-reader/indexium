@@ -54,6 +54,13 @@ class PdfEngine(private val ctx: Context) {
 		const val P_PREFETCH_SHARP = 4
 		const val P_BACKGROUND = 6
 		private const val KEEP_PAGES = 4
+		/** A PDF claiming more pages than this is treated as hostile/broken: we refuse before allocating per-page arrays. */
+		private const val MAX_PAGES = 50_000
+		/** Caps for data extracted from inside a PDF (see loadPictures/openNoteFile/openAttachment). */
+		private const val MAX_PICTURES_PER_NOTE = 20
+		private const val MAX_PICTURE_BYTES = 20 * 1024 * 1024
+		private const val MAX_PICTURES_TOTAL_BYTES = 50L * 1024 * 1024
+		private const val MAX_EMBEDDED_BYTES = 50 * 1024 * 1024
 		private val SEQ = AtomicLong()
 		// One worker may own a private notebook path across Activity recreation.
 		private val notebookLocks = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.Semaphore>()
@@ -259,6 +266,11 @@ class PdfEngine(private val ctx: Context) {
 		val c0 = SystemClock.elapsedRealtime()
 		val n = d.countPages()
 		val c1 = SystemClock.elapsedRealtime()
+		if (n < 0 || n > MAX_PAGES) {
+			log("refusing implausible page count: $n")
+			ui { onDone(OpenResult(false, "This PDF claims $n pages, which is not plausible, so Margin will not open it", false, false, null, 0, pdf != null)) }
+			return
+		}
 		val rep = Reflect.callOrNull(d, "wasRepaired") == true
 		var title: String? = null
 		try { title = d.getMetaData(Document.META_INFO_TITLE) } catch (_: Throwable) { }
@@ -475,7 +487,7 @@ class PdfEngine(private val ctx: Context) {
 					if (ls != null) for (k in ls) {
 						val r = k.getBounds()
 						val rf = RectF(r.x0, r.y0, r.x1, r.y1)
-						if (k.isExternal()) out.add(PLink(rf, k.getURI(), -1))
+						if (k.isExternal()) { val u = k.getURI(); if (NoteLink.isSafeWeb(u)) out.add(PLink(rf, u, -1)) else log("dropped link: " + u?.take(80)) }
 						else {
 							val target = try { d.pageNumberFromLocation(d.resolveLink(k)) } catch (_: Throwable) { -1 }
 							out.add(PLink(rf, null, target))
@@ -1204,8 +1216,13 @@ class PdfEngine(private val ctx: Context) {
 				val pg = load(page).page as? PDFPage
 				val a = pg?.let { findAnnot(it, id) }
 				val arr = a?.getObject()?.get(PICS)
-				if (arr != null && !arr.isNull) for (k in 0 until arr.size()) {
-					try { pdf!!.loadEmbeddedFileContents(arr.get(k))?.asByteArray()?.let { out.add(it) } } catch (_: Throwable) { }
+				var total = 0L
+				if (arr != null && !arr.isNull) for (k in 0 until minOf(arr.size(), MAX_PICTURES_PER_NOTE)) {
+					try {
+						val bytes = pdf!!.loadEmbeddedFileContents(arr.get(k))?.asByteArray() ?: continue
+						if (bytes.size > MAX_PICTURE_BYTES || total + bytes.size > MAX_PICTURES_TOTAL_BYTES) { log("picture in PDF too large, skipped"); continue }
+						total += bytes.size; out.add(bytes)
+					} catch (_: Throwable) { }
 				}
 			} catch (t: Throwable) { log("pictures failed: $t") }
 			ui { onDone(out) }
@@ -1602,6 +1619,7 @@ class PdfEngine(private val ctx: Context) {
 				val fs = a.getObject().get(FILES).get(index)
 				val name = (pdf!!.getFilespecParams(fs)?.filename ?: "file").replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "file" }
 				val bytes = pdf!!.loadEmbeddedFileContents(fs)?.asByteArray() ?: throw IOException("the file is empty")
+				if (bytes.size > MAX_EMBEDDED_BYTES) throw IOException("embedded file too large (" + bytes.size + " bytes)")
 				val f = File(ShareProvider.dir(ctx), name)
 				FileOutputStream(f).use { it.write(bytes) }
 				out = f
@@ -1747,6 +1765,7 @@ class PdfEngine(private val ctx: Context) {
 				val fs = a.filespec
 				val name = (pdf!!.getFilespecParams(fs)?.filename ?: "attachment").replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "attachment" }
 				val bytes = pdf!!.loadEmbeddedFileContents(fs)?.asByteArray() ?: throw IOException("the file is empty")
+				if (bytes.size > MAX_EMBEDDED_BYTES) throw IOException("embedded file too large (" + bytes.size + " bytes)")
 				val f = File(ShareProvider.dir(ctx), name)
 				FileOutputStream(f).use { it.write(bytes) }
 				out = f
