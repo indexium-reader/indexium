@@ -169,6 +169,13 @@ jobs:
           printf '%s' "$MARGIN_RELEASE_KEYSTORE_B64" | tr -d ' \t\r\n' | base64 -d > "$RUNNER_TEMP/margin-release.p12"
           test -s "$RUNNER_TEMP/margin-release.p12"
 
+      - name: Diagnose keystore (temporary, sign-test only)
+        env:
+          MARGIN_RELEASE_PASSWORD: ${{ secrets.MARGIN_RELEASE_PASSWORD }}
+        run: |
+          echo "decoded p12 bytes: $(stat -c%s "$RUNNER_TEMP/margin-release.p12")"
+          openssl pkcs12 -in "$RUNNER_TEMP/margin-release.p12" -noout -info -passin env:MARGIN_RELEASE_PASSWORD
+
       - name: Sign APK
         env:
           MARGIN_RELEASE_PASSWORD: ${{ secrets.MARGIN_RELEASE_PASSWORD }}
