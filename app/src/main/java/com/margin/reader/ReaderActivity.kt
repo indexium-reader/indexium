@@ -69,6 +69,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		private const val REQ_NB_PNG = 30
 		private const val REQ_NB_TEXT = 32
 		private const val REQ_NB_STORAGE = 34
+		private const val REQ_PAGE_EXPORT = 35
 		private const val MAX_OPEN = 4
 		private const val MAX_TABS = 12
 		private const val AUTOSAVE_LIMIT = 80L * 1024 * 1024
@@ -126,6 +127,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		var notebookId: String? = null
 		/** Set when this tab's file is a notebook opened as a regular tab (Library / "Open in main tab"). */
 		var notebookTabId: String? = null
+		/** Set when this tab's file is a collection (pages copied out of books into Margin's own PDF). */
+		var collectionTabId: String? = null
 
 		init {
 			try {
@@ -138,6 +141,19 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 					if (nb != null) {
 						notebookTabId = nb.id
 						if (book == null) book = Book(f.name + "|" + f.length(), uri.toString(), nb.name, f.length(), page = nb.page)
+					}
+				}
+			} catch (_: Throwable) { }
+			try {
+				val cpath = uri.path
+				val cdir = Collections.dir(this@ReaderActivity).path
+				if (uri.scheme == "file" && cpath != null && cpath.startsWith(cdir + java.io.File.separator)) {
+					val f = java.io.File(cpath)
+					val col = Store.collections(this@ReaderActivity).firstOrNull { it.path.isNotBlank() && java.io.File(cdir, it.path) == f }
+						?: Store.collections(this@ReaderActivity).firstOrNull { it.path.isBlank() && try { Collections.file(this@ReaderActivity, it.id) == f } catch (_: Throwable) { false } }
+					if (col != null) {
+						collectionTabId = col.id
+						if (book == null) book = Book(f.name + "|" + f.length(), uri.toString(), col.name, f.length(), page = col.page)
 					}
 				}
 			} catch (_: Throwable) { }
@@ -247,6 +263,18 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private var tagList: List<Store.Tag> = emptyList()
 	private var notesAdapter: BaseAdapter? = null
 	private var notesStatus: TextView? = null
+
+	/* Pages editor (copy-out only): a page selection plus a session clipboard of
+	 * page references. No action here writes to the book being viewed — pages
+	 * are copied out to a new PDF, a notebook, or a collection. */
+	private var pagesSelecting = false
+	private val pageSelection = ArrayList<Int>()
+	private var pagesSelUri: Uri? = null
+	private var pagesGridAdapter: BaseAdapter? = null
+	private var pagesHeadRefresh: (() -> Unit)? = null
+	private class PageClipboard(val uri: Uri, val name: String, val size: Long, val pages: List<Int>)
+	private var pageClipboard: PageClipboard? = null
+	private var pendingPageExport: Pair<Uri, List<Int>>? = null
 
 	private var tool = Tool.NONE
 	private var underlineMode = false
@@ -696,6 +724,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (i < 0) return
 		focusPane(false)
 		d.book?.let { b -> if (d === cur && d.opened) b.page = pages.page; Store.put(this, b) }
+		persistCollectionPages()
 		if (d === cur) { pages.clearAll(); cur = null; hideSelBar(); closeEditor(false) }
 		shutDoc(d)
 		docs.removeAt(i)
@@ -706,6 +735,15 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun closeAllTabs() {
 		for (d in docs.toList()) closeTab(d, switch = false)
+	}
+
+	/** Keeps each open collection tab's reading page on its record (collections are not Library books, so Store.put skips them). */
+	private fun persistCollectionPages() {
+		for (x in docs) {
+			val id = x.collectionTabId ?: continue
+			val pg = x.book?.page ?: continue
+			Store.collections(this).firstOrNull { it.id == id }?.let { if (it.page != pg) { it.page = pg; Store.putCollection(this, it) } }
+		}
 	}
 
 	private var exiting = false
@@ -719,6 +757,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val d = cur
 		if (d != null && d.opened) d.book?.page = pages.page
 		for (x in docs) x.book?.let { Store.put(this, it) }
+		persistCollectionPages()
 		saveTabs()
 		val dirty = docs.filter { it.engine != null && it.unsaved }
 		if (dirty.isEmpty()) { exitNow(); return }
@@ -1020,6 +1059,25 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				val list = d.noteCounts.indices.filter { d.noteCounts[it] > 0 }
 				toast("Making the PDF…")
 				e.exportPages(list, u) { err -> toast(if (err == null) "Saved: " + list.size + " pages with notes" else "Could not save: $err") }
+			}
+			REQ_PAGE_EXPORT -> {
+				// Extract: pages copied out of [srcUri] into this brand-new file. The source is never written.
+				val (srcUri, list) = pendingPageExport ?: return
+				pendingPageExport = null
+				toast("Making the PDF…")
+				fun done(err: String?) {
+					if (err == null) toast("Saved extract · " + list.size + " page" + (if (list.size == 1) "" else "s") + " · original untouched")
+					else toast("Could not save: $err")
+					pageSelection.clear(); pagesSelecting = false
+					if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) else pagesHeadRefresh?.invoke()
+				}
+				val owner = docs.firstOrNull { it.uri == srcUri && it.engine != null } ?: noteDoc?.takeIf { it.uri == srcUri && it.engine != null }
+				val eng = owner?.engine
+				if (eng != null) eng.exportPages(list, u) { err -> done(err) }
+				else {
+					val e = cur?.engine
+					if (e == null) toast("Open a PDF first") else e.exportPagesFromUri(srcUri, list, u) { err -> done(err) }
+				}
 			}
 			REQ_OPEN -> { Files.keepAccess(this, u); openTab(u) }
 		}
@@ -1572,6 +1630,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			"gesture" -> setTool(if (tool == Tool.SELECT) Tool.NONE else Tool.SELECT)
 			"notebook" -> toggleNotebook()
 			"goto" -> goToDialog()
+			"pages" -> { pagesSelecting = true; openPanel(P_PAGES) }
 			"search" -> togglePanel(P_SEARCH)
 			"undo" -> undo(false)
 		}
@@ -4113,12 +4172,93 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	/* ----- Pages ----- */
 
+	/**
+	 * The Pages panel: thumbnails to jump around, plus a copy-out editor.
+	 * In select mode, taps tick pages (range and chapter shortcuts included)
+	 * and the action row offers Extract / Copy / Notebook / Collection.
+	 * Nothing here writes to the PDF being viewed.
+	 */
 	private fun showPages(d: Doc) {
 		val e = d.engine ?: return
 		val c = this
 		val n = e.pageCount
+		if (pagesSelUri != d.uri) { pageSelection.clear(); pagesSelecting = false; pagesSelUri = d.uri }
+		pageSelection.removeAll { it < 0 || it >= n }
 		val thumbW = Ui.dp(c, 96f)
 		val previewView = if (d === noteDoc) notePages else mainPages
+		val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+
+		// Header row: select toggle, range entry, selection count (latter two refreshed in place).
+		val headCount = Ui.text(c, "", 12.5f, Ui.ACCENT, Ui.SANS_MEDIUM)
+		val head = LinearLayout(c).apply {
+			orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+			setPadding(Ui.dp(c, 12f), Ui.dp(c, 10f), Ui.dp(c, 12f), Ui.dp(c, 4f))
+		}
+		head.addView(Ui.button(c, if (pagesSelecting) "Done" else "Select", pagesSelecting) {
+			pagesSelecting = !pagesSelecting
+			if (!pagesSelecting) pageSelection.clear()
+			showPanelTab(P_PAGES)
+		})
+		head.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
+		fun numBox(v: Int): EditText = EditText(c).apply {
+			setText(v.toString())
+			inputType = android.text.InputType.TYPE_CLASS_NUMBER
+			textSize = 14f
+			gravity = Gravity.CENTER
+			setPadding(Ui.dp(c, 6f), Ui.dp(c, 6f), Ui.dp(c, 6f), Ui.dp(c, 6f))
+			background = Ui.round(Ui.CARD, Ui.dpf(c, 8f), Ui.dp(c, 1f), Ui.LINE)
+			layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 56f), Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
+		}
+		val rangeFrom = numBox(pages.page + 1)
+		val rangeTo = numBox(minOf(n, pages.page + 4))
+		head.addView(rangeFrom); head.addView(rangeTo)
+		head.addView(Ui.button(c, "Select range", false) {
+			var a = (rangeFrom.text.toString().toIntOrNull() ?: 1).coerceIn(1, n)
+			var b = (rangeTo.text.toString().toIntOrNull() ?: a).coerceIn(1, n)
+			if (b < a) { val t = a; a = b; b = t }
+			pageSelection.clear()
+			for (p in a - 1..b - 1) pageSelection.add(p)
+			pagesSelecting = true
+			pagesGridAdapter?.notifyDataSetChanged()
+			pagesHeadRefresh?.invoke()
+		})
+		head.addView(View(c), Ui.lp(0, 1, 1f))
+		head.addView(headCount)
+		box.addView(head)
+
+		// Chapter shortcut (from the contents outline), loaded like the Notes tab loads it.
+		if (d.outline == null) {
+			e.outline { list ->
+				d.outline = list
+				if (cur === d && panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES)
+			}
+		}
+		val chapter = chapterRangeOf(d, n)
+		if (chapter != null) {
+			val (title, first, last) = chapter
+			val pagesOfChapter = (first..last).toList()
+			val chRow = LinearLayout(c).apply {
+				orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+				setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 2f))
+			}
+			chRow.addView(Ui.text(c, title + " · pp. " + (first + 1) + "–" + (last + 1), 12.5f, Ui.MUTED, Ui.SANS_MEDIUM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, Ui.lp(0, Ui.WRAP, 1f))
+			chRow.addView(Ui.button(c, "Select chapter", false) {
+				pageSelection.clear(); pageSelection.addAll(pagesOfChapter)
+				pagesSelecting = true
+				pagesGridAdapter?.notifyDataSetChanged()
+				pagesHeadRefresh?.invoke()
+			}.apply { setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0); layoutParams = LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) } })
+			chRow.addView(Ui.button(c, "Extract chapter", false) {
+				launchPageExport(d.uri, pagesOfChapter)
+			}.apply { setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0) })
+			box.addView(chRow)
+		}
+		box.addView(Ui.text(c, "Original PDF stays untouched — actions copy pages out. Long-press a tile for one page.", 11.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 6f)) })
+
+		// Action row (rebuilt by refreshHead as the selection/clipboard changes).
+		val actions = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 10f)) }
+		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(actions) })
+
 		val grid = GridView(c).apply {
 			numColumns = GridView.AUTO_FIT
 			columnWidth = Ui.dp(c, 104f)
@@ -4130,7 +4270,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			selector = Ui.ripple(null)
 		}
 		val asked = HashSet<Int>()
-		grid.adapter = object : BaseAdapter() {
+		val ad = object : BaseAdapter() {
 			override fun getCount() = n
 			override fun getItem(p: Int) = p
 			override fun getItemId(p: Int) = p.toLong()
@@ -4142,6 +4282,10 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 					f.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.FIT_CENTER }, Ui.flp(Ui.MATCH, Ui.MATCH, Gravity.NO_GRAVITY))
 					f.addView(View(c).apply { background = Ui.round(Ui.MARK, Ui.dpf(c, 5f), Ui.dp(c, 2f), Color.WHITE) },
 						FrameLayout.LayoutParams(Ui.dp(c, 12f), Ui.dp(c, 12f), Gravity.TOP or Gravity.END).apply { setMargins(0, Ui.dp(c, 4f), Ui.dp(c, 4f), 0) })
+					f.addView(TextView(c).apply {
+						text = "✓"; textSize = 13f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+						background = Ui.round(Ui.ACCENT_FILL, Ui.dpf(c, 12f)); visibility = View.GONE
+					}, FrameLayout.LayoutParams(Ui.dp(c, 24f), Ui.dp(c, 24f), Gravity.TOP or Gravity.START).apply { setMargins(Ui.dp(c, 5f), Ui.dp(c, 5f), 0, 0) })
 					addView(f, LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(c, 128f)))
 					addView(Ui.text(c, "", 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 4f), 0, 0) })
 					layoutParams = AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP)
@@ -4149,11 +4293,15 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				val f = cell.getChildAt(0) as FrameLayout
 				val img = f.getChildAt(0) as ImageView
 				val here = p == pages.page
-				f.background = Ui.round(Ui.CARD, Ui.dpf(c, 4f), Ui.dp(c, if (here) 2f else 1f), if (here) Ui.ACCENT else Ui.LINE)
+				val sel = pageSelection.contains(p)
+				f.background = Ui.round(Ui.CARD, Ui.dpf(c, 4f), Ui.dp(c, if (sel || here) 2f else 1f), if (sel || here) Ui.ACCENT else Ui.LINE)
 				f.getChildAt(1).visibility = if (p < d.noteCounts.size && d.noteCounts[p] > 0) View.VISIBLE else View.GONE
+				val chk = f.getChildAt(2) as TextView
+				chk.visibility = if (pagesSelecting) View.VISIBLE else View.GONE
+				chk.text = if (sel) "✓" else ""
 				val lbl = cell.getChildAt(1) as TextView
 				lbl.text = (p + 1).toString()
-				lbl.setTextColor(if (here) Ui.ACCENT else Ui.MUTED)
+				lbl.setTextColor(if (here || sel) Ui.ACCENT else Ui.MUTED)
 				img.tag = p
 				val bm = d.pageThumbs.get(p) ?: previewView.copyPreview(p, thumbW)?.also { d.pageThumbs.put(p, it) }
 				img.setImageBitmap(bm)
@@ -4170,9 +4318,321 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				return cell
 			}
 		}
-		grid.setOnItemClickListener { _, _, p, _ -> jumpTo(p) }
-		panelBody.addView(grid)
+		grid.adapter = ad
+		pagesGridAdapter = ad
+		fun refreshHead() {
+			headCount.text = if (pageSelection.isNotEmpty()) pageSelection.size.toString() + " selected" else ""
+			actions.removeAllViews()
+			fun act(label: String, click: () -> Unit) {
+				actions.addView(Ui.button(c, label, false) { click() }.apply {
+					setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0)
+					layoutParams = LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
+				})
+			}
+			if (pageSelection.isNotEmpty()) {
+				val sel = ArrayList(pageSelection)
+				act("Extract…") { launchPageExport(d.uri, sel) }
+				act("Copy") { copyPages(d.uri, sel) }
+				act("Notebook…") { showPageTargetPopup("notebook", d.uri, sel) }
+				act("Collection…") { showPageTargetPopup("collection", d.uri, sel) }
+			}
+			pageClipboard?.let { clip ->
+				act("Paste…") { showPageTargetPopup("paste", clip.uri, clip.pages) }
+			}
+		}
+		pagesHeadRefresh = { refreshHead() }
+		grid.setOnItemClickListener { _, _, p, _ ->
+			if (pagesSelecting) {
+				val i = pageSelection.indexOf(p)
+				if (i >= 0) pageSelection.removeAt(i) else pageSelection.add(p)
+				ad.notifyDataSetChanged()
+				refreshHead()
+			} else jumpTo(p)
+		}
+		grid.setOnItemLongClickListener { v, _, p, _ -> pageMenu(v, d, p); true }
+		box.addView(grid, Ui.lp(Ui.MATCH, 0, 1f))
+		panelBody.addView(box)
+		refreshHead()
 		grid.setSelection(maxOf(0, pages.page - 3))
+	}
+
+	/** The chapter the current page is in, as (title, first, last) 0-based pages — or null without an outline. */
+	private fun chapterRangeOf(d: Doc, n: Int): Triple<String, Int, Int>? {
+		val items = d.outline ?: return null
+		val here = items.indexOfLast { it.page in 0..pages.page }
+		if (here < 0) return null
+		val first = items[here]
+		if (first.page < 0) return null
+		var end = n - 1
+		for (j in here + 1 until items.size) {
+			val o = items[j]
+			if (o.depth <= first.depth) { if (o.page >= 0) end = o.page - 1; break }
+		}
+		return Triple(first.title.trim(), first.page, end.coerceIn(first.page, n - 1))
+	}
+
+	/** One page's actions (long-press a tile): extract, copy, or send whole to a notebook/collection. */
+	private fun pageMenu(anchor: View, d: Doc, page: Int) {
+		val m = PopupMenu(Ui.popupContext(this), anchor)
+		m.menu.add(0, 1, 0, "Extract this page…")
+		m.menu.add(0, 2, 0, "Copy page")
+		m.menu.add(0, 3, 0, "To notebook…")
+		m.menu.add(0, 4, 0, "To collection…")
+		m.setOnMenuItemClickListener { item ->
+			when (item.itemId) {
+				1 -> launchPageExport(d.uri, listOf(page))
+				2 -> copyPages(d.uri, listOf(page))
+				3 -> showPageTargetPopup("notebook", d.uri, listOf(page))
+				4 -> showPageTargetPopup("collection", d.uri, listOf(page))
+			}
+			true
+		}
+		m.show()
+	}
+
+	private fun nameOfUri(u: Uri): String =
+		docs.firstOrNull { it.uri == u }?.book?.name
+			?: noteDoc?.takeIf { it.uri == u }?.book?.name
+			?: Store.findByUri(this, u.toString())?.name
+			?: Files.meta(this, u).name
+
+	private fun bookForUri(u: Uri): Book? =
+		docs.firstOrNull { it.uri == u }?.book ?: noteDoc?.takeIf { it.uri == u }?.book ?: Store.findByUri(this, u.toString())
+
+	/** "pp. 12–15" for a contiguous run, else "pages 12, 14, 15" (1-based, for file names and toasts). */
+	private fun pageRangeLabel(pages: List<Int>): String {
+		val s = pages.sorted()
+		if (s.isEmpty()) return ""
+		val contiguous = s.zipWithNext().all { (a, b) -> b == a + 1 }
+		return if (s.size > 1 && contiguous) "pp. " + (s.first() + 1) + "–" + (s.last() + 1)
+		else "pages " + s.joinToString(", ") { (it + 1).toString() }
+	}
+
+	/** Copies page references to the session clipboard. Nothing is written anywhere. */
+	private fun copyPages(src: Uri, pages: List<Int>) {
+		pageClipboard = PageClipboard(src, nameOfUri(src), Files.meta(this, src).size, ArrayList(pages))
+		pageSelection.clear(); pagesSelecting = false
+		toast("Copied " + pages.size + " page" + (if (pages.size == 1) "" else "s") + " — paste into a Notebook or Collection")
+		if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) else pagesHeadRefresh?.invoke()
+	}
+
+	/** Extract: Save-As a brand-new PDF holding copies of [pages] of [src]. The source is never written. */
+	private fun launchPageExport(src: Uri, pages: List<Int>) {
+		if (pages.isEmpty()) return
+		val name = Files.prettyName(nameOfUri(src)) + " (" + pageRangeLabel(pages) + ").pdf"
+		pendingPageExport = Pair(src, ArrayList(pages))
+		val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, name)
+		try { startActivityForResult(i, REQ_PAGE_EXPORT) } catch (t: Throwable) { pendingPageExport = null; toast("No app can save files here") }
+	}
+
+	/**
+	 * Where copied pages may go: a notebook, a collection, or a brand-new PDF.
+	 * There is deliberately no "paste into a book" row — no existing PDF is
+	 * ever a paste target, and the source book is untouched by copy-outs.
+	 */
+	private fun showPageTargetPopup(kind: String, src: Uri, pages: List<Int>) {
+		val c = this
+		var dlg: AlertDialog? = null
+		val fromName = Files.prettyName(nameOfUri(src))
+		val title = when (kind) { "notebook" -> "To notebook…"; "collection" -> "To collection…"; else -> "Paste pages…" }
+		val headIcon = when (kind) { "collection" -> R.drawable.ic_folder; "paste" -> R.drawable.ic_pages; else -> R.drawable.ic_notebook }
+		val card = LinearLayout(c).apply {
+			orientation = LinearLayout.VERTICAL
+			background = Ui.round(Ui.PANEL, Ui.dpf(c, 16f), Ui.dp(c, 1f), Ui.LINE)
+			setPadding(Ui.dp(c, 18f), Ui.dp(c, 14f), Ui.dp(c, 18f), Ui.dp(c, 10f))
+		}
+		val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+		head.addView(ImageView(c).apply { setImageResource(headIcon); imageTintList = ColorStateList.valueOf(Ui.ACCENT) }, LinearLayout.LayoutParams(Ui.dp(c, 22f), Ui.dp(c, 22f)).apply { rightMargin = Ui.dp(c, 12f) })
+		head.addView(Ui.text(c, title, 17f, Ui.INK, Ui.SERIF))
+		head.addView(View(c), Ui.lp(0, 1, 1f))
+		head.addView(Ui.icon(c, R.drawable.ic_close, Ui.MUTED, 36f) { dlg?.dismiss() })
+		card.addView(head)
+		card.addView(Ui.text(c, pages.size.toString() + " page" + (if (pages.size == 1) "" else "s") + " · " + pageRangeLabel(pages) + " · from " + fromName + "\nThe original PDF is not changed.", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 4f), 0, Ui.dp(c, 12f)) })
+		val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+		var rowCount = 0
+		fun row(title: String, sub: String, icon: Int, highlight: Boolean = false, click: () -> Unit) {
+			rowCount++
+			list.addView(LinearLayout(c).apply {
+				orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+				minimumHeight = Ui.dp(c, 54f)
+				background = Ui.ripple(if (highlight) Ui.round(Ui.ACCENT_SOFT, Ui.dpf(c, 10f), Ui.dp(c, 1f), Ui.ACCENT) else Ui.round(Ui.CARD, Ui.dpf(c, 10f), Ui.dp(c, 1f), Ui.LINE), Ui.dpf(c, 10f))
+				setPadding(Ui.dp(c, 12f), Ui.dp(c, 8f), Ui.dp(c, 12f), Ui.dp(c, 8f))
+				isClickable = true
+				setOnClickListener { dlg?.dismiss(); click() }
+				addView(ImageView(c).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(Ui.ACCENT) }, LinearLayout.LayoutParams(Ui.dp(c, 22f), Ui.dp(c, 22f)).apply { rightMargin = Ui.dp(c, 14f) })
+				addView(LinearLayout(c).apply {
+					orientation = LinearLayout.VERTICAL
+					addView(Ui.text(c, title, 14.5f, Ui.INK, Ui.SANS_MEDIUM))
+					addView(Ui.text(c, sub, 12f, if (highlight) Ui.ACCENT else Ui.MUTED))
+				}, Ui.lp(0, Ui.WRAP, 1f))
+			}, Ui.lp(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) })
+		}
+		fun nbSub(nb: Store.Notebook): String {
+			if (nb.subject) return "Subject notebook · shared"
+			val forBook = Files.prettyName(nb.bookKey.substringBeforeLast('|'))
+			return if (forBook.isBlank()) "Notebook" else "For " + forBook
+		}
+		when (kind) {
+			"paste" -> {
+				row("To notebook…", "Paste into a notebook", R.drawable.ic_notebook) { showPageTargetPopup("notebook", src, pages) }
+				row("To collection…", "Paste into a collection", R.drawable.ic_folder) { showPageTargetPopup("collection", src, pages) }
+				row("New PDF…", "Extract the copied pages to a new PDF", R.drawable.ic_doc) { launchPageExport(src, pages) }
+			}
+			"notebook" -> {
+				val origId = Store.findByUri(c, src.toString())?.let { notebookForBook(it)?.id }
+				notebookCandidatesFor(src).forEach { nb ->
+					row(nb.name, nbSub(nb), if (nb.subject) R.drawable.ic_folder else R.drawable.ic_notebook, nb.id == origId) {
+						pastePagesToNotebook(nb, src, pages)
+					}
+				}
+				row("New notebook", "Create one, then add these pages", R.drawable.ic_plus) {
+					val b = bookForUri(src)
+					if (b == null) { toast("Open that book first to make a notebook for it"); return@row }
+					askText("New notebook", "Name", uniqueNotebookName()) { name ->
+						createNotebook(b, name, false, "") {
+							val t = noteNb
+							if (t != null) pastePagesToNotebook(t, src, pages) else toast("Notebook is not open — try again")
+						}
+					}
+				}
+			}
+			else -> {
+				Store.collections(c).sortedBy { it.name.lowercase() }.forEach { col ->
+					row(col.name, col.pages.toString() + (if (col.pages == 1) " page" else " pages"), R.drawable.ic_folder) {
+						pastePagesToCollection(col, src, pages)
+					}
+				}
+				row("New collection", "Create one, then add these pages", R.drawable.ic_plus) {
+					askText("New collection", "Name", Collections.uniqueName(c)) { name ->
+						val nm = name.trim().ifBlank { Collections.uniqueName(c) }
+						val col = Store.Collection(Collections.newId(), nm)
+						Store.putCollection(c, col)
+						pastePagesToCollection(col, src, pages)
+					}
+				}
+			}
+		}
+		val listHeight = minOf((resources.displayMetrics.heightPixels * 0.66f).toInt(), Ui.dp(c, 58f) * maxOf(1, rowCount) + Ui.dp(c, 12f))
+		card.addView(ScrollView(c).apply { addView(list) }, Ui.lp(Ui.MATCH, listHeight))
+		card.addView(Ui.text(c, "CLOSE", 14f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
+			gravity = Gravity.END; minHeight = Ui.dp(c, 40f); setPadding(0, Ui.dp(c, 8f), 0, 0); isClickable = true
+			setOnClickListener { dlg?.dismiss() }
+		})
+		dlg = AlertDialog.Builder(c, Ui.dialogStyle(c)).setView(card).create()
+		dlg?.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+		dlg?.show()
+	}
+
+	/** Notebooks whole pages can go to: the source book's own first, then the pane, then tabs, then the rest. */
+	private fun notebookCandidatesFor(src: Uri): List<Store.Notebook> {
+		val out = ArrayList<Store.Notebook>(); val seen = HashSet<String>()
+		fun add(nb: Store.Notebook?) { if (nb != null && seen.add(nb.id)) out.add(nb) }
+		Store.findByUri(this, src.toString())?.let { add(notebookForBook(it)) }
+		add(noteNb)
+		for (d in docs) if (d.notebookTabId != null) add(Store.notebooks(this).firstOrNull { it.id == d.notebookTabId })
+		add(lastOpenedNotebook())
+		Store.notebooks(this).sortedBy { it.name.lowercase() }.forEach { add(it) }
+		return out
+	}
+
+	private fun finishPageAction() {
+		pageSelection.clear(); pagesSelecting = false
+		if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) else pagesHeadRefresh?.invoke()
+	}
+
+	/**
+	 * Grafts copies of [pages] of [src] onto the end of notebook [nb]. The
+	 * notebook file is only touched while closed: an open pane is shut and
+	 * reopened (the changeNotebookPages pattern), an open tab is saved and
+	 * closed, appended to, and reopened. The source PDF is never written.
+	 */
+	private fun pastePagesToNotebook(nb: Store.Notebook, src: Uri, pages: List<Int>) {
+		val f = try { Notebooks.file(this, nb.id) } catch (t: Throwable) { toast("Could not locate this notebook: " + (t.message ?: t)); return }
+		if (!f.isFile || f.length() <= 0L) { toast("This notebook file is missing or empty"); return }
+		fun appendClosed(after: () -> Unit) {
+			toast("Adding pages to " + nb.name + "…")
+			Thread {
+				val err = try { Notebooks.appendSourcePages(applicationContext, nb.id, src, pages); Notebooks.queueClosedSnapshot(applicationContext, nb.id); null } catch (t: Throwable) { t.message ?: t.toString() }
+				main.post {
+					if (err != null) toast("Could not add the pages: $err")
+					else {
+						toast("Added " + pages.size + " page" + (if (pages.size == 1) "" else "s") + " to " + nb.name)
+						finishPageAction()
+						after()
+					}
+				}
+			}.start()
+		}
+		val paneDoc = noteDoc?.takeIf { it.notebookId == nb.id && it.opened }
+		val tabDoc = tabDocForNotebook(nb)
+		when {
+			paneDoc != null -> {
+				val go = noteNb?.page ?: 0
+				shutNotebook { appendClosed { showNotebook(nb, null, go) } }
+			}
+			tabDoc != null -> {
+				saveDoc(tabDoc, force = true, compact = true) { err ->
+					if (err != null) { toast("Could not add pages: $err"); return@saveDoc }
+					val oe = tabDoc.engine; tabDoc.engine = null; tabDoc.opened = false
+					fun reopen() {
+						appendClosed {
+							ensureTabEngine(tabDoc) { ok ->
+								if (ok) {
+									if (tabDoc.engine?.isPdf == true) rescanNotes(tabDoc)
+									if (cur === tabDoc) { showDoc(tabDoc); if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) }
+								}
+							}
+						}
+					}
+					if (oe == null) reopen() else oe.close { reopen() }
+				}
+			}
+			else -> appendClosed { }
+		}
+	}
+
+	/**
+	 * Grafts copies of [pages] of [src] onto the end of collection [col]
+	 * (creating its file from those pages on first use). If the collection
+	 * is open as a tab it is saved, closed, appended to, and reopened.
+	 * The source PDF is never written.
+	 */
+	private fun pastePagesToCollection(col: Store.Collection, src: Uri, pages: List<Int>) {
+		try { Collections.file(this, col.id) } catch (t: Throwable) { toast("Could not locate this collection: " + (t.message ?: t)); return }
+		fun appendClosed(after: () -> Unit) {
+			toast("Adding pages to " + col.name + "…")
+			Thread {
+				var total = 0
+				val err = try { total = Collections.addPages(applicationContext, col.id, src, pages); null } catch (t: Throwable) { t.message ?: t.toString() }
+				main.post {
+					if (err != null) toast("Could not add the pages: $err")
+					else {
+						col.pages = total; Store.putCollection(this, col)
+						toast("Added to “" + col.name + "” · " + total + (if (total == 1) " page" else " pages"))
+						finishPageAction()
+						after()
+					}
+				}
+			}.start()
+		}
+		val tabDoc = docs.firstOrNull { it.collectionTabId == col.id }
+		if (tabDoc != null) {
+			saveDoc(tabDoc, force = true, compact = true) { err ->
+				if (err != null) { toast("Could not add pages: $err"); return@saveDoc }
+				val oe = tabDoc.engine; tabDoc.engine = null; tabDoc.opened = false
+				fun reopen() {
+					appendClosed {
+						ensureTabEngine(tabDoc) { ok ->
+							if (ok) {
+								if (tabDoc.engine?.isPdf == true) rescanNotes(tabDoc)
+								if (cur === tabDoc) { showDoc(tabDoc); if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) }
+							}
+						}
+					}
+				}
+				if (oe == null) reopen() else oe.close { reopen() }
+			}
+		} else appendClosed { }
 	}
 
 	/* ----- Search ----- */

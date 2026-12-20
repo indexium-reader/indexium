@@ -1951,6 +1951,39 @@ class PdfEngine(private val ctx: Context) {
 		}
 	}
 
+	/**
+	 * Like [exportPages], but the pages come from another PDF ([src]), opened
+	 * read-only inside this job — the clipboard-extract path, for pages copied
+	 * from a book that is not the live document. The source is never written.
+	 */
+	fun exportPagesFromUri(src: Uri, pages: List<Int>, out: Uri, onDone: (String?) -> Unit) {
+		bg(P_PREFETCH) {
+			var nd: PDFDocument? = null
+			var opened: PageOps.Opened? = null
+			try {
+				opened = PageOps.open(ctx, src)
+				val sp = PageOps.asPdf(opened.doc) ?: throw IOException("Only PDF files can be exported")
+				val n = opened.doc.countPages()
+				if (pages.any { it < 0 || it >= n }) throw IOException("Those pages are no longer in that PDF")
+				nd = PDFDocument()
+				for (i in pages) nd.graftPage(nd.countPages(), sp, i)
+				val tmp = File(ctx.cacheDir, "export-" + System.currentTimeMillis() + ".pdf")
+				nd.save(tmp.absolutePath, "garbage=1,compress=yes")
+				ctx.contentResolver.openOutputStream(out, "wt").use { os ->
+					if (os == null) throw IOException("Android could not write there")
+					tmp.inputStream().use { it.copyTo(os, 256 * 1024) }
+				}
+				tmp.delete()
+				ui { onDone(null) }
+			} catch (t: Throwable) {
+				ui { onDone(t.message ?: t.toString()) }
+			} finally {
+				try { nd?.destroy() } catch (_: Throwable) { }
+				try { opened?.close() } catch (_: Throwable) { }
+			}
+		}
+	}
+
 	/* ---------- saving into the original file ---------- */
 
 	/**

@@ -312,6 +312,14 @@ object Notebooks {
 		} catch (t: Throwable) { tmp.delete(); throw t }
 	}
 
+	/**
+	 * Appends whole pages copied from [src] to the end of this notebook.
+	 * The notebook must be closed (the reader shuts/reopens its engines around
+	 * this, exactly like [changePages]). Returns the new page count.
+	 */
+	fun appendSourcePages(ctx: Context, id: String, src: Uri, pages: List<Int>): Int =
+		PageOps.appendPages(ctx, file(ctx, id), src, pages)
+
 	fun pageCount(ctx: Context, id: String): Int = try {
 		val d = Document.openDocument(file(ctx, id).absolutePath)
 		try { d.countPages() } finally { d.destroy() }

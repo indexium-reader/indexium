@@ -226,6 +226,7 @@ object Store {
 
 	fun put(ctx: Context, b: Book) {
 		if (b.uri.contains("/notebooks/")) return // a notebook is not a book of the Library
+		if (b.uri.contains("/collections/")) return // a collection is not a book of the Library either
 		val list = books(ctx)
 		val i = list.indexOfFirst { it.key == b.key }
 		if (i >= 0) list[i] = b else list.add(b)
@@ -629,7 +630,7 @@ object Store {
 	fun notebookPlainCopies(ctx: Context) = prefs(ctx).getBoolean("notebookPlainCopies", true)
 	fun setNotebookPlainCopies(ctx: Context, value: Boolean) = prefs(ctx).edit().putBoolean("notebookPlainCopies", value).apply()
 	/** Everything that can be in the bottom bar (More is always last and is not listed). */
-	val BAR_ITEMS = listOf("contents", "highlighter", "pen", "note", "notebook", "textbox", "typewriter", "picture", "stamp", "file", "capture", "goto", "search", "undo")
+	val BAR_ITEMS = listOf("contents", "highlighter", "pen", "note", "notebook", "textbox", "typewriter", "picture", "stamp", "file", "capture", "goto", "search", "undo", "pages")
 	val BAR_DEFAULT = listOf("contents", "highlighter", "pen", "note", "notebook")
 
 	/** Long-press on selected text (the colours always come first). */
@@ -675,7 +676,7 @@ object Store {
 		"gesture" -> "Gesture select"
 		"contents" -> "Contents"; "highlighter" -> "Highlighter"; "pen" -> "Pen"; "note" -> "Note"
 		"textbox" -> "Text box"; "typewriter" -> "Typewriter"; "picture" -> "Picture"; "stamp" -> "Stamp"; "file" -> "File"
-		"capture" -> "Capture"; "goto" -> "Go to page"; "search" -> "Search"; "undo" -> "Undo"
+		"capture" -> "Capture"; "goto" -> "Go to page"; "search" -> "Search"; "undo" -> "Undo"; "pages" -> "Pages"
 		"underline" -> "Underline"; "strike" -> "Strike-out"; "squiggly" -> "Squiggly"; "copy" -> "Copy"
 		"copylink" -> "Copy link"; "share" -> "Share text"; "notebook" -> "Notebook"; "tonote" -> "To notebook"
 		"arrownote" -> "Note + arrow"; "arrowbox" -> "Text box + arrow"
@@ -696,7 +697,7 @@ object Store {
 		"note" -> R.drawable.ic_note; "textbox" -> R.drawable.ic_textbox
 		"typewriter" -> R.drawable.ic_type; "picture" -> R.drawable.ic_image; "stamp" -> R.drawable.ic_stamp
 		"file" -> R.drawable.ic_attach; "capture" -> R.drawable.ic_crop; "goto" -> R.drawable.ic_goto
-		"search" -> R.drawable.ic_search; "undo" -> R.drawable.ic_undo; "copy" -> R.drawable.ic_copy
+		"search" -> R.drawable.ic_search; "undo" -> R.drawable.ic_undo; "copy" -> R.drawable.ic_copy; "pages" -> R.drawable.ic_pages
 		"copylink" -> R.drawable.ic_link; "share" -> R.drawable.ic_share; "notebook" -> R.drawable.ic_notebook; "tonote" -> R.drawable.ic_tonote
 		"arrownote" -> R.drawable.ic_note; "arrowbox" -> R.drawable.ic_textbox
 		else -> R.drawable.ic_more
@@ -742,6 +743,37 @@ object Store {
 		val i = l.indexOfFirst { it.id == nb.id }
 		if (i >= 0) { if (nb.path.isBlank()) nb.path = l[i].path; l[i] = nb } else l.add(nb)
 		setNotebooks(ctx, l)
+	}
+
+	/* ---------- collections ---------- */
+
+	/**
+	 * A collection: pages copied out of books into Margin's own PDF (see PageOps.Collections).
+	 * The source books are never written by collection actions; [pages] is the copied page count,
+	 * kept so Library rows never have to open the file.
+	 */
+	class Collection(val id: String, var name: String, var page: Int = 0, var path: String = "", var pages: Int = 0)
+
+	fun collections(ctx: Context): MutableList<Collection> {
+		val out = ArrayList<Collection>()
+		try {
+			val a = JSONArray(prefs(ctx).getString("collections", "[]"))
+			for (i in 0 until a.length()) { val o = a.getJSONObject(i); out.add(Collection(o.getString("id"), o.getString("n"), o.optInt("p"), o.optString("path"), o.optInt("pc"))) }
+		} catch (_: Throwable) { }
+		return out
+	}
+
+	fun setCollections(ctx: Context, l: List<Collection>) {
+		val a = JSONArray()
+		for (x in l) a.put(JSONObject().put("id", x.id).put("n", x.name).put("p", x.page).put("path", x.path).put("pc", x.pages))
+		prefs(ctx).edit().putString("collections", a.toString()).apply()
+	}
+
+	fun putCollection(ctx: Context, col: Collection) {
+		val l = collections(ctx)
+		val i = l.indexOfFirst { it.id == col.id }
+		if (i >= 0) { if (col.path.isBlank()) col.path = l[i].path; l[i] = col } else l.add(col)
+		setCollections(ctx, l)
 	}
 
 	/** The notebook a book's notes go to (by the book's name, which stays when the PDF is saved). */
