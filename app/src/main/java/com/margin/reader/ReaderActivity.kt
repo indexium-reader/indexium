@@ -5269,8 +5269,12 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			if (have.opened) { activateNotebook(); then?.invoke() }
 			return
 		}
-		val tabDoc = docs.firstOrNull { it.notebookTabId == nb.id && it !== noteDoc }
+		val tabDoc = tabDocForNotebook(nb)
 		if (tabDoc != null) { promptNotebookAlreadyInTab(nb, tabDoc, then, page); return }
+		// Second line of defence: the file's engine lock is held (its tab wasn't recognised
+		// above) — prompt the same way instead of showing a pane that waits on the lock (black).
+		val nbFile = try { Notebooks.file(this, nb.id) } catch (_: Throwable) { null }
+		if (nbFile != null && PdfEngine.notebookOpenElsewhere(nbFile)) { promptNotebookAlreadyInTab(nb, null, then, page); return }
 		shutNotebook {
 			val f = try { Notebooks.file(this, nb.id) } catch (t: Throwable) { toast("Could not locate this notebook: ${t.message}"); return@shutNotebook }
 			if (!f.isFile || f.length() <= 0L) { toast("Notebook file is missing or empty; it was not replaced"); return@shutNotebook }
@@ -5311,23 +5315,53 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		main.postDelayed({ if (highlightedTabId == d.notebookTabId) { highlightedTabId = null; renderTabs() } }, 1800)
 	}
 
+	/** The tab Doc showing notebook [nb], if any — by its detected notebook id, or by file path
+	 * (a tab opened via a non-file URI misses the id detection in [Doc.init]). Never the pane doc. */
+	private fun tabDocForNotebook(nb: Store.Notebook): Doc? {
+		val target = try { Notebooks.file(this, nb.id).canonicalPath } catch (_: Throwable) { null }
+		return docs.firstOrNull { d ->
+			d !== noteDoc && (d.notebookTabId == nb.id || (target != null && d.uri.scheme == "file" && try { java.io.File(d.uri.path ?: "").canonicalPath == target } catch (_: Throwable) { false }))
+		}
+	}
+
 	/** The notebook to open floating is already open as a tab: prompt instead of starting a second engine for the same file. */
-	private fun promptNotebookAlreadyInTab(nb: Store.Notebook, tabDoc: Doc, then: (() -> Unit)?, page: Int) {
-		highlightNotebookTab(tabDoc)
+	private fun promptNotebookAlreadyInTab(nb: Store.Notebook, tabDoc: Doc?, then: (() -> Unit)?, page: Int) {
+		if (tabDoc != null) highlightNotebookTab(tabDoc)
+		val items = ArrayList<String>()
+		if (tabDoc != null) { items.add("Switch to tab"); items.add("Revert to floating") }
+		items.add("Open new notebook…")
 		AlertDialog.Builder(this, Ui.dialogStyle(this))
 			.setTitle(nb.name + " is already open in a tab")
-			.setMessage("Opening it here as well can't work while its tab is open. Switch to its tab, or open a new notebook instead — choose another in the picker.")
-			.setPositiveButton("Switch to tab") { _, _ ->
-				if (page >= 0) tabDoc.book?.page = page
-				then?.invoke()
-				activate(tabDoc)
-			}
-			.setNeutralButton("Open new notebook…") { _, _ ->
-				val b = bookDoc()?.book
-				if (b == null) toast("Open a PDF first") else chooseNotebook(b, null)
+			.setMessage(if (tabDoc != null) "Opening it here as well can't work while its tab is open. Switch to its tab, revert to floating (closes the tab first), or open a new notebook instead."
+				else "This notebook is already open elsewhere, so opening it here as well can't work. Open a new notebook instead, or close its tab and try again.")
+			.setItems(items.toTypedArray()) { _, w ->
+				when (items[w]) {
+					"Switch to tab" -> {
+						if (tabDoc != null) {
+							if (page >= 0) tabDoc.book?.page = page
+							then?.invoke()
+							activate(tabDoc)
+						}
+					}
+					"Revert to floating" -> if (tabDoc != null) revertNotebookTabToFloating(nb, tabDoc, then, page)
+					else -> {
+						val b = bookDoc()?.book
+						if (b == null) toast("Open a PDF first") else chooseNotebook(b, null)
+					}
+				}
 			}
 			.setNegativeButton("Cancel", null)
 			.show()
+	}
+
+	/** "Revert to floating": save the notebook's tab, close it, then open the notebook in the pane. */
+	private fun revertNotebookTabToFloating(nb: Store.Notebook, tabDoc: Doc, then: (() -> Unit)?, page: Int) {
+		if (docs.size <= 1) { toast("Open a book tab first, then revert to floating"); return }
+		saveDoc(tabDoc, force = true) { err ->
+			if (err != null) { toast("Notebook not closed: $err"); return@saveDoc }
+			closeTab(tabDoc)
+			showNotebook(nb, then, page)
+		}
 	}
 
 	private fun showNotebookPane() {
@@ -5872,7 +5906,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			showSendTargetPopup(b, targets, text, pic, page, rect); return
 		}
 		if (forceTargetId != null && noteNb?.id != forceTargetId) {
-			val tabDoc = docs.firstOrNull { it.notebookTabId == forceTargetId && it !== noteDoc }
+			val tabDoc = Store.notebooks(this).firstOrNull { n -> n.id == forceTargetId }?.let { tabDocForNotebook(it) }
 			val tabNb = tabDoc?.let { Store.notebooks(this).firstOrNull { n -> n.id == forceTargetId } }
 			if (tabDoc != null && tabNb != null) { sendToTarget(text, pic, page, rect, SendTarget(tabNb, tabDoc, true)); return }
 		}

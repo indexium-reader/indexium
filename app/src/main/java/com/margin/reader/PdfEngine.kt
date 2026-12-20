@@ -62,6 +62,12 @@ class PdfEngine(private val ctx: Context) {
 			if (!lock.tryAcquire()) return null
 			return try { Notebooks.snapshot(ctx,source) } finally { lock.release() }
 		}
+		/** True when a live engine (or a snapshot in flight) holds this notebook file's lock,
+		 * so opening it again would only wait on the lock behind an empty pane. */
+		fun notebookOpenElsewhere(source: File): Boolean {
+			val lock = notebookLocks[source.canonicalPath] ?: return false
+			return lock.availablePermits() <= 0
+		}
 	}
 
 	abstract class Job(val prio: Int) : Comparable<Job> {

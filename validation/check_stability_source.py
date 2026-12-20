@@ -237,19 +237,27 @@ class StabilityChecks(unittest.TestCase):
         # prompts + highlights the tab (never a second engine / black pane);
         # opening while a previous notebook is closing queues instead of dropping.
         r=self.text("ReaderActivity.kt")
-        # Guard: tab check in showNotebook, before any shutNotebook { … }.
+        # Guard: tab check (id or file path) in showNotebook, before any shutNotebook { … }.
         s=r[r.index("private fun showNotebook"):r.index("private fun showNotebookPane")]
-        self.assertLess(s.index("docs.firstOrNull { it.notebookTabId == nb.id"),s.index("shutNotebook {"))
+        self.assertLess(s.index("tabDocForNotebook(nb)"),s.index("shutNotebook {"))
         self.assertIn("promptNotebookAlreadyInTab(nb, tabDoc, then, page)",s)
+        # Second defence: a held engine lock prompts the same way (no black pane behind it).
+        self.assertLess(s.index("PdfEngine.notebookOpenElsewhere(nbFile)"),s.index("shutNotebook {"))
+        self.assertIn("promptNotebookAlreadyInTab(nb, null, then, page)",s)
         self.assertIn("afterNotebookClosed.add { showNotebook(nb, then, page) }",s)
         self.assertNotIn("try again shortly",s)
-        # Prompt: Switch / Open new notebook… (picker) / Cancel — no “anyway”.
+        # Prompt: Switch to tab / Revert to floating / Open new notebook… (picker) / Cancel — no “anyway”.
         p=r[r.index("private fun promptNotebookAlreadyInTab"):r.index("private fun showNotebookPane")]
         self.assertIn('"Switch to tab"',p)
+        self.assertIn('"Revert to floating"',p)
         self.assertIn('"Open new notebook…"',p)
         self.assertIn("chooseNotebook(b, null)",p)
         self.assertNotIn("Open here anyway",r)
         self.assertIn("highlightNotebookTab(tabDoc)",p)
+        # Revert: save the tab, close it, then open floating — in that order.
+        rv=p[p.index("private fun revertNotebookTabToFloating"):]
+        self.assertLess(rv.index("saveDoc(tabDoc, force = true)"),rv.index("closeTab(tabDoc)"))
+        self.assertLess(rv.index("closeTab(tabDoc)"),rv.index("showNotebook(nb, then, page)"))
         # Highlight plumbing in renderTabs.
         t=r[r.index("private fun renderTabs"):r.index("private fun tabMenu")]
         self.assertIn("highlightedTabId",t)
@@ -259,12 +267,14 @@ class StabilityChecks(unittest.TestCase):
         self.assertEqual(sh.count("drainAfterNotebookClosed()"),2)
         # Force-tail: a forced send to a tab-open notebook delivers to the tab.
         sd=r[r.index("private fun sendToNotebook"):r.index("private fun putInNotebook")]
-        self.assertIn("it.notebookTabId == forceTargetId",sd)
+        self.assertIn("tabDocForNotebook(it)",sd)
         self.assertIn("SendTarget(tabNb, tabDoc, true)",sd)
-        # Engine safety net: bounded lock wait, never an indefinite acquire.
+        # Engine safety net: bounded lock wait, never an indefinite acquire; lock-busy probe for the guard.
         e=self.text("PdfEngine.kt")
         self.assertIn("tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS)",e)
         self.assertNotIn("lock.acquire()",e)
+        self.assertIn("fun notebookOpenElsewhere(source: File): Boolean",e)
+        self.assertIn("lock.availablePermits() <= 0",e)
     def test_rotation_geometry(self):
         s=self.text("ReaderActivity.kt")
         r=s[s.index("override fun onConfigurationChanged"):s.index("override fun onTrimMemory")]
