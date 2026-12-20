@@ -1278,7 +1278,7 @@ class PdfEngine(private val ctx: Context) {
 				// No setColourAlpha here: the appearance bitmap below already
 				// carries the colour's alpha; CA would apply it a second time.
 				a.setColor(rgbFloats(o.color))
-				try { a.setBorderWidth(if (o.kind == Obj.TYPEWRITER) 0f else 0.9f) } catch (_: Throwable) { }
+				try { a.setBorderWidth(if (o.kind == Obj.TYPEWRITER || o.design == Art.PLAIN_SRC) 0f else 0.9f) } catch (_: Throwable) { }
 				// Where the text box sits inside the annotation (for apps that redraw it).
 				val rd = p.newArray()
 				rd.push(o.box.left - r.left); rd.push(o.box.top - r.top); rd.push(r.right - o.box.right); rd.push(r.bottom - o.box.bottom)
@@ -1316,9 +1316,11 @@ class PdfEngine(private val ctx: Context) {
 	}
 
 	/** A picture placed on the page: the full picture is kept inside, the page shows a small version. */
-	fun addPicture(page: Int, x: Float, y: Float, jpeg: ByteArray, w: Int, h: Int, long: Float = 110f, label: String = "", ex: Extras? = null, onDone: (List<Annot>?, Int) -> Unit) = edit(page, "Picture", onDone) { pg ->
+	fun addPicture(page: Int, x: Float, y: Float, jpeg: ByteArray, w: Int, h: Int, long: Float = 110f, label: String = "", ex: Extras? = null, design: Int = 0, onDone: (List<Annot>?, Int) -> Unit) = edit(page, "Picture", onDone) { pg ->
 		val s = long / maxOf(w, h)
-		val o = Obj(Obj.PICTURE, RectF(x, y, x + w * s, y + h * s), color = if (label.isEmpty()) Color.BLACK else 0xFF2F6F6A.toInt(), label = label)
+		// A plain-source picture (Art.PLAIN_SRC) gets a strip under the image for its source line.
+		val strip = if (design == Art.PLAIN_SRC && label.isNotEmpty()) Art.CHIP_H + 2f else 0f
+		val o = Obj(Obj.PICTURE, RectF(x, y, x + w * s, y + h * s + strip), color = if (label.isEmpty()) Color.BLACK else 0xFF2F6F6A.toInt(), design = design, label = label)
 		val a = pg.createAnnotation(PDFAnnotation.TYPE_STAMP)
 		addPics(a, listOf(jpeg))
 		applyExtras(a, ex)

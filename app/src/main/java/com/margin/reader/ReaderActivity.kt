@@ -5577,21 +5577,24 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	/* ----- taking things into the notebook ----- */
 
 	/** A place in notebook engine [e] for a new piece [h] points tall: under what is on [anchorPage]. */
-	private fun nextPlaceFor(e: PdfEngine, anchorPage: Int, h: Float, done: (Triple<Int, Float, Float>) -> Unit) {
+	private fun nextPlaceFor(e: PdfEngine, anchorPage: Int, h: Float, gap: Float = 12f, done: (Triple<Int, Float, Float>) -> Unit) {
 		val p = anchorPage.coerceIn(0, e.pageCount - 1)
 		e.annots(p) { list ->
 			val bottom = list.filter { !it.hidden && it.type != PDFAnnotation.TYPE_POPUP }.maxOfOrNull { it.rect.bottom } ?: 0f
-			val y = maxOf(56f, bottom + 12f)
+			val y = maxOf(56f, bottom + gap)
 			// No room: on a new page.
 			done(if (y + h > Notebooks.H - 40f && bottom > 0f) Triple(-1, 48f, 56f) else Triple(p, 48f, y))
 		}
 	}
 
 	/** A place in the notebook for a new piece [h] points tall: under what is on the page on screen. */
-	private fun nextPlace(h: Float, done: (Triple<Int, Float, Float>) -> Unit) {
+	private fun nextPlace(h: Float, gap: Float = 12f, done: (Triple<Int, Float, Float>) -> Unit) {
 		val e = noteDoc?.engine ?: return
-		nextPlaceFor(e, notePages.page, h) { if (noteDoc?.engine === e) done(it) }
+		nextPlaceFor(e, notePages.page, h, gap) { if (noteDoc?.engine === e) done(it) }
 	}
+
+	/** Stacking gap under existing pieces: plain lines sit tighter than cards. */
+	private fun sendGap() = if (Store.notebookPlainCopies(this)) 6f else 12f
 
 	/** A notebook's subject-folder label: where it was filed, else its book's subject (Library's grouping); "" when neither is known. */
 	private fun notebookFolderLabel(nb: Store.Notebook): String {
@@ -5663,7 +5666,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		val e = d.engine ?: return
 		val anchor = if (target.inTab) (d.book?.page ?: nb.page) else notePages.page
-		nextPlaceFor(e, anchor, est) { pl ->
+		nextPlaceFor(e, anchor, est, sendGap()) { pl ->
 			if (d.engine !== e) return@nextPlaceFor
 			if (pl.first >= 0) { put(pl); return@nextPlaceFor }
 			if (target.inTab) {
@@ -5681,7 +5684,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 								ensureTabEngine(d) { ok ->
 									val e2 = d.engine
 									if (!ok || e2 == null) return@ensureTabEngine
-									nextPlaceFor(e2, e2.pageCount - 1, est) { pl2 -> if (d.engine === e2 && pl2.first >= 0) put(pl2) }
+									nextPlaceFor(e2, e2.pageCount - 1, est, sendGap()) { pl2 -> if (d.engine === e2 && pl2.first >= 0) put(pl2) }
 								}
 							}
 						}.start()
@@ -5694,16 +5697,28 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 	}
 
+	/**
+	 * The visible source label of a sent piece. Plain copies (Settings → Notebooks, default) keep
+	 * it tiny: page only for the book's own notebook, short book name for subject/other notebooks.
+	 * Card copies keep today's full pill label. The back-link itself ([NoteLink]) is unchanged either way.
+	 */
+	private fun sourceLabel(nb: Store.Notebook, b: Book, page: Int, pic: Boolean): String {
+		if (!Store.notebookPlainCopies(this))
+			return "↩ " + (if (pic) "Image · " else "Text · ") + Files.prettyName(b.name).take(22) + " · p." + (page + 1)
+		return if (notebookForBook(b)?.id == nb.id) "↩ p." + (page + 1)
+			else "↩ " + Files.prettyName(b.name).substringBefore(' ').take(24) + " · p." + (page + 1)
+	}
+
 	/** Delivers a tapped/chosen piece into [target]: a tab in place, the pane in place, or a closed notebook opened as pane. */
 	private fun sendToTarget(text: String, pic: Bitmap?, page: Int, rect: RectF?, target: SendTarget) {
 		val src = bookDoc() ?: return
 		val b = src.book ?: return
 		val nb = target.nb
 		val link = NoteLink('p', key = b.key, name = b.name, page = page, y = rect?.top ?: 0f, label = placeLabel(src, page), uri = b.uri)
-		val label = "↩ " + (if (pic != null) "Image · " else "Text · ") + Files.prettyName(b.name).take(22) + " · p." + (page + 1)
+		val label = sourceLabel(nb, b, page, pic != null)
 		val ex = PdfEngine.Extras(link, true, null, emptyList(), emptyList(), null)
 		val w = Notebooks.W - 72f
-		val est = if (pic != null) minOf(300f, w) * pic.height / maxOf(1, pic.width) + 8f else 18f + text.length / 90f * 14f
+		val est = if (pic != null) minOf(300f, w) * pic.height / maxOf(1, pic.width) + (if (Store.notebookPlainCopies(this)) 16f else 8f) else 18f + text.length / 90f * 14f
 		fun openAsPane() { showNotebook(nb, then = { sendToNotebook(text, pic, page, rect, null, nb.id) }) }
 		val d = target.doc
 		if (d == null) { openAsPane(); return }
@@ -5827,13 +5842,13 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val e = d.engine ?: return
 		val nb = noteNb ?: return
 		val link = NoteLink('p', key = b.key, name = b.name, page = page, y = rect?.top ?: 0f, label = placeLabel(src, page), uri = b.uri)
-		val label = "↩ " + (if (pic != null) "Image · " else "Text · ") + Files.prettyName(b.name).take(22) + " · p." + (page + 1)
+		val label = sourceLabel(nb, b, page, pic != null)
 		val ex = PdfEngine.Extras(link, true, null, emptyList(), emptyList(), null)
 		val w = Notebooks.W - 72f
-		val est = if (pic != null) minOf(300f, w) * pic.height / maxOf(1, pic.width) + 8f else 18f + text.length / 90f * 14f
+		val est = if (pic != null) minOf(300f, w) * pic.height / maxOf(1, pic.width) + (if (Store.notebookPlainCopies(this)) 16f else 8f) else 18f + text.length / 90f * 14f
 		val dropped = at?.let { notePages.pointAtScreen(it.first, it.second) }?.let { (p, x, y) -> Triple(p, x.coerceIn(20f, Notebooks.W - 120f), y.coerceIn(20f, Notebooks.H - 40f)) }
 		if (dropped == null) {
-			nextPlace(est) { pl ->
+			nextPlace(est, sendGap()) { pl ->
 				if (pl.first < 0) changeNotebookPages(after = e.pageCount - 1) { sendToNotebook(text, pic, page, rect, null, forceTargetId) }
 				else putInNotebook(d, e, nb, b, text, pic, page, rect, pl, label, ex, w)
 			}
@@ -5859,13 +5874,15 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				loadMarks()
 			}
 		}
+		// Plain copies (default) land as plain lines with a tiny source line; Cards keep the excerpt card + pill.
+		val plain = Store.notebookPlainCopies(this)
 		if (pic != null) {
 			val long = if (pic.width >= pic.height) minOf(300f, Notebooks.W - x - 30f) else minOf(260f, Notebooks.H - y - 40f)
-			e.addPicture(np, x, y, Art.jpeg(pic), pic.width, pic.height, long, label, ex) { list, id -> done(list, id) }
+			e.addPicture(np, x, y, Art.jpeg(pic), pic.width, pic.height, long, label, ex, if (plain) Art.PLAIN_SRC else 0) { list, id -> done(list, id) }
 		} else {
 			// Auto-size the excerpt to the notebook page width (36pt margins) from wherever it lands.
 			val effW = (Notebooks.W - 36f - x).coerceAtLeast(90f)
-			val o = Obj(Obj.TEXTBOX, RectF(x, y, minOf(Notebooks.W - 36f, x + effW), y + 20f), color = NOTE_COLOUR, design = Art.EXCERPT, label = label)
+			val o = Obj(Obj.TEXTBOX, RectF(x, y, minOf(Notebooks.W - 36f, x + effW), y + 20f), color = NOTE_COLOUR, design = if (plain) Art.PLAIN_SRC else Art.EXCERPT, label = label)
 			o.style = TextStyle(Art.INK, false, false, 11)
 			o.text = text.trim()
 			e.addObj(np, o, emptyList(), ex) { list, id -> done(list, id) }

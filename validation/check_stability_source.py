@@ -145,6 +145,47 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("d.parked = null",pl)
         self.assertIn("saveDoc(d, force = true, compact = true)",pl)
         self.assertIn("Notebooks.changePages(applicationContext, nb.id",pl)
+    def test_notebook_plain_copies(self):
+        # Copied text lands as plain lines by default (tiny source line, tighter
+        # stacking); Cards restore the excerpt card + full pill. Old pieces are
+        # untouched: EXCERPT drawing is preserved verbatim in Art.
+        st=self.text("Store.kt")
+        self.assertIn('getBoolean("notebookPlainCopies", true)',st)
+        self.assertIn("fun setNotebookPlainCopies",st)
+        r=self.text("ReaderActivity.kt")
+        # Source label: page only for the book's own notebook, short book name otherwise.
+        s=r[r.index("private fun sourceLabel"):r.index("private fun sendToTarget")]
+        self.assertIn("notebookForBook(b)?.id == nb.id",s)
+        self.assertIn('"↩ p."',s)
+        self.assertIn("substringBefore(' ')",s)
+        self.assertIn("Files.prettyName(b.name).take(22)",s)
+        # Landing: plain design vs excerpt card, for text and pictures alike.
+        p=r[r.index("private fun putInNotebook"):r.index("private fun loadMarks")]
+        self.assertIn("design = if (plain) Art.PLAIN_SRC else Art.EXCERPT",p)
+        self.assertIn("if (plain) Art.PLAIN_SRC else 0",p)
+        # Tighter stacking gap for plain copies, on both delivery paths.
+        self.assertIn("private fun sendGap()",r)
+        self.assertIn("nextPlaceFor(e, anchor, est, sendGap())",r)
+        self.assertIn("nextPlace(est, sendGap())",r)
+        # Drawing: plain source = muted text in the chip rect (no pill); excerpt pill preserved.
+        a=self.text("Art.kt")
+        self.assertIn("const val PLAIN_SRC = 3",a)
+        self.assertIn("fun isPlainSource(o: Obj)",a)
+        self.assertIn("if (o.design == EXCERPT)",a)
+        chip=a[a.index("private fun drawBackChip"):a.index("fun textInset")]
+        self.assertIn("isPlainSource(o)",chip)
+        self.assertIn("drawRoundRect(r, CHIP_H / 2f, CHIP_H / 2f, bg)",chip)
+        # Pictures: plain copies get the source strip under the image at placement.
+        e=self.text("PdfEngine.kt")
+        ap=e[e.index("fun addPicture"):e.index("fun moveAnnot")]
+        self.assertIn("Art.PLAIN_SRC",ap)
+        self.assertIn("Art.CHIP_H + 2f",ap)
+        self.assertIn("o.design == Art.PLAIN_SRC) 0f else 0.9f",e)
+        # Settings: the one new row in the shared notebook card.
+        sa=self.text("SettingsActivity.kt")
+        self.assertIn('"Copied text into notebook"',sa)
+        self.assertIn('arrayOf("Plain lines", "Cards")',sa)
+        self.assertIn("Store.setNotebookPlainCopies(c, it == 0)",sa)
     def test_floating_notebook_tab_conflict(self):
         # Opening a notebook floating while the SAME notebook is open in a tab
         # prompts + highlights the tab (never a second engine / black pane);

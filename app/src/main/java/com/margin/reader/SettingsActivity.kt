@@ -68,8 +68,8 @@ class SettingsActivity : Activity() {
 
 	/**
 	 * The one notebook card (both layouts of Settings use it): opening mode,
-	 * auto-hide, direct typing, paper, first-notebook suggestion, and the
-	 * shared-storage folder for synced copies. Notebooks themselves autosave
+	 * auto-hide, direct typing, copied-text style (plain lines / cards), paper,
+	 * first-notebook suggestion, and the shared-storage folder for synced copies. Notebooks themselves autosave
 	 * continuously inside Margin; the folder only receives mirrors.
 	 */
 	private fun notebookCard(): LinearLayout {
@@ -87,6 +87,9 @@ class SettingsActivity : Activity() {
 		nbc.addView(Sheets.switchRow(c, "Hide floating Notebook when touching main PDF", Store.notebookAutoHide(c)) { Store.setNotebookAutoHide(c, it) })
 		nbc.addView(Ui.text(c, "A docked notebook shows a ⌄ hide button; a floating one hides when the main PDF is touched.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
 		nbc.addView(Sheets.switchRow(c, "Direct typing on blank pages", Store.directTyping(c)) { Store.setDirectTyping(c, it) })
+		nbc.addView(Ui.text(c, "Copied text into notebook", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
+		nbc.addView(Sheets.segment(c, arrayOf("Plain lines", "Cards"), if (Store.notebookPlainCopies(c)) 0 else 1) { Store.setNotebookPlainCopies(c, it == 0) })
+		nbc.addView(Ui.text(c, "Plain lines land like typed notes with a tiny ↩ page line under them; Cards are the tinted excerpt cards with the full pill label. Copies already in notebooks never change.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 4f), 0, Ui.dp(c, 8f)) })
 		nbc.addView(Ui.text(c, "Paper for new notebook pages", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
 		nbc.addView(Sheets.segment(c, Notebooks.PAPERS.toTypedArray(), Store.paper(c)) { Store.setPaper(c, it) })
 		nbc.addView(Ui.text(c, "A book's first notebook is suggested as", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })

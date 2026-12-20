@@ -494,6 +494,9 @@ object Art {
 					shape.op(t, Path.Op.UNION)
 					fill.color = Color.WHITE; c.drawPath(shape, fill)
 					stroke.strokeWidth = 1.2f; c.drawPath(shape, stroke)
+				} else if (o.design == PLAIN_SRC) {
+					// A piece sent to a notebook as plain lines: no fill, bar or frame —
+					// the text sits on the paper like a typed note (source line below).
 				} else {
 					if (o.solid) { fill.color = Color.WHITE; c.drawRect(b, fill) }
 					c.drawRect(b, stroke)
@@ -521,9 +524,12 @@ object Art {
 				c.drawText(o.label, b.centerX(), b.centerY() + h * 0.2f, p)
 			}
 			Obj.PICTURE -> {
-				if (picture != null) c.drawBitmap(picture, null, b, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+				// Plain-source pictures carry the source line in a strip under the image
+				// (the box is extended by CHIP_H + 2 when placed); other pictures fill the box.
+				val img = if (isPlainSource(o)) RectF(b.left, b.top, b.right, b.bottom - CHIP_H - 2f) else b
+				if (picture != null) c.drawBitmap(picture, null, img, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
 				stroke.color = 0x55000000; stroke.strokeWidth = 0.6f
-				c.drawRect(b, stroke)
+				c.drawRect(img, stroke)
 				drawBackChip(c, o)
 			}
 		}
@@ -533,15 +539,25 @@ object Art {
 	const val EXCERPT = 1
 	/** A text box drawn as a comic speech bubble. */
 	const val COMIC = 2
+	/** A piece sent to a notebook as plain lines: no tint/bar/frame (text box), and its
+	 *  [Obj.label] is a tiny source line, not a pill (also for pictures: line under the image). */
+	const val PLAIN_SRC = 3
 	const val CHIP_H = 9f
 
-	/** The small "↩ Book · p.42" label of a piece in a notebook (its [Obj.label]): where it is drawn. */
+	/** Whether [o]'s label is a plain source line (its [PLAIN_SRC] design) rather than the pill. */
+	fun isPlainSource(o: Obj): Boolean =
+		o.label.isNotEmpty() && o.design == PLAIN_SRC && (o.kind == Obj.TEXTBOX || o.kind == Obj.PICTURE)
+
+	/** The small "↩ Book · p.42" label of a piece in a notebook (its [Obj.label]): where it is drawn and tapped. */
 	fun chipRect(o: Obj): RectF? {
 		if (o.label.isEmpty() || !(o.kind == Obj.TEXTBOX || o.kind == Obj.PICTURE)) return null
 		val p = chipPaint(o)
 		val w = p.measureText(o.label) + 6f
-		val x = o.box.left + (if (o.kind == Obj.PICTURE) 3f else pad(o))
-		val y = o.box.bottom - CHIP_H - (if (o.kind == Obj.PICTURE) 3f else 2f)
+		// Plain text lines right-align their source under the text; pills sit at the left.
+		val x = if (isPlainSource(o) && o.kind == Obj.TEXTBOX)
+			(o.box.right - pad(o) - w).coerceAtLeast(o.box.left + pad(o))
+			else o.box.left + (if (o.kind == Obj.PICTURE) 3f else pad(o))
+		val y = o.box.bottom - CHIP_H - (if (o.kind == Obj.PICTURE && !isPlainSource(o)) 3f else 2f)
 		return RectF(x, y, minOf(o.box.right - 2f, x + w), y + CHIP_H)
 	}
 
@@ -549,6 +565,15 @@ object Art {
 
 	private fun drawBackChip(c: Canvas, o: Obj) {
 		val r = chipRect(o) ?: return
+		if (isPlainSource(o)) {
+			// Plain lines: just the tiny muted source text in the same rect (same tap target), no pill.
+			val p = chipPaint(o).apply { color = 0xFF6B6862.toInt() }
+			c.save()
+			c.clipRect(r)
+			c.drawText(android.text.TextUtils.ellipsize(o.label, android.text.TextPaint(p), maxOf(0f, r.width() - 6f), android.text.TextUtils.TruncateAt.END).toString(), r.left + 3f, r.centerY() + 2.2f, p)
+			c.restore()
+			return
+		}
 		val p = chipPaint(o)
 		val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
 		val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 0.5f; color = (o.color and 0x00FFFFFF) or 0x99000000.toInt() }

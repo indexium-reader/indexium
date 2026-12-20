@@ -625,6 +625,9 @@ object Store {
 	fun setNotebookAutoHide(ctx: Context, value: Boolean) = prefs(ctx).edit().putBoolean("notebookAutoHide", value).apply()
 	fun directTyping(ctx: Context) = prefs(ctx).getBoolean("directTyping", true)
 	fun setDirectTyping(ctx: Context, value: Boolean) = prefs(ctx).edit().putBoolean("directTyping", value).apply()
+	/** Pieces sent to a notebook land as plain lines (tiny source line) instead of excerpt cards. Default on. */
+	fun notebookPlainCopies(ctx: Context) = prefs(ctx).getBoolean("notebookPlainCopies", true)
+	fun setNotebookPlainCopies(ctx: Context, value: Boolean) = prefs(ctx).edit().putBoolean("notebookPlainCopies", value).apply()
 	/** Everything that can be in the bottom bar (More is always last and is not listed). */
 	val BAR_ITEMS = listOf("contents", "highlighter", "pen", "note", "notebook", "textbox", "typewriter", "picture", "stamp", "file", "capture", "goto", "search", "undo")
 	val BAR_DEFAULT = listOf("contents", "highlighter", "pen", "note", "notebook")
