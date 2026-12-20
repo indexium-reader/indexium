@@ -32,7 +32,10 @@ App id `com.margin.reader`, Android 5.1+ (API 22).
    and download `Margin.apk`.
 2. Open the file and allow installation if Android asks — or open any PDF from Files and
    choose **Open with Margin**.
-3. Updates install over the previous build (same signing key), keeping your PDFs and notes.
+3. Updates install over the previous build (same release signing key), keeping your PDFs and notes.
+   One-time exception: builds before 1.1.0 were signed with a public preview key — uninstall the old
+   preview first. Your PDF files (and the notes inside them) are untouched; share/export any
+   internal-only notebooks before uninstalling.
 
 Prefer to build it yourself? See [Build (GitHub, no Android Studio)](#build-github-no-android-studio) below.
 
@@ -51,8 +54,9 @@ The approved feature backlog and implementation order are maintained in [DEVELOP
 
 ## Build (GitHub, no Android Studio)
 Push to GitHub (include the hidden `.github` folder). Actions → *Build Margin APK* builds it; Releases →
-*Margin native (latest build)* → `Margin.apk`. Every build uses the same key (`android-signing/debug.keystore`),
-so updates install over the old app and keep its data.
+Tagged (`v*`) releases → `Margin.apk`, signed in CI with a private PKCS12 release key kept in
+GitHub Secrets (see `docs/PUBLISHING.md` for the runbook), so updates install over the old app
+and keep its data. Debug builds use your machine's default debug key.
 
 ## Reading
 - **Library**: Continue reading, Recent / Favourites / Folders, Open PDF, Settings (gear).

@@ -17,13 +17,13 @@ captures/
 *.aab
 Margin.apk
 
-# Note: android-signing/debug.keystore is intentionally committed.
-# app/build.gradle uses it as the fixed signing key for every build.
-# (Known residual risk, accepted while Margin is preview/sideload-only:
-#  a real release key must NEVER be committed. The patterns below keep
-#  future signing material and local secrets out of the repo.)
+# The former fixed debug key (android-signing/debug.keystore) was removed:
+# it was public in git history and must be treated as burned. The real
+# release key (PKCS12) lives only in GitHub Secrets (publish job) and the
+# maintainer's offline backup — never commit signing material.
 
 # Signing keys and secrets (never commit)
+*.keystore
 *.jks
 *.p12
 *.pem

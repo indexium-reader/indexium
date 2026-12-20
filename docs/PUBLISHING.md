@@ -67,11 +67,17 @@ Files are ready to upload in `fastlane/metadata/android/en-US/`
 
 ### Still needed before Play Console accepts anything
 
-1. **Release signing + AAB.** Every current build is signed with the fixed
-   debug key (`android-signing/debug.keystore`) so updates install over the
-   old app — perfect for a GitHub sideload preview, rejected by Play.
-   Create an upload keystore (keep it safe, never commit it), sign a
-   release `.aab`, and enrol in Play App Signing.
+1. **Release signing + AAB.** Releases are signed with a private PKCS12 key
+   that lives only in GitHub Secrets (`MARGIN_RELEASE_KEYSTORE_B64`,
+   `MARGIN_RELEASE_PASSWORD`) plus the maintainer's offline backup — never
+   in the repo. The `build` job produces an unsigned APK; only the
+   tag-triggered, environment-gated `publish` job decodes the key, signs,
+   verifies the certificate fingerprint against repo variable
+   `MARGIN_RELEASE_CERT_SHA256`, and publishes. (The former fixed public
+   debug key was removed and must be treated as burned; pre‑1.1.0 installs
+   cannot be updated in place — users uninstall once, after exporting
+   internal notebooks.) Still needed for Play: sign a release `.aab` and
+   enrol in Play App Signing.
 2. **targetSdk 34 → 35+.** Play requires new apps/updates to target a
    recent API level; 34 will be rejected for new submissions.
 3. **Screenshots + graphics** (none exist in the repo yet — see shot list
@@ -129,7 +135,7 @@ gets a notebook beside it.
 - [ ] Release `latest` shows the preview notes, marked Pre-release
 - [ ] Repo **About** filled (description + topics above)
 - [ ] Download `Margin.apk`, fresh-install over nothing, open a PDF
-- [ ] Existing PDFs/notes from previous build still open (same signing key)
+- [ ] Existing PDFs/notes from previous release-key build still open (same signing key); pre‑1.1.0 preview users prompted to uninstall/reinstall
 - [ ] Capture screenshots (§4), add to README + repo social preview
 - [ ] Pin an issue: "Preview feedback — known limits" with the limits from the release notes
 

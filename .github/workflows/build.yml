@@ -15,6 +15,10 @@ on:
         description: 'Run lint only and upload the full lint report artifact'
         type: boolean
         default: false
+      signTest:
+        description: 'TEMPORARY: sign the build artifact with the release key and verify (no publish)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -66,16 +70,61 @@ jobs:
             Margin.apk
             Margin.apk.sha256
 
+  # The build job's artifact is UNSIGNED. Only this job — tag-triggered and gated by the
+  # "release" GitHub Environment (required reviewer) — may touch the release key (Secrets),
+  # sign the APK, verify the certificate fingerprint, and publish.
   publish:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
     steps:
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK 34
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: Margin-apk
+
+      - name: Decode release keystore (secret to temp file outside workspace)
+        env:
+          MARGIN_RELEASE_KEYSTORE_B64: ${{ secrets.MARGIN_RELEASE_KEYSTORE_B64 }}
+        run: |
+          printf '%s' "$MARGIN_RELEASE_KEYSTORE_B64" | tr -d ' \t\r\n' | base64 -d > "$RUNNER_TEMP/margin-release.p12"
+          test -s "$RUNNER_TEMP/margin-release.p12"
+
+      - name: Sign APK
+        env:
+          MARGIN_RELEASE_PASSWORD: ${{ secrets.MARGIN_RELEASE_PASSWORD }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/zipalign" -f -p 4 Margin.apk Margin-aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/margin-release.p12" --ks-type PKCS12 --ks-key-alias margin --ks-pass env:MARGIN_RELEASE_PASSWORD --key-pass env:MARGIN_RELEASE_PASSWORD --v1-signing-enabled false --out Margin-signed.apk Margin-aligned.apk
+          mv Margin-signed.apk Margin.apk
+
+      - name: Verify signature and pin cert fingerprint
+        env:
+          EXPECTED_SHA256: ${{ vars.MARGIN_RELEASE_CERT_SHA256 }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/apksigner" verify --verbose --print-certs Margin.apk
+          CERT=$("$BT/apksigner" verify --print-certs Margin.apk | awk '/SHA-256 digest:/ {print $NF}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          echo "Release certificate SHA-256: $CERT"
+          EXPECTED=$(printf '%s' "$EXPECTED_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]' | tr -d ' \t\r\n')
+          if [ -n "$EXPECTED" ] && [ "$CERT" != "$EXPECTED" ]; then echo "::error::Certificate fingerprint mismatch (expected $EXPECTED)"; exit 1; fi
+          if [ -z "$EXPECTED" ]; then echo "::warning::Repository variable MARGIN_RELEASE_CERT_SHA256 is not set - pin the fingerprint printed above."; fi
+
+      - name: Checksum
+        run: sha256sum Margin.apk > Margin.apk.sha256
 
       - name: Publish release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
@@ -85,6 +134,65 @@ jobs:
           files: |
             Margin.apk
             Margin.apk.sha256
+
+      - name: Remove decoded keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/margin-release.p12"
+
+  # TEMPORARY (remove before merge): prove the signing pipeline on a dispatch run without publishing.
+  # Uses the same decode/sign/verify steps as publish, but no environment gate and no release.
+  sign-test:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.signTest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK 34
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: Margin-apk
+
+      - name: Decode release keystore (secret to temp file outside workspace)
+        env:
+          MARGIN_RELEASE_KEYSTORE_B64: ${{ secrets.MARGIN_RELEASE_KEYSTORE_B64 }}
+        run: |
+          printf '%s' "$MARGIN_RELEASE_KEYSTORE_B64" | tr -d ' \t\r\n' | base64 -d > "$RUNNER_TEMP/margin-release.p12"
+          test -s "$RUNNER_TEMP/margin-release.p12"
+
+      - name: Sign APK
+        env:
+          MARGIN_RELEASE_PASSWORD: ${{ secrets.MARGIN_RELEASE_PASSWORD }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/zipalign" -f -p 4 Margin.apk Margin-aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/margin-release.p12" --ks-type PKCS12 --ks-key-alias margin --ks-pass env:MARGIN_RELEASE_PASSWORD --key-pass env:MARGIN_RELEASE_PASSWORD --v1-signing-enabled false --out Margin-signed.apk Margin-aligned.apk
+          mv Margin-signed.apk Margin.apk
+
+      - name: Verify signature and pin cert fingerprint
+        env:
+          EXPECTED_SHA256: ${{ vars.MARGIN_RELEASE_CERT_SHA256 }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          "$BT/apksigner" verify --verbose --print-certs Margin.apk
+          CERT=$("$BT/apksigner" verify --print-certs Margin.apk | awk '/SHA-256 digest:/ {print $NF}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          echo "Release certificate SHA-256: $CERT"
+          EXPECTED=$(printf '%s' "$EXPECTED_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]' | tr -d ' \t\r\n')
+          if [ -n "$EXPECTED" ] && [ "$CERT" != "$EXPECTED" ]; then echo "::error::Certificate fingerprint mismatch (expected $EXPECTED)"; exit 1; fi
+          if [ -z "$EXPECTED" ]; then echo "::warning::Repository variable MARGIN_RELEASE_CERT_SHA256 is not set - pin the fingerprint printed above."; fi
+
+      - name: Remove decoded keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/margin-release.p12"
 
   # Run once by hand (Actions → Run workflow → verification=true), then commit the gradle/verification-metadata.xml it uploads.
   # After that, every build checks each dependency's checksum.
