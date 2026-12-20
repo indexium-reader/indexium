@@ -1469,12 +1469,66 @@ class PdfEngine(private val ctx: Context) {
 
 	private fun noteSize(a: PDFAnnotation): Int = try { val v = a.getObject().get(SIZE); if (v == null || v.isNull) 0 else v.asInteger() } catch (_: Throwable) { 0 }
 
-	/** Updates an annotation's look. A sticky note larger than the standard 20 pt gets Margin's own drawing (MuPDF keeps icons at 20 pt). */
+	/** Updates an annotation's look. A sticky note larger than the standard 20 pt gets Margin's own drawing (MuPDF keeps icons at 20 pt), and so does every underline (MuPDF's rule is quad height/16 with no width setting). */
 	private fun upd(a: PDFAnnotation) {
 		val big = a.type == PDFAnnotation.TYPE_TEXT && noteSize(a) > 20
 		val r0 = if (big) a.rect else null
 		a.update()
 		if (big && r0 != null) try { noteLook(a, r0) } catch (t: Throwable) { log("note icon failed: $t") }
+		else if (a.type == PDFAnnotation.TYPE_UNDERLINE) try { underlineLook(a) } catch (t: Throwable) { log("underline look failed: $t") }
+	}
+
+	/* Underline rule drawn by Margin itself. Defaults chosen by the user
+	   2026-12-20: 1.41 pt thick, centred 2.00 pt below the baseline, at
+	   10 pt text (quad ~11.6 pt). Thickness scales with the quad height
+	   (floor 2/3 pt); the gap is absolute points below the estimated
+	   baseline (baseline ~0.18 of the quad height above its bottom
+	   edge), clamped to the bottom edge for small text. MuPDF/stock
+	   drawing would be height/16 (~0.72 pt at 10 pt) — see
+	   plans-and-demos/UNDERLINE_THICKNESS_PLAN.md in the workspace. */
+	private val UNDERLINE_W_SCALE = 1.41f / 11.6f
+	private val UNDERLINE_GAP_PT = 2.0f
+	private val UNDERLINE_DESCENT = 0.18f
+
+	/** Margin's own underline appearance, set last so MuPDF keeps it (as in writeObj). */
+	private fun underlineLook(a: PDFAnnotation) {
+		val p = pdf ?: return
+		val quads = try { a.quadPoints } catch (_: Throwable) { null } ?: return
+		if (quads.isEmpty()) return
+		val c = try { a.color } catch (_: Throwable) { null }
+		if (c == null || c.size < 3) return
+		val lines = ArrayList<FloatArray>()
+		var x0 = Float.POSITIVE_INFINITY; var y0 = Float.POSITIVE_INFINITY
+		var x1 = Float.NEGATIVE_INFINITY; var y1 = Float.NEGATIVE_INFINITY
+		for (q in quads) {
+			val h = Math.hypot((q.ul_x - q.ll_x).toDouble(), (q.ul_y - q.ll_y).toDouble()).toFloat()
+			if (!(h > 0f)) continue
+			val w = Math.max(h * UNDERLINE_W_SCALE, 2f / 3f)
+			val f = ((h * UNDERLINE_DESCENT - UNDERLINE_GAP_PT) / h).coerceIn(0f, 0.3f)
+			// Line centre, f of the way from the quad's bottom edge to its top edge.
+			val ax = q.ll_x + (q.ul_x - q.ll_x) * f; val ay = q.ll_y + (q.ul_y - q.ll_y) * f
+			val bx = q.lr_x + (q.ur_x - q.lr_x) * f; val by = q.lr_y + (q.ur_y - q.lr_y) * f
+			lines.add(floatArrayOf(ax, ay, bx, by, w))
+			val pad = w / 2f + 1f
+			x0 = minOf(x0, q.ul_x, q.ur_x, q.ll_x, q.lr_x) - pad
+			y0 = minOf(y0, q.ul_y, q.ur_y, q.ll_y, q.lr_y) - pad
+			x1 = maxOf(x1, q.ul_x, q.ur_x, q.ll_x, q.lr_x) + pad
+			y1 = maxOf(y1, q.ul_y, q.ur_y, q.ll_y, q.lr_y) + pad
+		}
+		if (lines.isEmpty()) return
+		val bw = x1 - x0; val bh = y1 - y0
+		if (!(bw > 0f) || !(bh > 0f)) return
+		val buf = com.artifex.mupdf.fitz.Buffer()
+		buf.writeLine(fmt(c[0]) + " " + fmt(c[1]) + " " + fmt(c[2]) + " RG")
+		for (ln in lines) {
+			// Appearance space: origin at the box's corner, y up (as MuPDF writes it).
+			buf.writeLine(fmt(ln[4]) + " w")
+			buf.writeLine(fmt(ln[0] - x0) + " " + fmt(bh - (ln[1] - y0)) + " m")
+			buf.writeLine(fmt(ln[2] - x0) + " " + fmt(bh - (ln[3] - y0)) + " l")
+			buf.writeLine("S")
+		}
+		a.setRect(Rect(x0, y0, x1, y1))
+		a.setAppearance(Rect(0f, 0f, bw, bh), p.newDictionary(), buf)
 	}
 
 	private fun noteLook(a: PDFAnnotation, r0: Rect) {

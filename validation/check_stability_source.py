@@ -186,6 +186,29 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Copied text into notebook"',sa)
         self.assertIn('arrayOf("Plain lines", "Cards")',sa)
         self.assertIn("Store.setNotebookPlainCopies(c, it == 0)",sa)
+    def test_underline_look(self):
+        # Underlines get Margin's own appearance (MuPDF's height/16 rule has no
+        # width setting): user-chosen defaults 1.41 pt thick at 10 pt text
+        # (quad x 1.41/11.6, floor 2/3 pt), centred 2.00 pt below the baseline.
+        e=self.text("PdfEngine.kt")
+        self.assertIn("private val UNDERLINE_W_SCALE = 1.41f / 11.6f",e)
+        self.assertIn("private val UNDERLINE_GAP_PT = 2.0f",e)
+        u=e[e.index("private fun upd(a: PDFAnnotation)"):e.index("private fun noteLook")]
+        # Applied in upd(), after MuPDF regenerates its appearance, underline only.
+        self.assertLess(u.index("a.update()"),u.index("underlineLook(a)"))
+        self.assertIn("a.type == PDFAnnotation.TYPE_UNDERLINE",u)
+        # The helper: quad-scaled width with the 2/3 pt floor, gap clamped to the quad.
+        self.assertIn("Math.max(h * UNDERLINE_W_SCALE, 2f / 3f)",e)
+        self.assertIn("UNDERLINE_DESCENT - UNDERLINE_GAP_PT",e)
+        self.assertIn("coerceIn(0f, 0.3f)",e)
+        lk=e[e.index("private fun underlineLook"):e.index("private fun noteLook")]
+        self.assertIn('" RG"',lk)
+        self.assertIn('buf.writeLine("S")',lk)
+        self.assertNotIn("setBorderWidth",lk)
+        # Rect is put at the expanded box before the appearance is set last (writeObj pattern).
+        self.assertLess(lk.index("a.setRect(Rect(x0, y0, x1, y1))"),lk.index("a.setAppearance(Rect(0f, 0f, bw, bh)"))
+        # Creation still goes through the shared markup path (no new entry points).
+        self.assertIn("fun addMarkup(",e)
     def test_floating_notebook_tab_conflict(self):
         # Opening a notebook floating while the SAME notebook is open in a tab
         # prompts + highlights the tab (never a second engine / black pane);
