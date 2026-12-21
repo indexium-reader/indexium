@@ -16,7 +16,7 @@ targetSdk 34, app id `com.indexium.reader`), `AndroidManifest.xml`
 Fast, offline Android PDF reader for study — highlights, notes, pen and notebooks beside every book. Built on MuPDF in Kotlin. AGPL-3.0.
 ```
 
-**Website:** `https://getindexium.github.io/indexium/`
+**Website:** `https://indexium-reader.github.io/indexium/`
 (the GitHub Pages site served from `docs/index.html` in this repo —
 enable under Settings → Pages → Branch `main`, folder `/docs`;
 the page doubles as the privacy policy).
@@ -30,7 +30,7 @@ pdf-reader pdf-viewer android kotlin mupdf pdf-annotation annotation study-notes
 Fast way — after installing the GitHub CLI (`gh auth login` once):
 
 ```powershell
-gh repo edit getindexium/indexium `
+gh repo edit indexium-reader/indexium `
   --description "Fast, offline Android PDF reader for study — highlights, notes, pen and notebooks beside every book. Built on MuPDF in Kotlin. AGPL-3.0." `
   --add-topic pdf-reader,pdf-viewer,android,kotlin,mupdf,pdf-annotation,annotation,study-notes,notebooks,note-taking,offline-first,e-reader,document-reader,productivity,highlight,handwritten-notes,open-source,agpl
 ```
@@ -126,7 +126,7 @@ gets a notebook beside it.
 > reader built on MuPDF. Highlight, underline, take sticky notes, draw
 > with the pen, and keep a study notebook next to every book — all saved
 > as standard PDF annotations. AGPL-3.0, no account, no tracking.
-> Feedback welcome: github.com/getindexium/indexium
+> Feedback welcome: github.com/indexium-reader/indexium
 
 ## 6. Publish checklist — preview (GitHub)
 

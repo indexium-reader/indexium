@@ -669,7 +669,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Feedback"',s)
         self.assertIn("R.drawable.ic_n_comment",s)
         self.assertIn("promptFeedbackBrowser()",s)
-        self.assertIn("https://getindexium.github.io/indexium/#feedback",s)
+        self.assertIn("https://indexium-reader.github.io/indexium/#feedback",s)
         self.assertIn("Intent.ACTION_VIEW",s)
         self.assertIn('"Open browser"',s)
         self.assertIn("No app can open this link",s)
@@ -690,10 +690,10 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Indexium Reader project by Faisol Kabir"',s)
         self.assertIn("Built by a user, enthusiast and educator",s)
         # Project links (org URLs only) + clipboard diagnostics.
-        for u in ("https://github.com/getindexium/indexium\"",
-                  "https://getindexium.github.io/indexium/\"",
-                  "https://github.com/getindexium/indexium/releases",
-                  "https://github.com/getindexium/indexium/blob/main/COPYING"):
+        for u in ("https://github.com/indexium-reader/indexium\"",
+                  "https://indexium-reader.github.io/indexium/\"",
+                  "https://github.com/indexium-reader/indexium/releases",
+                  "https://github.com/indexium-reader/indexium/blob/main/COPYING"):
             self.assertIn(u,s)
         self.assertIn('"Copy version & device info"',s)
         self.assertIn("copyDiagnostics()",s)

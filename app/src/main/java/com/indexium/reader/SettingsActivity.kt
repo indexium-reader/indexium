@@ -22,11 +22,11 @@ class SettingsActivity : Activity() {
 
 	private companion object {
 		const val REQ_NB_FOLDER = 33
-		const val FEEDBACK_URL = "https://getindexium.github.io/indexium/#feedback"
-		const val SOURCE_URL = "https://github.com/getindexium/indexium"
-		const val WEBSITE_URL = "https://getindexium.github.io/indexium/"
-		const val RELEASES_URL = "https://github.com/getindexium/indexium/releases"
-		const val LICENCE_URL = "https://github.com/getindexium/indexium/blob/main/COPYING"
+		const val FEEDBACK_URL = "https://indexium-reader.github.io/indexium/#feedback"
+		const val SOURCE_URL = "https://github.com/indexium-reader/indexium"
+		const val WEBSITE_URL = "https://indexium-reader.github.io/indexium/"
+		const val RELEASES_URL = "https://github.com/indexium-reader/indexium/releases"
+		const val LICENCE_URL = "https://github.com/indexium-reader/indexium/blob/main/COPYING"
 	}
 
 	private lateinit var body: LinearLayout

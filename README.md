@@ -1,12 +1,12 @@
 # Indexium — PDF Reader & Notes for Android
 
-[![Build Indexium APK](https://github.com/getindexium/indexium/actions/workflows/build.yml/badge.svg)](https://github.com/getindexium/indexium/actions/workflows/build.yml)
+[![Build Indexium APK](https://github.com/indexium-reader/indexium/actions/workflows/build.yml/badge.svg)](https://github.com/indexium-reader/indexium/actions/workflows/build.yml)
 [![Licence: AGPL-3.0](https://img.shields.io/badge/Licence-AGPL--3.0-blue.svg)](COPYING)
 ![Android 5.1+](https://img.shields.io/badge/Android-5.1%2B-green.svg)
 
 **Read PDFs. Mark what matters. Keep your notes in the margin.**
 
-🌐 **Website:** [getindexium.github.io/indexium](https://getindexium.github.io/indexium/) — GitHub Pages, served from [`docs/index.html`](docs/index.html)
+🌐 **Website:** [indexium-reader.github.io/indexium](https://indexium-reader.github.io/indexium/) — GitHub Pages, served from [`docs/index.html`](docs/index.html)
 
 Indexium is a fast, offline PDF reader for study, built natively for Android on **MuPDF 1.28.5**
 (`com.artifex.mupdf:fitz`) and on the ideas and project setup of Artifex's **mupdf-android-viewer**
@@ -28,7 +28,7 @@ App id `com.indexium.reader`, Android 5.1+ (API 22).
 
 ## Download the preview
 
-1. Open the [latest pre-release](https://github.com/getindexium/indexium/releases)
+1. Open the [latest pre-release](https://github.com/indexium-reader/indexium/releases)
    and download `Indexium.apk`.
 2. Open the file and allow installation if Android asks — or open any PDF from Files and
    choose **Open with Indexium**.
