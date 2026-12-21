@@ -44,6 +44,7 @@ class SettingsActivity : Activity() {
 
 	override fun onCreate(saved: Bundle?) {
 		super.onCreate(saved)
+		AppDiagnostics.log(this, "SETTINGS OPEN")
 		val appliedDark = Ui.applyTheme(this)
 		if (appliedDark) setTheme(R.style.IndexiumThemeDark)
 		restoreScrollY = saved?.getInt("scrollY", 0) ?: 0
@@ -167,6 +168,7 @@ class SettingsActivity : Activity() {
 		body.addView(toolsSection())
 		body.addView(librarySection())
 		body.addView(libraryDisplaySection())
+		body.addView(diagnosticsSection())
 		body.addView(developerSection())
 		body.addView(aboutSection())
 
@@ -271,6 +273,55 @@ class SettingsActivity : Activity() {
 		box.addView(Ui.text(c, "Same toggles as in Library (A− / A+ and Tiles / List).", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
 		wrap.addView(box)
 		return wrap
+	}
+
+	/** Local-only activity and crash history. Nothing is uploaded automatically. */
+	private fun diagnosticsSection(): LinearLayout {
+		val c = this
+		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+		wrap.addView(header("DIAGNOSTICS"))
+		val box = card()
+		box.addView(Ui.text(c, "Recent app activity, PDF opening failures, tool activation errors and fatal crash stack traces. The log stays on this device.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
+		box.addView(Sheets.row(c, R.drawable.ic_doc, "View app activity & crash log") { showDiagnosticLog() })
+		box.addView(Ui.line(c))
+		box.addView(Sheets.row(c, R.drawable.ic_copy, "Copy full diagnostic log") { copyFullDiagnosticLog() })
+		box.addView(Ui.line(c))
+		box.addView(Sheets.row(c, R.drawable.ic_trash, "Clear diagnostic log") {
+			AlertDialog.Builder(c, Ui.dialogStyle(c))
+				.setTitle("Clear diagnostic log?")
+				.setMessage("This removes the saved activity history and crash reports from this device.")
+				.setNegativeButton("Cancel", null)
+				.setPositiveButton("Clear") { _, _ -> AppDiagnostics.clear(c); toast("Diagnostic log cleared") }
+				.show()
+		})
+		wrap.addView(box)
+		return wrap
+	}
+
+	private fun showDiagnosticLog() {
+		val log = AppDiagnostics.read(this)
+		AlertDialog.Builder(this, Ui.dialogStyle(this))
+			.setTitle("App activity & crash log")
+			.setMessage(log)
+			.setPositiveButton("Copy") { _, _ -> copyFullDiagnosticLog() }
+			.setNegativeButton("Close", null)
+			.setNeutralButton("Clear") { _, _ ->
+				AlertDialog.Builder(this, Ui.dialogStyle(this))
+					.setTitle("Clear diagnostic log?")
+					.setMessage("This cannot be undone.")
+					.setNegativeButton("Cancel", null)
+					.setPositiveButton("Clear") { _, _ -> AppDiagnostics.clear(this); toast("Diagnostic log cleared") }
+					.show()
+			}
+			.show()
+	}
+
+	private fun copyFullDiagnosticLog() {
+		try {
+			val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+			cm?.setPrimaryClip(ClipData.newPlainText("Indexium diagnostic log", AppDiagnostics.read(this)))
+			toast("Diagnostic log copied. Share it only if you choose.")
+		} catch (_: Throwable) { toast("Copy unavailable") }
 	}
 
 	/**
