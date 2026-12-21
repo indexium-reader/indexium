@@ -676,6 +676,48 @@ class StabilityChecks(unittest.TestCase):
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
         self.assertNotIn("android.permission.INTERNET",man)
 
+    def test_about_and_developer_sections(self):
+        # Settings › Developer (project: byline + source/website/releases +
+        # copy-diagnostics) sits directly above About (app: identity,
+        # version, licence, feedback — still last). No repeats between the
+        # two sections: each fact/link lives in exactly one of them.
+        s=self.text("SettingsActivity.kt")
+        # Order: Developer immediately before About in build().
+        self.assertLess(s.index("body.addView(developerSection())"),s.index("body.addView(aboutSection())"))
+        self.assertIn('header("DEVELOPER")',s)
+        self.assertIn('header("ABOUT")',s)
+        # Decided byline (D1), verbatim.
+        self.assertIn('"Margin Reader project by Faisol Kabir"',s)
+        self.assertIn("Built by a user, enthusiast and educator",s)
+        # Project links (org URLs only) + clipboard diagnostics.
+        for u in ("https://github.com/margin-reader/margin.opencode.v2\"",
+                  "https://margin-reader.github.io/margin.opencode.v2/\"",
+                  "https://github.com/margin-reader/margin.opencode.v2/releases",
+                  "https://github.com/margin-reader/margin.opencode.v2/blob/main/COPYING"):
+            self.assertIn(u,s)
+        self.assertIn('"Copy version & device info"',s)
+        self.assertIn("copyDiagnostics()",s)
+        self.assertIn("ClipboardManager",s)
+        self.assertIn("openBrowser(",s)
+        # About keeps its verbatim legal sentence and gains versionCode display.
+        self.assertIn("built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.",s)
+        self.assertIn("longVersionCode",s)
+        self.assertIn('"Licence (GNU AGPL 3.0)"',s)
+        # No repeats: the "Source code" row label occurs exactly once (in
+        # Developer), and the Developer builder states no MuPDF/AGPL credit
+        # (those facts live only in About + its licence dialog).
+        self.assertEqual(s.count('"Source code"'),1)
+        dev=s[s.index("private fun developerSection()"):s.index("private fun aboutSection()")]
+        self.assertIn('"Source code"',dev)
+        self.assertNotIn("MuPDF",dev)
+        self.assertNotIn('"Feedback"',dev)
+        about=s[s.index("private fun aboutSection()"):s.index("private fun versionNameCode()")]
+        self.assertIn('"Feedback"',about)
+        self.assertNotIn('"Source code"',about)
+        # Still offline: no INTERNET permission was added for any link.
+        man=(D.parents[3]/"AndroidManifest.xml").read_text()
+        self.assertNotIn("android.permission.INTERNET",man)
+
     def test_text_menu_has_no_share_or_capture(self):
         # User decision: the highlighting (text-selection) menu carries no Share-text
         # or Capture entries. Capture stays in the bar/More, empty-place menu and on
