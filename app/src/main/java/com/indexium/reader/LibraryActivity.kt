@@ -88,6 +88,7 @@ class LibraryActivity : Activity() {
 
 	override fun onCreate(saved: Bundle?) {
 		super.onCreate(saved)
+		AppDiagnostics.launch(this, "Library")
 		appliedDark = Ui.applyTheme(this)
 		if (appliedDark) setTheme(R.style.IndexiumThemeDark)
 		if (intent?.getBooleanExtra(EXTRA_EXIT, false) == true) { finishAndRemoveTask(); return }
@@ -1147,12 +1148,22 @@ class LibraryActivity : Activity() {
 	}
 
 	private fun openBook(b: Book) {
-		if (b.isMissing) { Toast.makeText(this, "This PDF is no longer at its place on the tablet. Long-press it to remove it.", Toast.LENGTH_LONG).show(); return }
+		if (b.isMissing) {
+			AppDiagnostics.log(this, "LIBRARY OPEN BLOCKED: missing PDF reference")
+			Toast.makeText(this, "This PDF is no longer at its place on the tablet. Long-press it to remove it.", Toast.LENGTH_LONG).show()
+			return
+		}
 		openUri(Uri.parse(b.uri))
 	}
 
 	private fun openUri(u: Uri) {
-		startActivity(Intent(this, ReaderActivity::class.java).setData(u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+		AppDiagnostics.log(this, "LIBRARY NAVIGATION: opening a PDF in Reader")
+		try {
+			startActivity(Intent(this, ReaderActivity::class.java).setData(u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+		} catch (e: Exception) {
+			AppDiagnostics.log(this, "LIBRARY OPEN FAILED: ${e.javaClass.simpleName}: ${e.message}")
+			Toast.makeText(this, "Could not open this PDF. Check its location and access permission.", Toast.LENGTH_LONG).show()
+		}
 	}
 
 	/* ---------- thumbnails ---------- */
