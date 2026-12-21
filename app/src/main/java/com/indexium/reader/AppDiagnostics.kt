@@ -48,7 +48,7 @@ object AppDiagnostics {
             var newest = lastSeen
             for (exit in exits.sortedBy { it.timestamp }) {
                 if (exit.timestamp <= lastSeen) continue
-                val description = exit.description?.take(300)?.replace('\\n', ' ') ?: ""
+                val description = exit.description?.take(300)?.replace('\n', ' ') ?: ""
                 append(context, "PREVIOUS PROCESS EXIT: reason=${exit.reason}, status=${exit.status}, process=${exit.processName}, description=$description")
                 if (exit.timestamp > newest) newest = exit.timestamp
             }
