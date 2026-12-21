@@ -251,7 +251,8 @@ class LibraryActivity : Activity() {
 		val txt = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 		txt.addView(Ui.text(c, "Continue reading", 12f, Ui.ACCENT, Ui.SANS_MEDIUM))
 		txt.addView(Ui.text(c, Files.prettyName(b.name), 16.5f, Ui.INK, Ui.SERIF).apply { maxLines = 2; setPadding(0, Ui.dp(c, 5f), 0, Ui.dp(c, 5f)) })
-		var meta = if (b.pages > 0) "Page " + (b.page + 1) + " of " + b.pages + " · " + Math.round(b.progress * 100) + "%" else "Not opened yet"
+		var meta = if (b.pages > 0) "Page " + (b.page + 1) + " of " + b.pages else "Not opened yet"
+		val sz = sizeText(b); if (sz.isNotEmpty()) meta += " · " + sz
 		if (b.notes > 0) meta += " · " + b.notes + (if (b.notes == 1) " note" else " notes")
 		txt.addView(Ui.text(c, meta, 12.5f, Ui.MUTED))
 		txt.addView(ProgressLine(c, b.progress), LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(c, 3f)).apply { topMargin = Ui.dp(c, 9f) })
@@ -325,7 +326,15 @@ class LibraryActivity : Activity() {
 		if (Store.largeFolderText(c)) ((v as LinearLayout).getChildAt(1) as? TextView)?.apply { textSize = 19f; v.minimumHeight = Ui.dp(c, 60f) }
 	}
 
-	/** A PDF in list view: small cover, name, progress and notes. */
+	/** File size for a book meta line ("12.4 MB"); "" when unknown. Percent progress is not shown — it reads vague next to a concrete size/page count. */
+	private fun sizeText(b: Book): String = when {
+		b.size <= 0L -> ""
+		b.size < 1024L -> b.size.toString() + " B"
+		b.size < 1024L * 1024L -> String.format("%.1f KB", b.size / 1024.0)
+		else -> String.format("%.1f MB", b.size / 1048576.0)
+	}
+
+	/** A PDF in list view: small cover, name, size and notes. */
 	private fun bookLine(b: Book, cv: View?): View {
 		val c = this
 		val line = (cv as? LinearLayout) ?: LinearLayout(c).apply {
@@ -343,7 +352,7 @@ class LibraryActivity : Activity() {
 		val texts = line.getChildAt(1) as LinearLayout
 		(texts.getChildAt(0) as TextView).text = (if (b.fav) "★ " else "") + Files.prettyName(b.name)
 		var meta = when { b.isMissing -> "File missing"; b.isFinished -> "Finished"; b.isNew -> "New"; else -> "" }
-		if (b.pages > 0) meta += (if (meta.isEmpty()) "" else " · ") + Math.round(b.progress * 100) + "%"
+		val sz = sizeText(b); if (sz.isNotEmpty()) meta += (if (meta.isEmpty()) "" else " · ") + sz
 		if (b.notes > 0) meta += (if (meta.isEmpty()) "" else " · ") + b.notes + (if (b.notes == 1) " note" else " notes")
 		(texts.getChildAt(1) as TextView).text = meta
 		loadThumb(b.key, line.getChildAt(0) as ImageView)
@@ -380,7 +389,7 @@ class LibraryActivity : Activity() {
 			else -> badge.visibility = View.GONE
 		}
 		(card.getChildAt(1) as TextView).text = Files.prettyName(b.name)
-		var meta = if (b.pages > 0) Math.round(b.progress * 100).toString() + "%" else ""
+		var meta = sizeText(b)
 		if (b.notes > 0) meta += (if (meta.isEmpty()) "" else " · ") + b.notes + (if (b.notes == 1) " note" else " notes")
 		(card.getChildAt(2) as TextView).text = meta
 		loadThumb(b.key, img)
@@ -487,7 +496,7 @@ class LibraryActivity : Activity() {
 			else {
 				val sizeMb = if (e.size > 0) String.format(" · %.1f MB", e.size / 1048576.0) else ""
 				val known = Store.find(c, e.name + "|" + e.size)
-				val tag = when { known == null || known.isNew -> " · New"; known.isFinished -> " · Finished"; known.pages > 0 -> " · " + Math.round(known.progress * 100) + "%"; else -> "" }
+				val tag = when { known == null || known.isNew -> " · New"; known.isFinished -> " · Finished"; else -> "" }
 				rows.add(row(c, R.drawable.ic_doc, Files.prettyName(e.name) + sizeMb + tag) {
 					val u = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(f.uri), e.docId)
 					openUri(u)

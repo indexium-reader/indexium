@@ -882,6 +882,17 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Clear"',dlg)
         self.assertIn("Clear diagnostic log?",dlg)
 
+    def test_library_shows_size_not_percent(self):
+        # Library meta lines show the PDF file size, not a % progress number
+        # (user decision: % is vague). The thin progress bar stays.
+        lib=self.text("LibraryActivity.kt")
+        self.assertIn("private fun sizeText(b: Book)",lib)
+        self.assertIn('String.format("%.1f MB", b.size / 1048576.0)',lib)
+        self.assertNotIn("Math.round(b.progress * 100)",lib)
+        self.assertNotIn("Math.round(known.progress * 100)",lib)
+        self.assertGreaterEqual(lib.count("sizeText(b)"),3)
+        self.assertIn("ProgressLine(c, b.progress)",lib)
+
     def test_drawables_exist(self):
         res=D.parents[3]/"res"
         found={f.stem for f in res.glob("drawable*/*")}
