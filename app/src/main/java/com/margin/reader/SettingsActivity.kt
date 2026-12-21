@@ -2,11 +2,16 @@ package com.margin.reader
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Toast
@@ -16,9 +21,13 @@ import android.widget.Toast
 class SettingsActivity : Activity() {
 
 	private companion object {
-        const val REQ_NB_FOLDER = 33
-        const val FEEDBACK_URL = "https://margin-reader.github.io/margin.opencode.v2/#feedback"
-    }
+		const val REQ_NB_FOLDER = 33
+		const val FEEDBACK_URL = "https://margin-reader.github.io/margin.opencode.v2/#feedback"
+		const val SOURCE_URL = "https://github.com/margin-reader/margin.opencode.v2"
+		const val WEBSITE_URL = "https://margin-reader.github.io/margin.opencode.v2/"
+		const val RELEASES_URL = "https://github.com/margin-reader/margin.opencode.v2/releases"
+		const val LICENCE_URL = "https://github.com/margin-reader/margin.opencode.v2/blob/main/COPYING"
+	}
 
 	private lateinit var body: LinearLayout
 	private var scrollView: ScrollView? = null
@@ -158,6 +167,7 @@ class SettingsActivity : Activity() {
 		body.addView(toolsSection())
 		body.addView(librarySection())
 		body.addView(libraryDisplaySection())
+		body.addView(developerSection())
 		body.addView(aboutSection())
 
 		if (notebookSectionFirst && !notebookScrolled) { notebookScrolled = true; scrollToNotebooks() }
@@ -263,31 +273,109 @@ class SettingsActivity : Activity() {
 		return wrap
 	}
 
+	/**
+	 * Who builds Margin, and where the project lives. Project links live
+	 * ONLY here (no repeats in About — see ABOUT_AND_DEVELOPER_PLAN.md §3.5);
+	 * the app's own facts (version, licence) live in About below.
+	 */
+	private fun developerSection(): LinearLayout {
+		val c = this
+		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+		wrap.addView(header("DEVELOPER"))
+		val box = card()
+		box.addView(Ui.text(c, "Margin Reader project by Faisol Kabir", 14.5f, Ui.INK, Ui.SANS_MEDIUM).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 2f)) })
+		box.addView(Ui.text(c, "Built by a user, enthusiast and educator — an independent, free & open-source project (AGPL-3.0), for readers, students and teachers everywhere.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
+		box.addView(Sheets.row(c, R.drawable.ic_link, "Source code") { openBrowser(SOURCE_URL) })
+		box.addView(Sheets.row(c, R.drawable.ic_open, "Website") { openBrowser(WEBSITE_URL) })
+		box.addView(Sheets.row(c, R.drawable.ic_doc, "Releases") { openBrowser(RELEASES_URL) })
+		box.addView(Sheets.row(c, R.drawable.ic_copy, "Copy version & device info") { copyDiagnostics() })
+		wrap.addView(box)
+		return wrap
+	}
+
+	/** The app itself: identity, version, licence, feedback. About stays last. */
 	private fun aboutSection(): LinearLayout {
 		val c = this
 		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 		wrap.addView(header("ABOUT"))
-		val v = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
-		wrap.addView(Ui.text(c, "Margin $v — built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.", 13f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
-        wrap.addView(card().apply {
-            addView(Sheets.row(c, R.drawable.ic_n_comment, "Feedback") { promptFeedbackBrowser() })
-        })
+		val box = card()
+		val (v, code) = versionNameCode()
+		val ident = LinearLayout(c).apply {
+			orientation = LinearLayout.VERTICAL
+			gravity = Gravity.CENTER_HORIZONTAL
+			setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 4f))
+		}
+		ident.addView(ImageView(c).apply {
+			setImageResource(R.drawable.ic_launcher)
+			contentDescription = "Margin app icon"
+		}, LinearLayout.LayoutParams(Ui.dp(c, 56f), Ui.dp(c, 56f)))
+		ident.addView(Ui.text(c, "Margin", 22f, Ui.INK, Ui.SERIF).apply {
+			gravity = Gravity.CENTER
+			setPadding(0, Ui.dp(c, 8f), 0, 0)
+		})
+		ident.addView(Ui.text(c, if (code > 0) "Version $v ($code)" else "Version $v", 12.5f, Ui.MUTED).apply { gravity = Gravity.CENTER })
+		ident.addView(Ui.text(c, "Offline PDF reader & study notebooks for Android — no account, nothing leaves your device.", 13f).apply {
+			gravity = Gravity.CENTER
+			setPadding(0, Ui.dp(c, 8f), 0, 0)
+		})
+		box.addView(ident)
+		box.addView(Sheets.row(c, R.drawable.ic_doc, "Licence (GNU AGPL 3.0)") { showLicence() })
+		box.addView(Sheets.row(c, R.drawable.ic_n_comment, "Feedback") { promptFeedbackBrowser() })
+		box.addView(Ui.text(c, "Margin $v — built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 10f), 0, Ui.dp(c, 8f)) })
+		wrap.addView(box)
 		return wrap
 	}
 
+	/** Live versionName + versionCode (0 when the lookup fails, so the UI just shows the name). */
+	private fun versionNameCode(): Pair<String, Long> {
+		val name = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
+		val code = try {
+			val info = packageManager.getPackageInfo(packageName, 0)
+			if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+		} catch (_: Throwable) { 0L }
+		return name to code
+	}
+
+	/** Opens [url] in the browser (try/catch + toast, as Feedback always did). The app itself stays offline: no INTERNET permission, nothing is sent. */
+	private fun openBrowser(url: String) {
+		try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+		catch (_: Throwable) { toast("No app can open this link") }
+	}
+
+	/** Licence summary, readable offline; the full AGPL text opens in the browser. */
+	private fun showLicence() {
+		AlertDialog.Builder(this, Ui.dialogStyle(this))
+			.setTitle("Licence — GNU AGPL 3.0")
+			.setMessage("Margin is free software under the GNU Affero General Public License v3. You may use, study, share and modify it — if you pass Margin (or a modified version) to anyone, you must also give them its full source code under the same licence.\n\nBuilt on MuPDF 1.28.5 (Artifex Software, also AGPL-3.0), following Artifex's mupdf-android-viewer.")
+			.setPositiveButton("Full licence text") { _, _ -> openBrowser(LICENCE_URL) }
+			.setNegativeButton("Close", null)
+			.show()
+	}
+
+	/**
+	 * Version + device info onto the clipboard, for pasting into a feedback
+	 * message. Clipboard only — the app sends nothing anywhere.
+	 */
+	private fun copyDiagnostics() {
+		val (v, code) = versionNameCode()
+		val device = listOf(Build.MANUFACTURER, Build.MODEL).filter { !it.isNullOrBlank() }.joinToString(" ")
+		val text = "Margin $v ($code) · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · $device · MuPDF 1.28.5"
+		try {
+			val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+			cm?.setPrimaryClip(ClipData.newPlainText("Margin version & device info", text))
+			toast("Copied — paste it into the feedback form. Nothing was sent.")
+		} catch (_: Throwable) { toast("Copy unavailable") }
+	}
 
 	private fun promptFeedbackBrowser() {
-        AlertDialog.Builder(this, Ui.dialogStyle(this))
-            .setTitle("Send feedback")
-            .setMessage("Feedback is collected on Margin's webpage. Your browser will open — the app itself stays offline and sends nothing. No account is needed to send a message.")
-            .setPositiveButton("Open browser") { _, _ ->
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FEEDBACK_URL))) }
-                catch (_: Throwable) { toast("No app can open this link") }
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
+		AlertDialog.Builder(this, Ui.dialogStyle(this))
+			.setTitle("Send feedback")
+			.setMessage("Feedback is collected on Margin's webpage. Your browser will open — the app itself stays offline and sends nothing. No account is needed to send a message.")
+			.setPositiveButton("Open browser") { _, _ -> openBrowser(FEEDBACK_URL) }
+			.setNegativeButton("Cancel", null)
+			.show()
+	}
 
-    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+	private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
 }

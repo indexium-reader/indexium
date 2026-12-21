@@ -186,24 +186,82 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Copied text into notebook"',sa)
         self.assertIn('arrayOf("Plain lines", "Cards")',sa)
         self.assertIn("Store.setNotebookPlainCopies(c, it == 0)",sa)
+    def test_underline_look(self):
+        # Underlines get Margin's own appearance (MuPDF's height/16 rule has no
+        # width setting): user-chosen defaults 1.41 pt thick at 10 pt text
+        # (quad x 1.41/11.6, floor 2/3 pt), centred 2.00 pt below the baseline.
+        e=self.text("PdfEngine.kt")
+        self.assertIn("private val UNDERLINE_W_SCALE = 1.41f / 11.6f",e)
+        self.assertIn("private val UNDERLINE_GAP_PT = 2.0f",e)
+        u=e[e.index("private fun upd(a: PDFAnnotation)"):e.index("private fun noteLook")]
+        # Applied in upd(), after MuPDF regenerates its appearance, underline only.
+        self.assertLess(u.index("a.update()"),u.index("underlineLook(a)"))
+        self.assertIn("a.type == PDFAnnotation.TYPE_UNDERLINE",u)
+        # The helper: quad-scaled width with the 2/3 pt floor, gap clamped to the quad.
+        self.assertIn("Math.max(h * UNDERLINE_W_SCALE, 2f / 3f)",e)
+        self.assertIn("UNDERLINE_DESCENT - UNDERLINE_GAP_PT",e)
+        self.assertIn("coerceIn(0f, 0.3f)",e)
+        lk=e[e.index("private fun underlineLook"):e.index("private fun noteLook")]
+        self.assertIn('" RG"',lk)
+        self.assertIn('buf.writeLine("S")',lk)
+        self.assertNotIn("setBorderWidth",lk)
+        # Rect is put at the expanded box before the appearance is set last (writeObj pattern).
+        self.assertLess(lk.index("a.setRect(Rect(x0, y0, x1, y1))"),lk.index("a.setAppearance(Rect(0f, 0f, bw, bh)"))
+        # Creation still goes through the shared markup path (no new entry points).
+        self.assertIn("fun addMarkup(",e)
+    def test_arrow_slot_visible_first(self):
+        # Note/Box + arrow from selected text lands in view: beside the selection
+        # first (inside the visible page rect), page-margin slot only as fallback.
+        p=self.text("PageScrollView.kt")
+        v=p[p.index("fun visiblePageRect"):p.index("fun linesOf")]
+        self.assertIn("toScreen(p, area)",v)
+        self.assertIn("intersect(RectF(0f, 0f, width.toFloat(), height.toFloat()))",v)
+        # Direct inverse of this page's transform (toPage's nearest-page search misfires
+        # at reading zoom in scroll mode, where screen corners sit on neighbouring pages).
+        self.assertIn("cr[p * 4] + ((offX + (vx - screenDx) / zoom) - pr[p * 4]) / ps[p]",v)
+        self.assertIn("cr[p * 4 + 1] + ((offY + (vy - screenDy) / zoom) - pr[p * 4 + 1]) / ps[p]",v)
+        self.assertNotIn("toPage(scr.left",v)
+        self.assertIn("r.intersect(area)",v)
+        r=self.text("ReaderActivity.kt")
+        s=r[r.index("private fun nextArrowSlot"):r.index("private fun nextMarginSlot")]
+        # Candidate order: beside -> below -> left -> visible right -> margin fallback.
+        self.assertLess(s.index("val beside"),s.index("val below"))
+        self.assertLess(s.index("val below"),s.index("val left"))
+        self.assertLess(s.index("val left"),s.index("val visRightX"))
+        self.assertLess(s.index("val visRightX"),s.index("return nextMarginSlot(page, w, h, cy)"))
+        # Box wider than the viewport shrinks to fit (96 pt floor); a 44 pt note never grows.
+        self.assertIn("minOf(w, maxOf(96f, vis.right - vis.left))",s)
+        # Both arrow creations use it with the selection union rect; old helper kept as fallback.
+        self.assertIn("nextArrowSlot(sel.page, 150f, 56f, quadUnion(quads))",r)
+        self.assertIn("nextArrowSlot(sel.page, 44f, 44f, quadUnion(quads))",r)
+        self.assertIn("private fun nextMarginSlot(",r)
+        self.assertIn("private fun quadUnion(",r)
     def test_floating_notebook_tab_conflict(self):
         # Opening a notebook floating while the SAME notebook is open in a tab
         # prompts + highlights the tab (never a second engine / black pane);
         # opening while a previous notebook is closing queues instead of dropping.
         r=self.text("ReaderActivity.kt")
-        # Guard: tab check in showNotebook, before any shutNotebook { … }.
+        # Guard: tab check (id or file path) in showNotebook, before any shutNotebook { … }.
         s=r[r.index("private fun showNotebook"):r.index("private fun showNotebookPane")]
-        self.assertLess(s.index("docs.firstOrNull { it.notebookTabId == nb.id"),s.index("shutNotebook {"))
+        self.assertLess(s.index("tabDocForNotebook(nb)"),s.index("shutNotebook {"))
         self.assertIn("promptNotebookAlreadyInTab(nb, tabDoc, then, page)",s)
+        # Second defence: a held engine lock prompts the same way (no black pane behind it).
+        self.assertLess(s.index("PdfEngine.notebookOpenElsewhere(nbFile)"),s.index("shutNotebook {"))
+        self.assertIn("promptNotebookAlreadyInTab(nb, null, then, page)",s)
         self.assertIn("afterNotebookClosed.add { showNotebook(nb, then, page) }",s)
         self.assertNotIn("try again shortly",s)
-        # Prompt: Switch / Open new notebook… (picker) / Cancel — no “anyway”.
+        # Prompt: Switch to tab / Revert to floating / Open new notebook… (picker) / Cancel — no “anyway”.
         p=r[r.index("private fun promptNotebookAlreadyInTab"):r.index("private fun showNotebookPane")]
         self.assertIn('"Switch to tab"',p)
+        self.assertIn('"Revert to floating"',p)
         self.assertIn('"Open new notebook…"',p)
         self.assertIn("chooseNotebook(b, null)",p)
         self.assertNotIn("Open here anyway",r)
         self.assertIn("highlightNotebookTab(tabDoc)",p)
+        # Revert: save the tab, close it, then open floating — in that order.
+        rv=p[p.index("private fun revertNotebookTabToFloating"):]
+        self.assertLess(rv.index("saveDoc(tabDoc, force = true)"),rv.index("closeTab(tabDoc)"))
+        self.assertLess(rv.index("closeTab(tabDoc)"),rv.index("showNotebook(nb, then, page)"))
         # Highlight plumbing in renderTabs.
         t=r[r.index("private fun renderTabs"):r.index("private fun tabMenu")]
         self.assertIn("highlightedTabId",t)
@@ -213,12 +271,14 @@ class StabilityChecks(unittest.TestCase):
         self.assertEqual(sh.count("drainAfterNotebookClosed()"),2)
         # Force-tail: a forced send to a tab-open notebook delivers to the tab.
         sd=r[r.index("private fun sendToNotebook"):r.index("private fun putInNotebook")]
-        self.assertIn("it.notebookTabId == forceTargetId",sd)
+        self.assertIn("tabDocForNotebook(it)",sd)
         self.assertIn("SendTarget(tabNb, tabDoc, true)",sd)
-        # Engine safety net: bounded lock wait, never an indefinite acquire.
+        # Engine safety net: bounded lock wait, never an indefinite acquire; lock-busy probe for the guard.
         e=self.text("PdfEngine.kt")
         self.assertIn("tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS)",e)
         self.assertNotIn("lock.acquire()",e)
+        self.assertIn("fun notebookOpenElsewhere(source: File): Boolean",e)
+        self.assertIn("lock.availablePermits() <= 0",e)
     def test_rotation_geometry(self):
         s=self.text("ReaderActivity.kt")
         r=s[s.index("override fun onConfigurationChanged"):s.index("override fun onTrimMemory")]
@@ -561,6 +621,46 @@ class StabilityChecks(unittest.TestCase):
         # The highlighter bottom-bar button is untouched by this change.
         self.assertIn('"highlighter"',st[st.index("val BAR_DEFAULT"):st.index("\n",st.index("val BAR_DEFAULT"))])
 
+    def test_pages_editor_copy_out_only(self):
+        # Pages editor + Collections: selection copy-out (Extract / Copy / paste into
+        # Notebook or Collection). No Cut, no voice, and no code path in the editor
+        # writes to the source PDF or pastes into any existing book.
+        po=self.text("PageOps.kt")
+        self.assertIn("object PageOps",po)
+        self.assertIn("object Collections",po)
+        self.assertIn("Notebooks.verifyPdf(tmp)",po)
+        self.assertIn("android.system.Os.rename(tmp.absolutePath, out.absolutePath)",po)
+        self.assertIn('File(ctx.filesDir, "collections")',po)
+        self.assertNotIn("deletePage(",po)
+        st=self.text("Store.kt")
+        self.assertIn("class Collection(",st)
+        self.assertIn('getString("collections", "[]")',st)
+        self.assertIn("fun putCollection(",st)
+        self.assertIn('"/collections/"',st)  # collections are not Library books
+        self.assertIn('"pages"',st[st.index("val BAR_ITEMS"):st.index("\n",st.index("val BAR_ITEMS"))])
+        self.assertIn('"pages" -> "Pages"',st)
+        self.assertIn('"pages" -> R.drawable.ic_pages',st)
+        self.assertNotIn('"listen"',st)
+        r=self.text("ReaderActivity.kt")
+        self.assertIn("REQ_PAGE_EXPORT = 35",r)
+        self.assertIn("pagesSelecting",r)
+        self.assertIn("pageSelection",r)
+        self.assertIn("exportPagesFromUri",r)
+        self.assertIn("Notebooks.appendSourcePages(",r)
+        self.assertIn("Collections.addPages(",r)
+        self.assertIn('"pages" -> { pagesSelecting = true; openPanel(P_PAGES) }',r)
+        self.assertNotIn("deletePage(",r)
+        self.assertNotIn('"listen"',r)
+        e=self.text("PdfEngine.kt")
+        self.assertIn("fun exportPagesFromUri(",e)
+        l=self.text("LibraryActivity.kt")
+        self.assertIn("T_COLLECTIONS = 6",l)
+        self.assertIn("T_COLLECTIONS)",l[l.index("private val TAB_ORDER"):l.index("\n",l.index("private val TAB_ORDER"))])
+        self.assertIn("private fun showCollections()",l)
+        self.assertIn("REQ_COLLECTION_SHARE = 14",l)
+        man=(D.parents[3]/"AndroidManifest.xml").read_text()
+        self.assertNotIn("INTERNET",man)
+
     def test_feedback_option_opens_webpage(self):
         # Settings › About Feedback row prompts, then opens the webpage
         # #feedback section in the browser; the app stays offline
@@ -573,6 +673,48 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("Intent.ACTION_VIEW",s)
         self.assertIn('"Open browser"',s)
         self.assertIn("No app can open this link",s)
+        man=(D.parents[3]/"AndroidManifest.xml").read_text()
+        self.assertNotIn("android.permission.INTERNET",man)
+
+    def test_about_and_developer_sections(self):
+        # Settings › Developer (project: byline + source/website/releases +
+        # copy-diagnostics) sits directly above About (app: identity,
+        # version, licence, feedback — still last). No repeats between the
+        # two sections: each fact/link lives in exactly one of them.
+        s=self.text("SettingsActivity.kt")
+        # Order: Developer immediately before About in build().
+        self.assertLess(s.index("body.addView(developerSection())"),s.index("body.addView(aboutSection())"))
+        self.assertIn('header("DEVELOPER")',s)
+        self.assertIn('header("ABOUT")',s)
+        # Decided byline (D1), verbatim.
+        self.assertIn('"Margin Reader project by Faisol Kabir"',s)
+        self.assertIn("Built by a user, enthusiast and educator",s)
+        # Project links (org URLs only) + clipboard diagnostics.
+        for u in ("https://github.com/margin-reader/margin.opencode.v2\"",
+                  "https://margin-reader.github.io/margin.opencode.v2/\"",
+                  "https://github.com/margin-reader/margin.opencode.v2/releases",
+                  "https://github.com/margin-reader/margin.opencode.v2/blob/main/COPYING"):
+            self.assertIn(u,s)
+        self.assertIn('"Copy version & device info"',s)
+        self.assertIn("copyDiagnostics()",s)
+        self.assertIn("ClipboardManager",s)
+        self.assertIn("openBrowser(",s)
+        # About keeps its verbatim legal sentence and gains versionCode display.
+        self.assertIn("built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.",s)
+        self.assertIn("longVersionCode",s)
+        self.assertIn('"Licence (GNU AGPL 3.0)"',s)
+        # No repeats: the "Source code" row label occurs exactly once (in
+        # Developer), and the Developer builder states no MuPDF/AGPL credit
+        # (those facts live only in About + its licence dialog).
+        self.assertEqual(s.count('"Source code"'),1)
+        dev=s[s.index("private fun developerSection()"):s.index("private fun aboutSection()")]
+        self.assertIn('"Source code"',dev)
+        self.assertNotIn("MuPDF",dev)
+        self.assertNotIn('"Feedback"',dev)
+        about=s[s.index("private fun aboutSection()"):s.index("private fun versionNameCode()")]
+        self.assertIn('"Feedback"',about)
+        self.assertNotIn('"Source code"',about)
+        # Still offline: no INTERNET permission was added for any link.
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
         self.assertNotIn("android.permission.INTERNET",man)
 
