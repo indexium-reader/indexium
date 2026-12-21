@@ -138,7 +138,12 @@ object Store {
 		val list = ArrayList<Book>()
 		try {
 			val a = JSONArray(prefs(ctx).getString("books", "[]"))
-			for (i in 0 until a.length()) list.add(Book.from(a.getJSONObject(i)))
+			// Self-heal: notebook working copies (files/notebook-pdfs/…) once leaked into the
+			// books list through a stale put() guard; they belong to the Notebooks tab only.
+			for (i in 0 until a.length()) {
+				val b = Book.from(a.getJSONObject(i))
+				if (!b.uri.contains("/notebook-pdfs/")) list.add(b)
+			}
 		} catch (_: Throwable) { }
 		books = list
 		return list
@@ -229,8 +234,8 @@ object Store {
 	}
 
 	fun put(ctx: Context, b: Book) {
-		if (b.uri.contains("/notebooks/")) return // a notebook is not a book of the Library
-		if (b.uri.contains("/collections/")) return // a collection is not a book of the Library either
+		if (b.uri.contains("/notebook-pdfs/")) return // a notebook is not a book of the Library (Notebooks.dir)
+		if (b.uri.contains("/notebooks/")) return // legacy notebook folder, kept for old copies
 		val list = books(ctx)
 		val i = list.indexOfFirst { it.key == b.key }
 		if (i >= 0) list[i] = b else list.add(b)
@@ -747,37 +752,6 @@ object Store {
 		val i = l.indexOfFirst { it.id == nb.id }
 		if (i >= 0) { if (nb.path.isBlank()) nb.path = l[i].path; l[i] = nb } else l.add(nb)
 		setNotebooks(ctx, l)
-	}
-
-	/* ---------- collections ---------- */
-
-	/**
-	 * A collection: pages copied out of books into Indexium's own PDF (see PageOps.Collections).
-	 * The source books are never written by collection actions; [pages] is the copied page count,
-	 * kept so Library rows never have to open the file.
-	 */
-	class Collection(val id: String, var name: String, var page: Int = 0, var path: String = "", var pages: Int = 0)
-
-	fun collections(ctx: Context): MutableList<Collection> {
-		val out = ArrayList<Collection>()
-		try {
-			val a = JSONArray(prefs(ctx).getString("collections", "[]"))
-			for (i in 0 until a.length()) { val o = a.getJSONObject(i); out.add(Collection(o.getString("id"), o.getString("n"), o.optInt("p"), o.optString("path"), o.optInt("pc"))) }
-		} catch (_: Throwable) { }
-		return out
-	}
-
-	fun setCollections(ctx: Context, l: List<Collection>) {
-		val a = JSONArray()
-		for (x in l) a.put(JSONObject().put("id", x.id).put("n", x.name).put("p", x.page).put("path", x.path).put("pc", x.pages))
-		prefs(ctx).edit().putString("collections", a.toString()).apply()
-	}
-
-	fun putCollection(ctx: Context, col: Collection) {
-		val l = collections(ctx)
-		val i = l.indexOfFirst { it.id == col.id }
-		if (i >= 0) { if (col.path.isBlank()) col.path = l[i].path; l[i] = col } else l.add(col)
-		setCollections(ctx, l)
 	}
 
 	/** The notebook a book's notes go to (by the book's name, which stays when the PDF is saved). */

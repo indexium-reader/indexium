@@ -42,10 +42,9 @@ class LibraryActivity : Activity() {
 		private const val REQ_OPEN = 11
 		private const val REQ_FOLDER = 12
 		private const val REQ_PERM = 13
-		private const val REQ_COLLECTION_SHARE = 14
-		/* Tab numbers (kept so the saved tab still works): shown as Recent · All · Favourites · Folders · Subjects · Notebooks · Collections. */
-		private const val T_RECENT = 0; private const val T_FAV = 1; private const val T_FOLDERS = 2; private const val T_ALL = 3; private const val T_SUBJECTS = 4; private const val T_NOTEBOOKS = 5; private const val T_COLLECTIONS = 6
-		private val TAB_ORDER = listOf(T_RECENT, T_ALL, T_FAV, T_FOLDERS, T_SUBJECTS, T_NOTEBOOKS, T_COLLECTIONS)
+		/* Tab numbers (kept so the saved tab still works): shown as Recent · All · Favourites · Folders · Subjects · Notebooks. */
+		private const val T_RECENT = 0; private const val T_FAV = 1; private const val T_FOLDERS = 2; private const val T_ALL = 3; private const val T_SUBJECTS = 4; private const val T_NOTEBOOKS = 5
+		private val TAB_ORDER = listOf(T_RECENT, T_ALL, T_FAV, T_FOLDERS, T_SUBJECTS, T_NOTEBOOKS)
 	}
 
 	/** An open folder or subject group (Folders / Subjects tabs). */
@@ -173,7 +172,7 @@ class LibraryActivity : Activity() {
 		col.addView(cont, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(c, 16f) })
 
 		val tabs = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-		val names = mapOf(T_RECENT to "Recent", T_ALL to "All", T_FAV to "Favourites", T_FOLDERS to "Folders", T_SUBJECTS to "Subjects", T_NOTEBOOKS to "Notebooks", T_COLLECTIONS to "Collections")
+		val names = mapOf(T_RECENT to "Recent", T_ALL to "All", T_FAV to "Favourites", T_FOLDERS to "Folders", T_SUBJECTS to "Subjects", T_NOTEBOOKS to "Notebooks")
 		tabViews = TAB_ORDER.map { i ->
 			Ui.text(c, names[i] ?: "", 15f, Ui.MUTED, Ui.SANS_MEDIUM).apply {
 				setPadding(0, Ui.dp(c, 14f), Ui.dp(c, 22f), Ui.dp(c, 10f))
@@ -275,7 +274,6 @@ class LibraryActivity : Activity() {
 			tab == T_RECENT -> showGrid(Store.recent(this).filter { it.opened > 0 }, "Your PDFs will show here. Tap Open PDF to start, or ↻ to find the PDFs on this tablet.")
 			tab == T_FAV -> showGrid(Store.recent(this).filter { it.fav }, "No favourites yet. Long-press a PDF and choose Add to Favourites.")
 			tab == T_NOTEBOOKS -> showNotebooks()
-			tab == T_COLLECTIONS -> showCollections()
 			tab == T_ALL -> showGrid(all.sortedBy { Files.prettyName(it.name).lowercase() }, "No PDFs yet. Tap ↻ to find the PDFs on this tablet.")
 			tab == T_FOLDERS && folder != null -> showFolders()
 			filter.isNotEmpty() && (tab == T_FOLDERS || tab == T_SUBJECTS) && g == null -> showGrid(all.sortedBy { it.name.lowercase() }, "")
@@ -634,124 +632,6 @@ class LibraryActivity : Activity() {
 		val f = try { Notebooks.file(this, nb.id) } catch (t: Throwable) { Toast.makeText(this, "Could not locate this notebook: ${t.message}", Toast.LENGTH_SHORT).show(); return }
 		if (!f.isFile || f.length() <= 0L) { Toast.makeText(this, "This notebook file is missing or empty.", Toast.LENGTH_SHORT).show(); return }
 		startActivity(Intent(this, ReaderActivity::class.java).setData(Uri.fromFile(f)))
-	}
-
-	/* ---------- Collections (pages kept from your books) ---------- */
-
-	/** The collection's file as a transient Book (for its cover + opening); null when the file is gone. Collections never enter the Library books list. */
-	private fun collectionBook(col: Store.Collection): Book? {
-		val f = try { Collections.file(this, col.id) } catch (_: Throwable) { return null }
-		if (!f.isFile || f.length() <= 0L) return null
-		return Book(f.name + "|" + f.length(), Uri.fromFile(f).toString(), f.name, f.length(), pages = col.pages)
-	}
-
-	private fun collectionRow(col: Store.Collection): View {
-		val c = this
-		val b = collectionBook(col)
-		val line = LinearLayout(c).apply {
-			orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-			setPadding(Ui.dp(c, 4f), Ui.dp(c, 4f), Ui.dp(c, 4f), Ui.dp(c, 4f))
-			isClickable = true
-			setOnClickListener { if (b != null) openCollection(col) }
-			setOnLongClickListener { collectionMenu(it, col); true }
-		}
-		line.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = Ui.round(Ui.CARD, Ui.dpf(c, 4f), 1, Ui.LINE); setPadding(1, 1, 1, 1) },
-			LinearLayout.LayoutParams(Ui.dp(c, 44f), Ui.dp(c, 58f)).apply { rightMargin = Ui.dp(c, 14f) })
-		val texts = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		texts.addView(Ui.text(c, col.name, 15f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2 })
-		texts.addView(Ui.text(c, col.pages.toString() + (if (col.pages == 1) " page" else " pages") + " · pages copied from your PDFs", 12f, Ui.MUTED))
-		line.addView(texts, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-		if (b != null) {
-			loadThumb(b.key, line.getChildAt(0) as ImageView)
-			prepare(b)
-		} else line.getChildAt(0).background = Ui.round(Ui.CARD, Ui.dpf(c, 4f), 1, Ui.LINE)
-		return line
-	}
-
-	/** All collections (Indexium-owned PDFs of pages copied out of books), name-sorted. */
-	private fun showCollections() {
-		val c = this
-		val rows = ArrayList<View>()
-		val cols = Store.collections(c).filter { filter.isEmpty() || it.name.contains(filter, true) }.sortedBy { it.name.lowercase() }
-		for (col in cols) rows.add(collectionRow(col))
-		if (cols.isEmpty()) rows.add(empty("No collections yet. Open a PDF, tap Pages, select pages, then Collection…"))
-		val lv = ListView(c).apply { divider = null; selector = Ui.ripple(null); setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 90f)); clipToPadding = false }
-		lv.adapter = viewsAdapter(rows)
-		body.addView(lv)
-	}
-
-	/** Opens the collection as a regular PDF tab; the Pages editor then works on the collection's own copy. */
-	private fun openCollection(col: Store.Collection) {
-		val f = try { Collections.file(this, col.id) } catch (t: Throwable) { Toast.makeText(this, "Could not locate this collection: ${t.message}", Toast.LENGTH_SHORT).show(); return }
-		if (!f.isFile || f.length() <= 0L) { Toast.makeText(this, "This collection file is missing or empty.", Toast.LENGTH_SHORT).show(); return }
-		startActivity(Intent(this, ReaderActivity::class.java).setData(Uri.fromFile(f)))
-	}
-
-	private fun collectionMenu(anchor: View, col: Store.Collection) {
-		val m = PopupMenu(Ui.popupContext(this), anchor)
-		m.menu.add(0, 1, 0, "Open")
-		m.menu.add(0, 2, 0, "Rename…")
-		m.menu.add(0, 3, 0, "Share a copy…")
-		m.menu.add(0, 4, 0, "Delete collection")
-		m.setOnMenuItemClickListener { item ->
-			when (item.itemId) {
-				1 -> openCollection(col)
-				2 -> renameCollectionDialog(col)
-				3 -> shareCollection(col)
-				4 -> deleteCollection(col)
-			}
-			true
-		}
-		m.show()
-	}
-
-	private fun renameCollectionDialog(col: Store.Collection) {
-		val c = this
-		val e = Ui.styleEditText(EditText(c)).apply { hint = "Collection name"; setText(col.name); setSingleLine() }
-		val pad = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 20f), Ui.dp(c, 8f), Ui.dp(c, 20f), 0); addView(e) }
-		android.app.AlertDialog.Builder(c, Ui.dialogStyle(c))
-			.setTitle("Rename collection")
-			.setView(pad)
-			.setPositiveButton("Rename") { _, _ ->
-				val nm = e.text.toString().trim()
-				if (nm.isEmpty() || nm == col.name) return@setPositiveButton
-				try {
-					Collections.rename(c, col.id, nm)
-					showBody()
-				} catch (t: Throwable) {
-					Toast.makeText(c, "Could not rename it: " + (t.message ?: t), Toast.LENGTH_SHORT).show()
-				}
-			}
-			.setNegativeButton("Cancel", null)
-			.show()
-	}
-
-	/** Deletes Indexium's collection copy (record + file). Books the pages came from are never involved. */
-	private fun deleteCollection(col: Store.Collection) {
-		val c = this
-		android.app.AlertDialog.Builder(c, Ui.dialogStyle(c))
-			.setTitle("Delete collection?")
-			.setMessage("“" + col.name + "” (" + col.pages + (if (col.pages == 1) " page" else " pages") + ") will be deleted from Indexium. The books its pages came from are not changed.")
-			.setPositiveButton("Delete") { _, _ ->
-				val b = collectionBook(col)
-				try { Collections.file(c, col.id).delete() } catch (_: Throwable) { }
-				Store.setCollections(c, Store.collections(c).filter { it.id != col.id })
-				if (b != null) Store.thumb(c, b.key).delete()
-				showBody()
-			}
-			.setNegativeButton("Cancel", null)
-			.show()
-	}
-
-	private var pendingCollectionShare: String? = null
-
-	/** Copies the collection PDF to a file the user picks (shared storage), leaving Indexium's copy in place. */
-	private fun shareCollection(col: Store.Collection) {
-		val f = try { Collections.file(this, col.id) } catch (t: Throwable) { Toast.makeText(this, "Could not locate this collection: ${t.message}", Toast.LENGTH_SHORT).show(); return }
-		if (!f.isFile || f.length() <= 0L) { Toast.makeText(this, "This collection file is missing or empty.", Toast.LENGTH_SHORT).show(); return }
-		pendingCollectionShare = col.id
-		val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, f.name)
-		try { startActivityForResult(i, REQ_COLLECTION_SHARE) } catch (t: Throwable) { pendingCollectionShare = null; Toast.makeText(this, "No app can save files here", Toast.LENGTH_SHORT).show() }
 	}
 
 	private fun subjectMenu(anchor: View, name: String) {
@@ -1130,19 +1010,6 @@ class LibraryActivity : Activity() {
 				tab = 2
 				Store.setLibraryTab(this, 2)
 				enterFolder(f)
-			}
-			REQ_COLLECTION_SHARE -> {
-				val id = pendingCollectionShare
-				pendingCollectionShare = null
-				if (id == null) return
-				val f = try { Collections.file(this, id) } catch (_: Throwable) { null }
-				if (f == null || !f.isFile || f.length() <= 0L) { Toast.makeText(this, "This collection file is missing or empty.", Toast.LENGTH_SHORT).show(); return }
-				val app = applicationContext
-				Toast.makeText(this, "Copying collection…", Toast.LENGTH_SHORT).show()
-				io.execute {
-					val err = try { Notebooks.writeVerified(app, f, u); null } catch (t: Throwable) { t.message ?: t.toString() }
-					main.post { Toast.makeText(this, if (err == null) "Collection copy saved" else "Could not save: $err", Toast.LENGTH_SHORT).show() }
-				}
 			}
 		}
 	}

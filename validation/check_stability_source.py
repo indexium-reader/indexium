@@ -622,21 +622,21 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"highlighter"',st[st.index("val BAR_DEFAULT"):st.index("\n",st.index("val BAR_DEFAULT"))])
 
     def test_pages_editor_copy_out_only(self):
-        # Pages editor + Collections: selection copy-out (Extract / Copy / paste into
-        # Notebook or Collection). No Cut, no voice, and no code path in the editor
+        # Pages editor: selection copy-out (Extract / Copy / paste into Notebook).
+        # Collections were omitted (ambiguous next to notebooks), so no code path
+        # for them remains. No Cut, no voice, and no code path in the editor
         # writes to the source PDF or pastes into any existing book.
         po=self.text("PageOps.kt")
         self.assertIn("object PageOps",po)
-        self.assertIn("object Collections",po)
+        self.assertNotIn("object Collections",po)
         self.assertIn("Notebooks.verifyPdf(tmp)",po)
         self.assertIn("android.system.Os.rename(tmp.absolutePath, out.absolutePath)",po)
-        self.assertIn('File(ctx.filesDir, "collections")',po)
+        self.assertNotIn('File(ctx.filesDir, "collections")',po)
         self.assertNotIn("deletePage(",po)
         st=self.text("Store.kt")
-        self.assertIn("class Collection(",st)
-        self.assertIn('getString("collections", "[]")',st)
-        self.assertIn("fun putCollection(",st)
-        self.assertIn('"/collections/"',st)  # collections are not Library books
+        self.assertNotIn("class Collection(",st)
+        self.assertNotIn("putCollection",st)
+        self.assertIn('"/notebook-pdfs/"',st)  # notebook working copies are not Library books (Notebooks.dir)
         self.assertIn('"pages"',st[st.index("val BAR_ITEMS"):st.index("\n",st.index("val BAR_ITEMS"))])
         self.assertIn('"pages" -> "Pages"',st)
         self.assertIn('"pages" -> R.drawable.ic_pages',st)
@@ -647,17 +647,22 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("pageSelection",r)
         self.assertIn("exportPagesFromUri",r)
         self.assertIn("Notebooks.appendSourcePages(",r)
-        self.assertIn("Collections.addPages(",r)
+        self.assertNotIn("Collections.addPages(",r)
+        self.assertNotIn("To collection",r)
+        # Chapter extraction lives in Pages: Contents long-press only hands the
+        # chapter to the Pages selection, and Pages' Extract opens the contents picker.
+        self.assertIn("Select chapter pages in Pages",r)
+        self.assertIn("fun showChapterPicker",r)
         self.assertIn('"pages" -> { pagesSelecting = true; openPanel(P_PAGES) }',r)
         self.assertNotIn("deletePage(",r)
         self.assertNotIn('"listen"',r)
         e=self.text("PdfEngine.kt")
         self.assertIn("fun exportPagesFromUri(",e)
         l=self.text("LibraryActivity.kt")
-        self.assertIn("T_COLLECTIONS = 6",l)
-        self.assertIn("T_COLLECTIONS)",l[l.index("private val TAB_ORDER"):l.index("\n",l.index("private val TAB_ORDER"))])
-        self.assertIn("private fun showCollections()",l)
-        self.assertIn("REQ_COLLECTION_SHARE = 14",l)
+        self.assertNotIn("T_COLLECTIONS",l)
+        self.assertIn("T_NOTEBOOKS",l[l.index("private val TAB_ORDER"):l.index("\n",l.index("private val TAB_ORDER"))])
+        self.assertNotIn("showCollections",l)
+        self.assertNotIn("REQ_COLLECTION_SHARE",l)
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
         self.assertNotIn("INTERNET",man)
 

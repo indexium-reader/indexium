@@ -131,8 +131,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		var notebookId: String? = null
 		/** Set when this tab's file is a notebook opened as a regular tab (Library / "Open in main tab"). */
 		var notebookTabId: String? = null
-		/** Set when this tab's file is a collection (pages copied out of books into Indexium's own PDF). */
-		var collectionTabId: String? = null
 
 		init {
 			try {
@@ -145,19 +143,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 					if (nb != null) {
 						notebookTabId = nb.id
 						if (book == null) book = Book(f.name + "|" + f.length(), uri.toString(), nb.name, f.length(), page = nb.page)
-					}
-				}
-			} catch (_: Throwable) { }
-			try {
-				val cpath = uri.path
-				val cdir = Collections.dir(this@ReaderActivity).path
-				if (uri.scheme == "file" && cpath != null && cpath.startsWith(cdir + java.io.File.separator)) {
-					val f = java.io.File(cpath)
-					val col = Store.collections(this@ReaderActivity).firstOrNull { it.path.isNotBlank() && java.io.File(cdir, it.path) == f }
-						?: Store.collections(this@ReaderActivity).firstOrNull { it.path.isBlank() && try { Collections.file(this@ReaderActivity, it.id) == f } catch (_: Throwable) { false } }
-					if (col != null) {
-						collectionTabId = col.id
-						if (book == null) book = Book(f.name + "|" + f.length(), uri.toString(), col.name, f.length(), page = col.page)
 					}
 				}
 			} catch (_: Throwable) { }
@@ -270,7 +255,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	/* Pages editor (copy-out only): a page selection plus a session clipboard of
 	 * page references. No action here writes to the book being viewed — pages
-	 * are copied out to a new PDF, a notebook, or a collection. */
+	 * are copied out to a new PDF or a notebook. */
 	private var pagesSelecting = false
 	private val pageSelection = ArrayList<Int>()
 	private var pagesSelUri: Uri? = null
@@ -740,7 +725,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (i < 0) return
 		focusPane(false)
 		d.book?.let { b -> if (d === cur && d.opened) b.page = pages.page; Store.put(this, b) }
-		persistCollectionPages()
 		if (d === cur) { pages.clearAll(); cur = null; hideSelBar(); closeEditor(false) }
 		shutDoc(d)
 		docs.removeAt(i)
@@ -751,15 +735,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun closeAllTabs() {
 		for (d in docs.toList()) closeTab(d, switch = false)
-	}
-
-	/** Keeps each open collection tab's reading page on its record (collections are not Library books, so Store.put skips them). */
-	private fun persistCollectionPages() {
-		for (x in docs) {
-			val id = x.collectionTabId ?: continue
-			val pg = x.book?.page ?: continue
-			Store.collections(this).firstOrNull { it.id == id }?.let { if (it.page != pg) { it.page = pg; Store.putCollection(this, it) } }
-		}
 	}
 
 	private var exiting = false
@@ -773,7 +748,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val d = cur
 		if (d != null && d.opened) d.book?.page = pages.page
 		for (x in docs) x.book?.let { Store.put(this, it) }
-		persistCollectionPages()
 		saveTabs()
 		val dirty = docs.filter { it.engine != null && it.unsaved }
 		if (dirty.isEmpty()) { exitNow(); return }
@@ -4084,7 +4058,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			true
 		}
 		val box = LinearLayout(cx).apply { orientation = LinearLayout.VERTICAL }
-		box.addView(Ui.text(cx, "Long-press a chapter to extract it, copy it, or add it to a collection.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(cx, 20f), Ui.dp(cx, 12f), Ui.dp(cx, 20f), Ui.dp(cx, 4f)) })
+		box.addView(Ui.text(cx, "Long-press a chapter to select its pages in Pages, then extract them there.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(cx, 20f), Ui.dp(cx, 12f), Ui.dp(cx, 20f), Ui.dp(cx, 4f)) })
 		box.addView(lv, Ui.lp(Ui.MATCH, 0, 1f))
 		panelBody.addView(box)
 		val pos = vis.indexOf(here)
@@ -4269,7 +4243,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	/**
 	 * The Pages panel: thumbnails to jump around, plus a copy-out editor.
 	 * In select mode, taps tick pages (range and chapter shortcuts included)
-	 * and the action row offers Extract / Copy / Notebook / Collection.
+	 * and the action row offers Extract / Copy / Notebook.
 	 * Nothing here writes to the PDF being viewed.
 	 */
 	private fun showPages(d: Doc) {
@@ -4351,13 +4325,12 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				pagesGridAdapter?.notifyDataSetChanged()
 				pagesHeadRefresh?.invoke()
 			}
-			chAct("Extract chapter") { launchPageExport(d.uri, pagesOfChapter) }
+			chAct("Extract chapter…") { showChapterPicker(d) }
 			chAct("Notebook…") { showPageTargetPopup("notebook", d.uri, pagesOfChapter) }
-			chAct("Collection…") { showPageTargetPopup("collection", d.uri, pagesOfChapter) }
 			chBox.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(chBtns) })
 			box.addView(chBox)
 		}
-		box.addView(Ui.text(c, "Original PDF stays untouched — actions copy pages out. Long-press a tile for one page, or a chapter in Contents for the whole chapter.", 11.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 6f)) })
+		box.addView(Ui.text(c, "Original PDF stays untouched — actions copy pages out. Long-press a tile for one page; long-press a chapter in Contents to select its pages here.", 11.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 6f)) })
 
 		// Action row (rebuilt by refreshHead as the selection/clipboard changes).
 		val actions = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 10f)) }
@@ -4438,7 +4411,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				act("Extract…") { launchPageExport(d.uri, sel) }
 				act("Copy") { copyPages(d.uri, sel) }
 				act("Notebook…") { showPageTargetPopup("notebook", d.uri, sel) }
-				act("Collection…") { showPageTargetPopup("collection", d.uri, sel) }
 			}
 			pageClipboard?.let { clip ->
 				act("Paste…") { showPageTargetPopup("paste", clip.uri, clip.pages) }
@@ -4499,8 +4471,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	}
 
 	/**
-	 * Chapter actions from Contents (long-press a chapter): extract, copy, or
-	 * send the whole chapter — straight away, no page selection needed first.
+	 * Chapter prompt from Contents (long-press a chapter): extraction lives in
+	 * Pages, so this only hands the chapter's pages to the Pages selection.
 	 */
 	private fun chapterMenu(anchor: View, d: Doc, idx: Int) {
 		val items = d.outline ?: return
@@ -4511,41 +4483,77 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val pagesOfChapter = (first..last).toList()
 		val m = PopupMenu(Ui.popupContext(this), anchor)
 		m.menu.add(0, 0, 0, title.ifBlank { "Chapter" } + " · pp. " + (first + 1) + "–" + (last + 1)).isEnabled = false
-		m.menu.add(0, 1, 0, "Extract chapter…")
-		m.menu.add(0, 2, 0, "Copy chapter pages")
-		m.menu.add(0, 3, 0, "To notebook…")
-		m.menu.add(0, 4, 0, "To collection…")
-		m.menu.add(0, 5, 0, "Select chapter pages")
-		m.setOnMenuItemClickListener { item ->
-			when (item.itemId) {
-				1 -> launchPageExport(d.uri, pagesOfChapter)
-				2 -> copyPages(d.uri, pagesOfChapter)
-				3 -> showPageTargetPopup("notebook", d.uri, pagesOfChapter)
-				4 -> showPageTargetPopup("collection", d.uri, pagesOfChapter)
-				5 -> {
-					pageSelection.clear(); pageSelection.addAll(pagesOfChapter)
-					pagesSelecting = true; pagesSelUri = d.uri
-					openPanel(P_PAGES)
-				}
-			}
+		m.menu.add(0, 1, 0, "Select chapter pages in Pages")
+		m.setOnMenuItemClickListener {
+			pageSelection.clear(); pageSelection.addAll(pagesOfChapter)
+			pagesSelecting = true; pagesSelUri = d.uri
+			openPanel(P_PAGES)
 			true
 		}
 		m.show()
 	}
 
-	/** One page's actions (long-press a tile): extract, copy, or send whole to a notebook/collection. */
+	/**
+	 * "Extract chapter" from Pages: opens the contents in a window so the
+	 * chapter is picked there first, then its pages are extracted.
+	 */
+	private fun showChapterPicker(d: Doc) {
+		val c = this
+		val e = d.engine ?: return
+		val n = e.pageCount
+		fun show(items: List<PdfEngine.OItem>) {
+			val rows = items.indices.mapNotNull { i -> chapterRangeAt(items, i, n)?.let { r -> Triple(items[i], r, (r.second..r.third).toList()) } }
+			if (rows.isEmpty()) { toast("This PDF has no contents list."); return }
+			val lv = ListView(c).apply { divider = null; selector = Ui.ripple(null) }
+			lv.adapter = object : BaseAdapter() {
+				override fun getCount() = rows.size
+				override fun getItem(p: Int) = rows[p]
+				override fun getItemId(p: Int) = p.toLong()
+				override fun getView(p: Int, cv: View?, parent: ViewGroup?): View {
+					val (it, r) = rows[p]
+					return LinearLayout(c).apply {
+						orientation = LinearLayout.VERTICAL
+						minimumHeight = Ui.dp(c, 48f)
+						setPadding(Ui.dp(c, 12f + 16f * minOf(it.depth, 5)), Ui.dp(c, 8f), Ui.dp(c, 12f), Ui.dp(c, 8f))
+						addView(Ui.text(c, it.title.ifBlank { "Chapter" }, 14.5f, Ui.INK, if (it.depth == 0) Ui.SANS_MEDIUM else Ui.SANS))
+						addView(Ui.text(c, "pp. " + (r.second + 1) + "–" + (r.third + 1), 12f, Ui.MUTED))
+					}
+				}
+			}
+			val dlg = AlertDialog.Builder(c, Ui.dialogStyle(c))
+				.setTitle("Extract chapter")
+				.setView(lv)
+				.setNegativeButton("Cancel", null)
+				.create()
+			lv.setOnItemClickListener { _, _, p, _ ->
+				dlg.dismiss()
+				launchPageExport(d.uri, rows[p].third)
+			}
+			dlg.show()
+		}
+		val items = d.outline
+		if (items == null) {
+			toast("Loading contents…")
+			e.outline { list ->
+				d.outline = list
+				if (cur === d) show(list)
+			}
+			return
+		}
+		show(items)
+	}
+
+	/** One page's actions (long-press a tile): extract, copy, or send whole to a notebook. */
 	private fun pageMenu(anchor: View, d: Doc, page: Int) {
 		val m = PopupMenu(Ui.popupContext(this), anchor)
 		m.menu.add(0, 1, 0, "Extract this page…")
 		m.menu.add(0, 2, 0, "Copy page")
 		m.menu.add(0, 3, 0, "To notebook…")
-		m.menu.add(0, 4, 0, "To collection…")
 		m.setOnMenuItemClickListener { item ->
 			when (item.itemId) {
 				1 -> launchPageExport(d.uri, listOf(page))
 				2 -> copyPages(d.uri, listOf(page))
 				3 -> showPageTargetPopup("notebook", d.uri, listOf(page))
-				4 -> showPageTargetPopup("collection", d.uri, listOf(page))
 			}
 			true
 		}
@@ -4574,7 +4582,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun copyPages(src: Uri, pages: List<Int>) {
 		pageClipboard = PageClipboard(src, nameOfUri(src), Files.meta(this, src).size, ArrayList(pages))
 		pageSelection.clear(); pagesSelecting = false
-		toast("Copied " + pages.size + " page" + (if (pages.size == 1) "" else "s") + " — paste into a Notebook or Collection")
+		toast("Copied " + pages.size + " page" + (if (pages.size == 1) "" else "s") + " — paste into a Notebook")
 		if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) else pagesHeadRefresh?.invoke()
 	}
 
@@ -4588,7 +4596,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	}
 
 	/**
-	 * Where copied pages may go: a notebook, a collection, or a brand-new PDF.
+	 * Where copied pages may go: a notebook or a brand-new PDF.
 	 * There is deliberately no "paste into a book" row — no existing PDF is
 	 * ever a paste target, and the source book is untouched by copy-outs.
 	 */
@@ -4596,8 +4604,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val c = this
 		var dlg: AlertDialog? = null
 		val fromName = Files.prettyName(nameOfUri(src))
-		val title = when (kind) { "notebook" -> "To notebook…"; "collection" -> "To collection…"; else -> "Paste pages…" }
-		val headIcon = when (kind) { "collection" -> R.drawable.ic_folder; "paste" -> R.drawable.ic_pages; else -> R.drawable.ic_notebook }
+		val title = when (kind) { "notebook" -> "To notebook…"; else -> "Paste pages…" }
+		val headIcon = when (kind) { "paste" -> R.drawable.ic_pages; else -> R.drawable.ic_notebook }
 		val card = LinearLayout(c).apply {
 			orientation = LinearLayout.VERTICAL
 			background = Ui.round(Ui.PANEL, Ui.dpf(c, 16f), Ui.dp(c, 1f), Ui.LINE)
@@ -4637,7 +4645,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		when (kind) {
 			"paste" -> {
 				row("To notebook…", "Paste into a notebook", R.drawable.ic_notebook) { showPageTargetPopup("notebook", src, pages) }
-				row("To collection…", "Paste into a collection", R.drawable.ic_folder) { showPageTargetPopup("collection", src, pages) }
 				row("New PDF…", "Extract the copied pages to a new PDF", R.drawable.ic_doc) { launchPageExport(src, pages) }
 			}
 			"notebook" -> {
@@ -4655,21 +4662,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 							val t = noteNb
 							if (t != null) pastePagesToNotebook(t, src, pages) else toast("Notebook is not open — try again")
 						}
-					}
-				}
-			}
-			else -> {
-				Store.collections(c).sortedBy { it.name.lowercase() }.forEach { col ->
-					row(col.name, col.pages.toString() + (if (col.pages == 1) " page" else " pages"), R.drawable.ic_folder) {
-						pastePagesToCollection(col, src, pages)
-					}
-				}
-				row("New collection", "Create one, then add these pages", R.drawable.ic_plus) {
-					askText("New collection", "Name", Collections.uniqueName(c)) { name ->
-						val nm = name.trim().ifBlank { Collections.uniqueName(c) }
-						val col = Store.Collection(Collections.newId(), nm)
-						Store.putCollection(c, col)
-						pastePagesToCollection(col, src, pages)
 					}
 				}
 			}
@@ -4751,50 +4743,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			}
 			else -> appendClosed { }
 		}
-	}
-
-	/**
-	 * Grafts copies of [pages] of [src] onto the end of collection [col]
-	 * (creating its file from those pages on first use). If the collection
-	 * is open as a tab it is saved, closed, appended to, and reopened.
-	 * The source PDF is never written.
-	 */
-	private fun pastePagesToCollection(col: Store.Collection, src: Uri, pages: List<Int>) {
-		try { Collections.file(this, col.id) } catch (t: Throwable) { toast("Could not locate this collection: " + (t.message ?: t)); return }
-		fun appendClosed(after: () -> Unit) {
-			toast("Adding pages to " + col.name + "…")
-			Thread {
-				var total = 0
-				val err = try { total = Collections.addPages(applicationContext, col.id, src, pages); null } catch (t: Throwable) { t.message ?: t.toString() }
-				main.post {
-					if (err != null) toast("Could not add the pages: $err")
-					else {
-						col.pages = total; Store.putCollection(this, col)
-						toast("Added to “" + col.name + "” · " + total + (if (total == 1) " page" else " pages"))
-						finishPageAction()
-						after()
-					}
-				}
-			}.start()
-		}
-		val tabDoc = docs.firstOrNull { it.collectionTabId == col.id }
-		if (tabDoc != null) {
-			saveDoc(tabDoc, force = true, compact = true) { err ->
-				if (err != null) { toast("Could not add pages: $err"); return@saveDoc }
-				val oe = tabDoc.engine; tabDoc.engine = null; tabDoc.opened = false
-				fun reopen() {
-					appendClosed {
-						ensureTabEngine(tabDoc) { ok ->
-							if (ok) {
-								if (tabDoc.engine?.isPdf == true) rescanNotes(tabDoc)
-								if (cur === tabDoc) { showDoc(tabDoc); if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) }
-							}
-						}
-					}
-				}
-				if (oe == null) reopen() else oe.close { reopen() }
-			}
-		} else appendClosed { }
 	}
 
 	/* ----- Search ----- */
