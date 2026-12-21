@@ -466,8 +466,23 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		toolColour = colour
 		penWidth = width
 		if (t != Tool.NONE) clearSelection()
-		if (t == Tool.ERASER || t == Tool.PEN || t == Tool.HPEN || t == Tool.SHAPE || t == Tool.HIGHLIGHTER) { val (a, b) = visibleRange(); for (i in a..b) if (!annotAsked.contains(i)) engine?.let { e -> annotAsked.add(i); e.annots(i) { ls -> if (engine === e) annots[i] = ls } } }
-		if (t == Tool.HIGHLIGHTER || t == Tool.SELECT) { val (a, b) = visibleRange(); for (i in a..b) needText(i) }
+
+		// Tool selection can be restored while a tab is being switched or its
+		// page geometry is not ready yet. Do not request MuPDF annotations until
+		// a live engine and a valid visible page range are available.
+		val activeEngine = engine
+		if (activeEngine != null && !activeEngine.closed && n > 0) {
+			val (a, b) = visibleRange()
+			if (a in 0 until n && b in a until n) {
+				if (t == Tool.ERASER || t == Tool.PEN || t == Tool.HPEN || t == Tool.SHAPE || t == Tool.HIGHLIGHTER) {
+					for (i in a..b) if (!annotAsked.contains(i)) {
+						annotAsked.add(i)
+						activeEngine.annots(i) { ls -> if (engine === activeEngine) annots[i] = ls }
+					}
+				}
+				if (t == Tool.HIGHLIGHTER || t == Tool.SELECT) for (i in a..b) needText(i)
+			}
+		}
 		invalidate()
 	}
 
