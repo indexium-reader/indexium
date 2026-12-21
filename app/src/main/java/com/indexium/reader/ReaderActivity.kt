@@ -331,6 +331,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	override fun onCreate(saved: Bundle?) {
 		super.onCreate(saved)
+		AppDiagnostics.launch(this, "Reader")
 		appliedDark = Ui.applyTheme(this)
 		if (appliedDark) setTheme(R.style.IndexiumThemeDark)
 		colours = Store.colours(this)
@@ -656,6 +657,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	/* ---------- tabs ---------- */
 
 	private fun openTab(u: Uri, fromView: Boolean = false) {
+		AppDiagnostics.log(this, "Reader navigation: open tab requested")
 		val existing = docs.firstOrNull { it.uri == u }
 		if (existing != null) { activate(existing); return }
 		val meta = Files.meta(this, u)
@@ -886,8 +888,28 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun startOpen(d: Doc) {
 		val u = d.uri
-		if (!d.fromView) Files.keepAccess(this, u)
-		val meta = Files.meta(this, u)
+		AppDiagnostics.log(this, "PDF OPEN REQUEST: ${d.title} (scheme=${u.scheme ?: "unknown"})")
+		val meta = try {
+			if (!d.fromView) Files.keepAccess(this, u)
+			when (u.scheme) {
+				"file" -> {
+					val file = java.io.File(u.path ?: "")
+					if (!file.isFile) throw java.io.FileNotFoundException("The PDF file no longer exists.")
+					if (!file.canRead()) throw SecurityException("Android does not allow Indexium to read this file.")
+				}
+				"content" -> {
+					val descriptor = contentResolver.openFileDescriptor(u, "r")
+					if (descriptor == null) throw java.io.FileNotFoundException("Android can no longer access this PDF. Reopen it from its original location.")
+					descriptor.close()
+				}
+			}
+			Files.meta(this, u)
+		} catch (t: Exception) {
+			d.error = t.message ?: "The PDF is missing or access was denied."
+			AppDiagnostics.log(this, "PDF OPEN FAILED before MuPDF: ${d.title}: ${t.javaClass.simpleName}: ${t.message}")
+			if (d === cur) showLoading(d)
+			return
+		}
 		val key = Files.key(meta)
 		val b = Store.find(this, key) ?: Store.findByUri(this, u.toString()) ?: Book(key, u.toString(), meta.name, meta.size)
 		b.key = key; b.uri = u.toString(); b.name = meta.name; b.size = meta.size
@@ -911,9 +933,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		if (!r.ok) {
 			d.error = r.error ?: "unknown error"
+			AppDiagnostics.log(this, "PDF OPEN FAILED in MuPDF: ${d.title}: ${d.error}")
 			if (d === cur) showLoading(d)
 			return
 		}
+		AppDiagnostics.log(this, "PDF OPENED: ${d.title} (${r.pages} pages)")
 		d.opened = true
 		val b = d.book ?: return
 		b.pages = r.pages
@@ -1539,15 +1563,22 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun setTool(t: Tool, keep: Boolean = false) {
 		if (!keep && t != Tool.NONE && cur?.engine?.isPdf != true) { toast("Notes can only be added to PDF files"); return }
-		tool = t
-		pages.clearSelection()
-		pages.shapeKind = Store.shapeKind(this)
-		pages.eraserPartial = Store.eraserPartial(this)
-		pages.setTool(t, colourFor(toolKey(t)), toolWidth(t))
-		pages.placeKind = placeKind
-		markDock()
-		fillToolStrip()
-		if (t != Tool.NONE) showBars(true)
+		if (t == Tool.PEN) AppDiagnostics.log(this, "PEN SELECTED: document=${cur?.title ?: "none"}, opened=${cur?.opened == true}, engineReady=${cur?.engine?.isPdf == true}")
+		try {
+			tool = t
+			pages.clearSelection()
+			pages.shapeKind = Store.shapeKind(this)
+			pages.eraserPartial = Store.eraserPartial(this)
+			pages.setTool(t, colourFor(toolKey(t)), toolWidth(t))
+			pages.placeKind = placeKind
+			markDock()
+			fillToolStrip()
+			if (t != Tool.NONE) showBars(true)
+		} catch (e: Exception) {
+			AppDiagnostics.log(this, "TOOL ACTIVATION FAILED: ${t.name}: ${e.javaClass.simpleName}: ${e.message}")
+			tool = Tool.NONE
+			toast(if (t == Tool.PEN) "Pen could not be activated. Diagnostic log saved." else "Tool could not be activated. Diagnostic log saved.")
+		}
 	}
 
 	/* ---------- the bottom bar (arranged in Settings) ---------- */
