@@ -1,6 +1,8 @@
 package com.indexium.reader
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import android.os.Process
 import java.io.File
 import java.io.PrintWriter
@@ -23,12 +25,37 @@ object AppDiagnostics {
 
     fun launch(context: Context, screen: String) {
         install(context)
+        recordPreviousProcessExit(context)
         val flag = File(directory(context), CRASH_FLAG)
         if (flag.exists()) {
             append(context, "RECOVERY: previous process ended after a fatal crash; see the FATAL entry below.")
             try { flag.delete() } catch (_: Throwable) { }
         }
         log(context, "APP OPEN: $screen")
+    }
+
+    /**
+     * Android 11+ keeps process-exit history, including native crashes and ANRs
+     * that cannot be caught by a Java uncaught-exception handler.
+     */
+    private fun recordPreviousProcessExit(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        try {
+            val manager = context.getSystemService(ActivityManager::class.java) ?: return
+            val prefs = context.getSharedPreferences("indexium_diagnostics", Context.MODE_PRIVATE)
+            val lastSeen = prefs.getLong("last_exit_timestamp", 0L)
+            val exits = manager.getHistoricalProcessExitReasons(context.packageName, 0, 8)
+            var newest = lastSeen
+            for (exit in exits.sortedBy { it.timestamp }) {
+                if (exit.timestamp <= lastSeen) continue
+                val description = exit.description?.take(300)?.replace('\\n', ' ') ?: ""
+                append(context, "PREVIOUS PROCESS EXIT: reason=${exit.reason}, status=${exit.status}, process=${exit.processName}, description=$description")
+                if (exit.timestamp > newest) newest = exit.timestamp
+            }
+            if (newest > lastSeen) prefs.edit().putLong("last_exit_timestamp", newest).apply()
+        } catch (t: Throwable) {
+            log(context, "Could not read Android process-exit history: ${t.javaClass.simpleName}: ${t.message}")
+        }
     }
 
     fun install(context: Context) {
