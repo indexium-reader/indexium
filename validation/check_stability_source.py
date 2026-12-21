@@ -790,6 +790,40 @@ class StabilityChecks(unittest.TestCase):
         seg=man[man.index('android:name=".ReaderActivity"'):man.index("/activity>",man.index('android:name=".ReaderActivity"'))]
         self.assertIn("uiMode",seg)
 
+    def test_pdf_missing_recovery_pen_guard_and_diagnostics(self):
+        # A stale URI must not throw in openTab before startOpen can render
+        # the recoverable "file missing / permission denied" state.
+        reader=self.text("ReaderActivity.kt")
+        open_tab=reader[reader.index("private fun openTab("):reader.index("private fun activate(",reader.index("private fun openTab("))]
+        self.assertIn("val meta = try",open_tab)
+        self.assertIn("PDF METADATA UNAVAILABLE",open_tab)
+        start_open=reader[reader.index("private fun startOpen("):reader.index("private fun onOpened(",reader.index("private fun startOpen("))]
+        self.assertIn("FileNotFoundException",start_open)
+        self.assertIn("openFileDescriptor",start_open)
+        self.assertIn("PDF OPEN FAILED before MuPDF",start_open)
+
+        # Pen activation must not request annotation data from a missing/closed
+        # engine or from a page range that has not been laid out yet.
+        pages=self.text("PageScrollView.kt")
+        set_tool=pages[pages.index("fun setTool("):pages.index("fun setPageColour(",pages.index("fun setTool("))]
+        self.assertIn("activeEngine != null && !activeEngine.closed && n > 0",set_tool)
+        self.assertIn("b in a until n",set_tool)
+        self.assertIn("activeEngine.annots(i)",set_tool)
+        self.assertIn("PEN ACTIVATION COMPLETE",reader)
+        self.assertIn("catch (e: Throwable)",reader)
+
+        # Diagnostics are local, persistent, bounded, and visible from Settings.
+        diag=self.text("AppDiagnostics.kt")
+        self.assertIn("getHistoricalProcessExitReasons",diag)  # includes native crashes / ANRs on Android 11+
+        self.assertIn("FATAL on thread",diag)
+        self.assertIn("MAX_BYTES",diag)
+        self.assertIn("APP OPEN:",diag)
+        settings=self.text("SettingsActivity.kt")
+        self.assertIn("DIAGNOSTICS",settings)
+        self.assertIn("View app activity & crash log",settings)
+        self.assertIn("Copy full diagnostic log",settings)
+        self.assertIn("Clear diagnostic log",settings)
+
     def test_drawables_exist(self):
         res=D.parents[3]/"res"
         found={f.stem for f in res.glob("drawable*/*")}
