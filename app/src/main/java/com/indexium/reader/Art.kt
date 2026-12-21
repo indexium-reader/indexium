@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -159,7 +159,7 @@ class TextStyle(
 			}
 		} catch (_: Throwable) { null }
 
-		/** Reads the styled parts back from an edited text (Margin's own spans). */
+		/** Reads the styled parts back from an edited text (Indexium's own spans). */
 		fun fromSpanned(s: Spanned, base: TextStyle): TextStyle {
 			val st = base.base()
 			for (x in s.getSpans(0, s.length, Any::class.java)) {
@@ -222,7 +222,7 @@ class NoteLink(val kind: Char, val url: String = "", val key: String = "", val n
 			}
 		} catch (_: Throwable) { null }
 
-		/** A link from clipboard text: a Margin place link or a web address. */
+		/** A link from clipboard text: a Indexium place link or a web address. */
 		fun fromClip(t: String?): NoteLink? {
 			val s = t?.trim() ?: return null
 			if (s.startsWith("margin://link?d=")) return parse(Uri.decode(s.removePrefix("margin://link?d=")))
@@ -233,9 +233,9 @@ class NoteLink(val kind: Char, val url: String = "", val key: String = "", val n
 }
 
 /**
- * Margin's own objects on a page: text boxes, typewriter text, pictures and stamps.
- * They are saved as standard annotations (FreeText or Stamp) whose look Margin draws itself;
- * these details are kept in the annotation (key [KEY]) so Margin can edit them again.
+ * Indexium's own objects on a page: text boxes, typewriter text, pictures and stamps.
+ * They are saved as standard annotations (FreeText or Stamp) whose look Indexium draws itself;
+ * these details are kept in the annotation (key [KEY]) so Indexium can edit them again.
  */
 class Obj(
 	var kind: Int,
@@ -311,7 +311,7 @@ class Obj(
 	}
 }
 
-/** Drawing Margin's objects (used for the saved look and for the live preview while editing or dragging). */
+/** Drawing Indexium's objects (used for the saved look and for the live preview while editing or dragging). */
 object Art {
 	const val INK = 0xFF1C1B19.toInt()
 	const val PAD = 4f

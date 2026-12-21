@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -22,11 +22,11 @@ class SettingsActivity : Activity() {
 
 	private companion object {
 		const val REQ_NB_FOLDER = 33
-		const val FEEDBACK_URL = "https://margin-reader.github.io/margin.opencode.v2/#feedback"
-		const val SOURCE_URL = "https://github.com/margin-reader/margin.opencode.v2"
-		const val WEBSITE_URL = "https://margin-reader.github.io/margin.opencode.v2/"
-		const val RELEASES_URL = "https://github.com/margin-reader/margin.opencode.v2/releases"
-		const val LICENCE_URL = "https://github.com/margin-reader/margin.opencode.v2/blob/main/COPYING"
+		const val FEEDBACK_URL = "https://getindexium.github.io/indexium/#feedback"
+		const val SOURCE_URL = "https://github.com/getindexium/indexium"
+		const val WEBSITE_URL = "https://getindexium.github.io/indexium/"
+		const val RELEASES_URL = "https://github.com/getindexium/indexium/releases"
+		const val LICENCE_URL = "https://github.com/getindexium/indexium/blob/main/COPYING"
 	}
 
 	private lateinit var body: LinearLayout
@@ -45,7 +45,7 @@ class SettingsActivity : Activity() {
 	override fun onCreate(saved: Bundle?) {
 		super.onCreate(saved)
 		val appliedDark = Ui.applyTheme(this)
-		if (appliedDark) setTheme(R.style.MarginThemeDark)
+		if (appliedDark) setTheme(R.style.IndexiumThemeDark)
 		restoreScrollY = saved?.getInt("scrollY", 0) ?: 0
 		val c = this
 		val root = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true; setBackgroundColor(Ui.GROUND) }
@@ -79,7 +79,7 @@ class SettingsActivity : Activity() {
 	 * The one notebook card (both layouts of Settings use it): opening mode,
 	 * auto-hide, direct typing, copied-text style (plain lines / cards), paper,
 	 * first-notebook suggestion, and the shared-storage folder for synced copies. Notebooks themselves autosave
-	 * continuously inside Margin; the folder only receives mirrors.
+	 * continuously inside Indexium; the folder only receives mirrors.
 	 */
 	private fun notebookCard(): LinearLayout {
 		val c = this
@@ -104,7 +104,7 @@ class SettingsActivity : Activity() {
 		nbc.addView(Ui.text(c, "A book's first notebook is suggested as", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
 		nbc.addView(Sheets.segment(c, arrayOf("One for the book", "One for its subject"), if (Store.subjectNotebooks(c)) 1 else 0) { Store.setSubjectNotebooks(c, it == 1) })
 		nbc.addView(Ui.text(c, "Synced copies folder", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 2f)) })
-		nbc.addView(Ui.text(c, if (Notebooks.hasPublicFolder(c)) "Chosen — copies sync to a “Margin Notebooks” folder there. Notebooks stay usable without it." else "Not chosen — notebooks are kept only inside Margin, which is fine.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 4f)) })
+		nbc.addView(Ui.text(c, if (Notebooks.hasPublicFolder(c)) "Chosen — copies sync to a “Indexium Notebooks” folder there. Notebooks stay usable without it." else "Not chosen — notebooks are kept only inside Indexium, which is fine.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 4f)) })
 		nbc.addView(Sheets.row(c, R.drawable.ic_folder, "Choose SD card / shared folder…") { pickNotebookFolder() })
 		nbc.addView(View(c), LinearLayout.LayoutParams(1, Ui.dp(c, 8f)))
 		return nbc
@@ -248,9 +248,9 @@ class SettingsActivity : Activity() {
 		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 		wrap.addView(header("LIBRARY, STORAGE & PERFORMANCE"))
 		val sv = card()
-		sv.addView(Sheets.switchRow(c, "Find new PDFs when Margin opens (Library → ↻ does it any time)", Store.autoScan(c)) { Store.setAutoScan(c, it) })
+		sv.addView(Sheets.switchRow(c, "Find new PDFs when Indexium opens (Library → ↻ does it any time)", Store.autoScan(c)) { Store.setAutoScan(c, it) })
 		sv.addView(Sheets.switchRow(c, "Sort PDFs by subject automatically", Store.subjectsOn(c)) { Store.setSubjectsOn(c, it) })
-		sv.addView(Ui.text(c, "Off: the Subjects tab stays empty until you turn this on (or tap Turn on there). Margin reads each PDF once, in the background.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 10f)) })
+		sv.addView(Ui.text(c, "Off: the Subjects tab stays empty until you turn this on (or tap Turn on there). Indexium reads each PDF once, in the background.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 10f)) })
 		sv.addView(Ui.text(c, "Initial preview batch (pages)", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
 		val batches = listOf(30, 60, 100)
 		sv.addView(Sheets.segment(c, batches.map { it.toString() }.toTypedArray(), batches.indexOf(Store.initialRenderBatch(c)).coerceAtLeast(0)) { Store.setInitialRenderBatch(c, batches[it]) })
@@ -274,7 +274,7 @@ class SettingsActivity : Activity() {
 	}
 
 	/**
-	 * Who builds Margin, and where the project lives. Project links live
+	 * Who builds Indexium, and where the project lives. Project links live
 	 * ONLY here (no repeats in About — see ABOUT_AND_DEVELOPER_PLAN.md §3.5);
 	 * the app's own facts (version, licence) live in About below.
 	 */
@@ -283,7 +283,7 @@ class SettingsActivity : Activity() {
 		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 		wrap.addView(header("DEVELOPER"))
 		val box = card()
-		box.addView(Ui.text(c, "Margin Reader project by Faisol Kabir", 14.5f, Ui.INK, Ui.SANS_MEDIUM).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 2f)) })
+		box.addView(Ui.text(c, "Indexium Reader project by Faisol Kabir", 14.5f, Ui.INK, Ui.SANS_MEDIUM).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 2f)) })
 		box.addView(Ui.text(c, "Built by a user, enthusiast and educator — an independent, free & open-source project (AGPL-3.0), for readers, students and teachers everywhere.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
 		box.addView(Sheets.row(c, R.drawable.ic_link, "Source code") { openBrowser(SOURCE_URL) })
 		box.addView(Sheets.row(c, R.drawable.ic_open, "Website") { openBrowser(WEBSITE_URL) })
@@ -307,9 +307,9 @@ class SettingsActivity : Activity() {
 		}
 		ident.addView(ImageView(c).apply {
 			setImageResource(R.drawable.ic_launcher)
-			contentDescription = "Margin app icon"
+			contentDescription = "Indexium app icon"
 		}, LinearLayout.LayoutParams(Ui.dp(c, 56f), Ui.dp(c, 56f)))
-		ident.addView(Ui.text(c, "Margin", 22f, Ui.INK, Ui.SERIF).apply {
+		ident.addView(Ui.text(c, "Indexium", 22f, Ui.INK, Ui.SERIF).apply {
 			gravity = Gravity.CENTER
 			setPadding(0, Ui.dp(c, 8f), 0, 0)
 		})
@@ -321,7 +321,7 @@ class SettingsActivity : Activity() {
 		box.addView(ident)
 		box.addView(Sheets.row(c, R.drawable.ic_doc, "Licence (GNU AGPL 3.0)") { showLicence() })
 		box.addView(Sheets.row(c, R.drawable.ic_n_comment, "Feedback") { promptFeedbackBrowser() })
-		box.addView(Ui.text(c, "Margin $v — built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 10f), 0, Ui.dp(c, 8f)) })
+		box.addView(Ui.text(c, "Indexium $v — built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 10f), 0, Ui.dp(c, 8f)) })
 		wrap.addView(box)
 		return wrap
 	}
@@ -346,7 +346,7 @@ class SettingsActivity : Activity() {
 	private fun showLicence() {
 		AlertDialog.Builder(this, Ui.dialogStyle(this))
 			.setTitle("Licence — GNU AGPL 3.0")
-			.setMessage("Margin is free software under the GNU Affero General Public License v3. You may use, study, share and modify it — if you pass Margin (or a modified version) to anyone, you must also give them its full source code under the same licence.\n\nBuilt on MuPDF 1.28.5 (Artifex Software, also AGPL-3.0), following Artifex's mupdf-android-viewer.")
+			.setMessage("Indexium is free software under the GNU Affero General Public License v3. You may use, study, share and modify it — if you pass Indexium (or a modified version) to anyone, you must also give them its full source code under the same licence.\n\nBuilt on MuPDF 1.28.5 (Artifex Software, also AGPL-3.0), following Artifex's mupdf-android-viewer.")
 			.setPositiveButton("Full licence text") { _, _ -> openBrowser(LICENCE_URL) }
 			.setNegativeButton("Close", null)
 			.show()
@@ -359,10 +359,10 @@ class SettingsActivity : Activity() {
 	private fun copyDiagnostics() {
 		val (v, code) = versionNameCode()
 		val device = listOf(Build.MANUFACTURER, Build.MODEL).filter { !it.isNullOrBlank() }.joinToString(" ")
-		val text = "Margin $v ($code) · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · $device · MuPDF 1.28.5"
+		val text = "Indexium $v ($code) · Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) · $device · MuPDF 1.28.5"
 		try {
 			val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-			cm?.setPrimaryClip(ClipData.newPlainText("Margin version & device info", text))
+			cm?.setPrimaryClip(ClipData.newPlainText("Indexium version & device info", text))
 			toast("Copied — paste it into the feedback form. Nothing was sent.")
 		} catch (_: Throwable) { toast("Copy unavailable") }
 	}
@@ -370,7 +370,7 @@ class SettingsActivity : Activity() {
 	private fun promptFeedbackBrowser() {
 		AlertDialog.Builder(this, Ui.dialogStyle(this))
 			.setTitle("Send feedback")
-			.setMessage("Feedback is collected on Margin's webpage. Your browser will open — the app itself stays offline and sends nothing. No account is needed to send a message.")
+			.setMessage("Feedback is collected on Indexium's webpage. Your browser will open — the app itself stays offline and sends nothing. No account is needed to send a message.")
 			.setPositiveButton("Open browser") { _, _ -> openBrowser(FEEDBACK_URL) }
 			.setNegativeButton("Cancel", null)
 			.show()

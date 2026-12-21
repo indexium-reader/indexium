@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -278,7 +278,7 @@ class PdfEngine(private val ctx: Context) {
 		val c1 = SystemClock.elapsedRealtime()
 		if (n < 0 || n > MAX_PAGES) {
 			log("refusing implausible page count: $n")
-			ui { onDone(OpenResult(false, "This PDF claims $n pages, which is not plausible, so Margin will not open it", false, false, null, 0, pdf != null)) }
+			ui { onDone(OpenResult(false, "This PDF claims $n pages, which is not plausible, so Indexium will not open it", false, false, null, 0, pdf != null)) }
 			return
 		}
 		val rep = Reflect.callOrNull(d, "wasRepaired") == true
@@ -838,7 +838,7 @@ class PdfEngine(private val ctx: Context) {
 		val color: Int, val hidden: Boolean, val contents: String,
 		/** Pen strokes: x,y,x,y… in page points. */
 		val ink: List<FloatArray>,
-		/** Margin's text box / typewriter / picture / stamp details. */
+		/** Indexium's text box / typewriter / picture / stamp details. */
 		val obj: Obj?,
 		/** Style of a note's text. */
 		val style: TextStyle?,
@@ -927,7 +927,7 @@ class PdfEngine(private val ctx: Context) {
 		} catch (_: Throwable) { }
 		val c = try { a.color } catch (_: Throwable) { null }
 		// Fold the annotation's PDF opacity back into the colour's alpha, so
-		// translucent highlights/strokes keep their transparency in Margin
+		// translucent highlights/strokes keep their transparency in Indexium
 		// (dots, previews, copies) instead of coming back opaque.
 		val alpha = Math.round(opacityOf(a) * 255f)
 		val rgb = if (c != null && c.size >= 3) Color.argb(alpha, (c[0] * 255).toInt(), (c[1] * 255).toInt(), (c[2] * 255).toInt())
@@ -988,7 +988,7 @@ class PdfEngine(private val ctx: Context) {
 	 * Writes a standard annotation's colour and transparency. The alpha of
 	 * [rgb] (from the picker's opacity slider) becomes the PDF opacity (CA),
 	 * always set — including back to 1 — so recolouring a translucent
-	 * annotation opaque clears its old transparency. Not for Margin objects:
+	 * annotation opaque clears its old transparency. Not for Indexium objects:
 	 * their appearance bitmap already carries alpha (see writeObj).
 	 */
 	private fun setColourAlpha(a: PDFAnnotation, rgb: Int) {
@@ -1044,7 +1044,7 @@ class PdfEngine(private val ctx: Context) {
 		try { a.setModificationDate(java.util.Date()) } catch (_: Throwable) { }
 	}
 
-	/** Note text with its style: plain text for every app, rich text for Adobe & co, and Margin's own copy of the style. */
+	/** Note text with its style: plain text for every app, rich text for Adobe & co, and Indexium's own copy of the style. */
 	private fun writeText(a: PDFAnnotation, text: String, st: TextStyle?) {
 		a.setContents(text)
 		if (st != null) {
@@ -1266,7 +1266,7 @@ class PdfEngine(private val ctx: Context) {
 
 	/**
 	 * Saves an object. Text objects become standard FreeText annotations (text box / typewriter,
-	 * editable in Adobe) whose look is Margin's own drawing; pictures and stamps become
+	 * editable in Adobe) whose look is Indexium's own drawing; pictures and stamps become
 	 * Stamp annotations. Returns the annotation's id (a new one if its type had to change).
 	 */
 	private fun writeObj(pg: PDFPage, a0: PDFAnnotation, o: Obj): Int {
@@ -1313,7 +1313,7 @@ class PdfEngine(private val ctx: Context) {
 				po.put(Obj.KEY, o.json())
 				stamp(a)
 				upd(a)
-				// Margin's drawing as the annotation's look (set last, so MuPDF keeps it).
+				// Indexium's drawing as the annotation's look (set last, so MuPDF keeps it).
 				val ref = p.addImage(img)
 				val xo = p.newDictionary()
 				xo.put("I", ref)
@@ -1496,7 +1496,7 @@ class PdfEngine(private val ctx: Context) {
 
 	private fun noteSize(a: PDFAnnotation): Int = try { val v = a.getObject().get(SIZE); if (v == null || v.isNull) 0 else v.asInteger() } catch (_: Throwable) { 0 }
 
-	/** Updates an annotation's look. A sticky note larger than the standard 20 pt gets Margin's own drawing (MuPDF keeps icons at 20 pt), and so does every underline (MuPDF's rule is quad height/16 with no width setting). */
+	/** Updates an annotation's look. A sticky note larger than the standard 20 pt gets Indexium's own drawing (MuPDF keeps icons at 20 pt), and so does every underline (MuPDF's rule is quad height/16 with no width setting). */
 	private fun upd(a: PDFAnnotation) {
 		val big = a.type == PDFAnnotation.TYPE_TEXT && noteSize(a) > 20
 		val r0 = if (big) a.rect else null
@@ -1505,7 +1505,7 @@ class PdfEngine(private val ctx: Context) {
 		else if (a.type == PDFAnnotation.TYPE_UNDERLINE) try { underlineLook(a) } catch (t: Throwable) { log("underline look failed: $t") }
 	}
 
-	/* Underline rule drawn by Margin itself. Defaults chosen by the user
+	/* Underline rule drawn by Indexium itself. Defaults chosen by the user
 	   2026-12-20: 1.41 pt thick, centred 2.00 pt below the baseline, at
 	   10 pt text (quad ~11.6 pt). Thickness scales with the quad height
 	   (floor 2/3 pt); the gap is absolute points below the estimated
@@ -1517,7 +1517,7 @@ class PdfEngine(private val ctx: Context) {
 	private val UNDERLINE_GAP_PT = 2.0f
 	private val UNDERLINE_DESCENT = 0.18f
 
-	/** Margin's own underline appearance, set last so MuPDF keeps it (as in writeObj). */
+	/** Indexium's own underline appearance, set last so MuPDF keeps it (as in writeObj). */
 	private fun underlineLook(a: PDFAnnotation) {
 		val p = pdf ?: return
 		val quads = try { a.quadPoints } catch (_: Throwable) { null } ?: return
@@ -1693,7 +1693,7 @@ class PdfEngine(private val ctx: Context) {
 		}
 	}
 
-	/* ----- what Margin leaves out when drawing (the object being edited) ----- */
+	/* ----- what Indexium leaves out when drawing (the object being edited) ----- */
 
 	@Volatile private var skipIds: Set<Int> = emptySet()
 

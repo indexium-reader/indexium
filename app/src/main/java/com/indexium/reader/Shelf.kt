@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -263,7 +263,7 @@ object Shelf {
 	const val OTHER = "Other"
 	const val EXAM = "Exam prep"
 
-	/** Margin's own subjects and the words that find them (a word matches the start of a word in the name). */
+	/** Indexium's own subjects and the words that find them (a word matches the start of a word in the name). */
 	val BUILTIN: List<Pair<String, List<String>>> = listOf(
 		"Surgery" to listOf("surg", "operative", "bailey", "sabiston", "schwartz", "laparosc", "hernia", "colon", "rectum", "anus", "colorectal", "breast", "thyroid", "trauma", "wound", "appendic", "vascular", "urolog", "neurosurg", "plastic", "burn", "hepatobiliary", "pancrea", "oesophag", "esophag", "anaesth", "anesth", "das"),
 		"Orthopedics" to listOf("ortho", "fracture", "spine", "joint", "bone", "maheshwari", "apley", "campbell", "rockwood", "arthro"),
@@ -350,7 +350,7 @@ object Shelf {
 	/** The winning subject and why: score weighted 3/2/1 per matched word, hits the matched-word count, why those words. A built-in subject is accepted only confidently (score >= 2: any head or contents hit, or two sampled-text hits) — one passing mention in sampled body text alone (score 1) falls through to Exam prep / Other. */
 	class Scored(val subject: String, val score: Double, val hits: Int, val why: List<String>)
 
-	/** The subject Margin finds for this text, among the user's subjects and its own. User subjects come first, as before; [learned] words (see Store.learnedWords) count as extra keywords of their subject. */
+	/** The subject Indexium finds for this text, among the user's subjects and its own. User subjects come first, as before; [learned] words (see Store.learnedWords) count as extra keywords of their subject. */
 	fun classifyScored(text: String, custom: List<Store.Subject>, learned: Map<String, List<String>> = emptyMap()): Scored {
 		val sections = sectionsOf(text)
 		var bestUser: Scored? = null

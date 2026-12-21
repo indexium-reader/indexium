@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.content.Context
 import android.content.res.ColorStateList
@@ -93,10 +93,10 @@ object Ui {
 	}
 
 	/** Platform-chrome styles (dialogs, activity widgets, popups) follow the same choice. */
-	fun dialogStyle(c: Context): Int = if (isDark(c)) R.style.MarginDialogDark else R.style.MarginDialog
-	fun activityStyle(c: Context): Int = if (isDark(c)) R.style.MarginThemeDark else R.style.MarginTheme
+	fun dialogStyle(c: Context): Int = if (isDark(c)) R.style.IndexiumDialogDark else R.style.IndexiumDialog
+	fun activityStyle(c: Context): Int = if (isDark(c)) R.style.IndexiumThemeDark else R.style.IndexiumTheme
 	fun popupContext(c: Context): Context =
-		if (isDark(c)) ContextThemeWrapper(c, R.style.MarginPopupDark) else c
+		if (isDark(c)) ContextThemeWrapper(c, R.style.IndexiumPopupDark) else c
 
 	/** Bare EditTexts inherit platform text colours; pin them to the palette instead. */
 	fun styleEditText(e: EditText): EditText = e.apply {

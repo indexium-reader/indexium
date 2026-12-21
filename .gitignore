@@ -15,7 +15,7 @@ captures/
 .cxx/
 *.apk
 *.aab
-Margin.apk
+Indexium.apk
 
 # The former fixed debug key (android-signing/debug.keystore) was removed:
 # it was public in git history and must be treated as burned. The real

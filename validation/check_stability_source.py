@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-D=Path(__file__).resolve().parents[1]/"app/src/main/java/com/margin/reader"
+D=Path(__file__).resolve().parents[1]/"app/src/main/java/com/indexium/reader"
 
 class StabilityChecks(unittest.TestCase):
     def text(self,name): return (D/name).read_text()
@@ -187,7 +187,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('arrayOf("Plain lines", "Cards")',sa)
         self.assertIn("Store.setNotebookPlainCopies(c, it == 0)",sa)
     def test_underline_look(self):
-        # Underlines get Margin's own appearance (MuPDF's height/16 rule has no
+        # Underlines get Indexium's own appearance (MuPDF's height/16 rule has no
         # width setting): user-chosen defaults 1.41 pt thick at 10 pt text
         # (quad x 1.41/11.6, floor 2/3 pt), centred 2.00 pt below the baseline.
         e=self.text("PdfEngine.kt")
@@ -574,7 +574,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Sort PDFs by subject automatically"',self.text("SettingsActivity.kt"))
         self.assertIn("REQ_NB_STORAGE",r)
         self.assertIn('"Where should notebooks be saved?"',r)
-        self.assertIn('"Margin\'s folder"',r)
+        self.assertIn('"Indexium\'s folder"',r)
         self.assertNotIn('"This device"',r)
         self.assertIn("Store.putAll(this, ArrayList(pendingMeta))",lib)
         self.assertNotIn('+ "% read"',lib)
@@ -669,7 +669,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Feedback"',s)
         self.assertIn("R.drawable.ic_n_comment",s)
         self.assertIn("promptFeedbackBrowser()",s)
-        self.assertIn("https://margin-reader.github.io/margin.opencode.v2/#feedback",s)
+        self.assertIn("https://getindexium.github.io/indexium/#feedback",s)
         self.assertIn("Intent.ACTION_VIEW",s)
         self.assertIn('"Open browser"',s)
         self.assertIn("No app can open this link",s)
@@ -687,13 +687,13 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('header("DEVELOPER")',s)
         self.assertIn('header("ABOUT")',s)
         # Decided byline (D1), verbatim.
-        self.assertIn('"Margin Reader project by Faisol Kabir"',s)
+        self.assertIn('"Indexium Reader project by Faisol Kabir"',s)
         self.assertIn("Built by a user, enthusiast and educator",s)
         # Project links (org URLs only) + clipboard diagnostics.
-        for u in ("https://github.com/margin-reader/margin.opencode.v2\"",
-                  "https://margin-reader.github.io/margin.opencode.v2/\"",
-                  "https://github.com/margin-reader/margin.opencode.v2/releases",
-                  "https://github.com/margin-reader/margin.opencode.v2/blob/main/COPYING"):
+        for u in ("https://github.com/getindexium/indexium\"",
+                  "https://getindexium.github.io/indexium/\"",
+                  "https://github.com/getindexium/indexium/releases",
+                  "https://github.com/getindexium/indexium/blob/main/COPYING"):
             self.assertIn(u,s)
         self.assertIn('"Copy version & device info"',s)
         self.assertIn("copyDiagnostics()",s)
@@ -776,16 +776,16 @@ class StabilityChecks(unittest.TestCase):
         r=self.text("ReaderActivity.kt")
         self.assertIn("appliedDark = Ui.applyTheme(this)",r)
         self.assertIn("Ui.isDark(this) != appliedDark",r)
-        self.assertNotIn("R.style.MarginDialog)",r)
+        self.assertNotIn("R.style.IndexiumDialog)",r)
         lib=self.text("LibraryActivity.kt")
         self.assertIn("appliedDark = Ui.applyTheme(this)",lib)
-        self.assertNotIn("R.style.MarginDialog)",lib)
+        self.assertNotIn("R.style.IndexiumDialog)",lib)
         self.assertIn("Ui.dialogStyle(a)",self.text("Sheets.kt"))
         self.assertIn("(Ui.ACCENT and 0x00FFFFFF) or 0x40000000",self.text("PageScrollView.kt"))
         styles=(D.parents[3]/"res/values/styles.xml").read_text()
-        self.assertIn('name="MarginThemeDark"',styles)
-        self.assertIn('name="MarginDialogDark"',styles)
-        self.assertIn('name="MarginPopupDark"',styles)
+        self.assertIn('name="IndexiumThemeDark"',styles)
+        self.assertIn('name="IndexiumDialogDark"',styles)
+        self.assertIn('name="IndexiumPopupDark"',styles)
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
         seg=man[man.index('android:name=".ReaderActivity"'):man.index("/activity>",man.index('android:name=".ReaderActivity"'))]
         self.assertIn("uiMode",seg)

@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.content.Context
 import android.net.Uri
@@ -58,7 +58,7 @@ object Files {
 		try { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Throwable) { }
 	}
 
-	/** A PDF is known by "name|size", the same key the old Margin used for links between PDFs. */
+	/** A PDF is known by "name|size", the same key the old Indexium used for links between PDFs. */
 	fun key(m: Meta) = m.name + "|" + m.size
 
 	fun prettyName(name: String) = name.removeSuffix(".pdf").removeSuffix(".PDF")
@@ -84,7 +84,7 @@ class Book(
 	var finished: Boolean = false,
 	/** The folder it is in on the tablet ("Download", "Telegram/Books"…), from Update library. */
 	var folder: String = "",
-	/** Its subject (Surgery, Medicine…): found by Margin, or chosen by hand ([subjectManual]). */
+	/** Its subject (Surgery, Medicine…): found by Indexium, or chosen by hand ([subjectManual]). */
 	var subject: String = "",
 	var subjectManual: Boolean = false,
 	/** Title, subject and keywords written inside the PDF (read once, for sorting by subject). */
@@ -212,7 +212,7 @@ object Store {
 		prefs(ctx).edit().putString("learnedWords", o.toString()).apply()
 	}
 
-	/** Display-name aliases for Margin's own subjects (canonical name -> shown name), so built-in subjects can be renamed without changing what classify/learned words key on. */
+	/** Display-name aliases for Indexium's own subjects (canonical name -> shown name), so built-in subjects can be renamed without changing what classify/learned words key on. */
 	fun subjectAliases(ctx: Context): Map<String, String> {
 		val out = LinkedHashMap<String, String>()
 		try {
@@ -244,7 +244,7 @@ object Store {
 	}
 
 	/**
-	 * Renames a book as Margin knows it: stored name and key ("name|size") change, and everything
+	 * Renames a book as Indexium knows it: stored name and key ("name|size") change, and everything
 	 * keyed on the old ones follows — cover thumb file, notebooks' bookKey, "nbFor:" links and
 	 * "marks:" entries. The file on the tablet is not touched (its uri stays the same, so opening
 	 * the book is unaffected). Returns false without changing anything if another book already
@@ -724,7 +724,7 @@ object Store {
 
 	/* ---------- notebooks ---------- */
 
-	/** A notebook: its own PDF in Margin's folder. [subject] notebooks take notes from several books. */
+	/** A notebook: its own PDF in Indexium's folder. [subject] notebooks take notes from several books. */
 	class Notebook(val id: String, var name: String, var subject: Boolean, var page: Int = 0, var folder: String = "", var path: String = "", var bookKey: String = "")
 
 	fun notebooks(ctx: Context): MutableList<Notebook> {
@@ -752,7 +752,7 @@ object Store {
 	/* ---------- collections ---------- */
 
 	/**
-	 * A collection: pages copied out of books into Margin's own PDF (see PageOps.Collections).
+	 * A collection: pages copied out of books into Indexium's own PDF (see PageOps.Collections).
 	 * The source books are never written by collection actions; [pages] is the copied page count,
 	 * kept so Library rows never have to open the file.
 	 */

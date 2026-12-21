@@ -1,8 +1,8 @@
-## Margin 1.0.1 — Preview build
+## Indexium 1.0.1 — Preview build
 
 A fast, offline PDF reader for study, built natively for Android on
 MuPDF 1.28.5 (Kotlin, classic Android Views, no WebView).
-App id `com.margin.reader` · Android 5.1+ (API 22) · AGPL-3.0 — free
+App id `com.indexium.reader` · Android 5.1+ (API 22) · AGPL-3.0 — free
 software: if you pass this APK on, its full source must go with it
 (see `COPYING` in the repo).
 
@@ -40,14 +40,14 @@ software: if you pass this APK on, its full source must go with it
 - First-pass implementation of the combined preview workstreams — some
   interactions may misbehave. Runtime testing is still in progress.
 - Signed with the project's fixed preview key, so updates install over
-  previous Margin builds and keep your data. This is **not** a
+  previous Indexium builds and keep your data. This is **not** a
   Play Store signed build.
 
 ### Install
 
-1. Download `Margin.apk` below.
+1. Download `Indexium.apk` below.
 2. Open it (allow install from this source if Android asks) — or open any
-   PDF from Files and choose **Open with Margin**.
+   PDF from Files and choose **Open with Indexium**.
 3. To update later, install the new APK over the old one; your PDFs and
    notes are untouched.
 
@@ -55,7 +55,7 @@ software: if you pass this APK on, its full source must go with it
 
 Open an issue in the repo with your device model, Android version, the
 PDF (if you can share it), and what happened. No account, no tracking —
-Margin has no internet permission and your files never leave your device
+Indexium has no internet permission and your files never leave your device
 unless you share them yourself.
 
 **Licence:** AGPL-3.0 (`COPYING`). Built on MuPDF 1.28.5
