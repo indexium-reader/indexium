@@ -660,10 +660,19 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		AppDiagnostics.log(this, "Reader navigation: open tab requested")
 		val existing = docs.firstOrNull { it.uri == u }
 		if (existing != null) { activate(existing); return }
-		val meta = Files.meta(this, u)
-		val key = Files.key(meta)
-		val same = docs.firstOrNull { it.book?.key == key }
-		if (same != null) { activate(same); return }
+		// A stale Recent/Library URI must not crash the Reader before startOpen()
+		// can display the recoverable missing-file message.
+		val meta = try {
+			Files.meta(this, u)
+		} catch (t: Throwable) {
+			AppDiagnostics.log(this, "PDF METADATA UNAVAILABLE: ${t.javaClass.simpleName}: ${t.message}")
+			null
+		}
+		if (meta != null) {
+			val key = Files.key(meta)
+			val same = docs.firstOrNull { it.book?.key == key }
+			if (same != null) { activate(same); return }
+		}
 		if (docs.size >= MAX_TABS) {
 			val old = docs.filter { it !== cur }.minByOrNull { it.lastUsed }
 			if (old != null) closeTab(old, switch = false)
@@ -1563,7 +1572,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun setTool(t: Tool, keep: Boolean = false) {
 		if (!keep && t != Tool.NONE && cur?.engine?.isPdf != true) { toast("Notes can only be added to PDF files"); return }
-		if (t == Tool.PEN) AppDiagnostics.log(this, "PEN SELECTED: document=${cur?.title ?: "none"}, opened=${cur?.opened == true}, engineReady=${cur?.engine?.isPdf == true}")
+		if (t == Tool.PEN) AppDiagnostics.log(this, "PEN ACTIVATION START: document=${cur?.title ?: "none"}, opened=${cur?.opened == true}, engineReady=${cur?.engine?.isPdf == true}")
 		try {
 			tool = t
 			pages.clearSelection()
@@ -1574,7 +1583,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			markDock()
 			fillToolStrip()
 			if (t != Tool.NONE) showBars(true)
-		} catch (e: Exception) {
+			if (t == Tool.PEN) AppDiagnostics.log(this, "PEN ACTIVATION COMPLETE")
+		} catch (e: Throwable) {
 			AppDiagnostics.log(this, "TOOL ACTIVATION FAILED: ${t.name}: ${e.javaClass.simpleName}: ${e.message}")
 			tool = Tool.NONE
 			toast(if (t == Tool.PEN) "Pen could not be activated. Diagnostic log saved." else "Tool could not be activated. Diagnostic log saved.")
