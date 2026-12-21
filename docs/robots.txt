@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://indexium-reader.github.io/indexium/sitemap.xml
