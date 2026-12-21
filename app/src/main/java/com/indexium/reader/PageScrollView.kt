@@ -2199,7 +2199,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 			size = ev.getSize(idx)
 			touchMajor = ev.getTouchMajor(idx); touchMinor = ev.getTouchMinor(idx)
 		})
-		return MotionEvent.obtain(ev.downTime, ev.eventTime, MotionEvent.ACTION_DOWN, 1, props, coords, ev.metaState, ev.buttonState, ev.xPrecision, ev.yPrecision, ev.deviceId, ev.edgeFlags)
+		return MotionEvent.obtain(ev.downTime, ev.eventTime, MotionEvent.ACTION_DOWN, 1, props, coords, ev.metaState, ev.buttonState, ev.xPrecision, ev.yPrecision, ev.deviceId, ev.edgeFlags, ev.source, 0)
 	}
 
 	/** Page point for a screen sample on page [p] (the ownMove transform, without a nearest-page search). */
