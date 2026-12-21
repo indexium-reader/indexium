@@ -742,6 +742,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"',man)
         lib=self.text("LibraryActivity.kt")
         self.assertNotIn("READ_MEDIA_DOCUMENTS",lib)
+        self.assertIn("VERSION.SDK_INT >= 33",lib)
         self.assertIn('Folders → Add a folder…',lib)
         sh=self.text("Shelf.kt")
         self.assertIn("val uri: String = \"\"",sh)
