@@ -3992,7 +3992,14 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			if (it.page >= 0) jumpTo(it.page)
 			else if (hasKids(i)) { if (!d.open.remove(i)) d.open.add(i); rebuild(); ad.notifyDataSetChanged() }
 		}
-		panelBody.addView(lv)
+		lv.setOnItemLongClickListener { v, _, p, _ ->
+			chapterMenu(v, d, vis[p])
+			true
+		}
+		val box = LinearLayout(cx).apply { orientation = LinearLayout.VERTICAL }
+		box.addView(Ui.text(cx, "Long-press a chapter to extract it, copy it, or add it to a collection.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(cx, 20f), Ui.dp(cx, 12f), Ui.dp(cx, 20f), Ui.dp(cx, 4f)) })
+		box.addView(lv, Ui.lp(Ui.MATCH, 0, 1f))
+		panelBody.addView(box)
 		val pos = vis.indexOf(here)
 		if (pos > 3) lv.setSelection(pos - 3)
 	}
@@ -4237,23 +4244,33 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (chapter != null) {
 			val (title, first, last) = chapter
 			val pagesOfChapter = (first..last).toList()
-			val chRow = LinearLayout(c).apply {
-				orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-				setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 2f))
+			// Title on its own line, actions on a scrollable row under it: on a
+			// phone-width panel one shared row would squeeze the chapter name away.
+			val chBox = LinearLayout(c).apply {
+				orientation = LinearLayout.VERTICAL
+				setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 2f))
 			}
-			chRow.addView(Ui.text(c, title + " · pp. " + (first + 1) + "–" + (last + 1), 12.5f, Ui.MUTED, Ui.SANS_MEDIUM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, Ui.lp(0, Ui.WRAP, 1f))
-			chRow.addView(Ui.button(c, "Select chapter", false) {
+			chBox.addView(Ui.text(c, title + " · pp. " + (first + 1) + "–" + (last + 1), 12.5f, Ui.MUTED, Ui.SANS_MEDIUM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
+			val chBtns = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 4f), 0, 0) }
+			fun chAct(label: String, click: () -> Unit) {
+				chBtns.addView(Ui.button(c, label, false) { click() }.apply {
+					setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0)
+					layoutParams = LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
+				})
+			}
+			chAct("Select chapter") {
 				pageSelection.clear(); pageSelection.addAll(pagesOfChapter)
 				pagesSelecting = true
 				pagesGridAdapter?.notifyDataSetChanged()
 				pagesHeadRefresh?.invoke()
-			}.apply { setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0); layoutParams = LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) } })
-			chRow.addView(Ui.button(c, "Extract chapter", false) {
-				launchPageExport(d.uri, pagesOfChapter)
-			}.apply { setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0) })
-			box.addView(chRow)
+			}
+			chAct("Extract chapter") { launchPageExport(d.uri, pagesOfChapter) }
+			chAct("Notebook…") { showPageTargetPopup("notebook", d.uri, pagesOfChapter) }
+			chAct("Collection…") { showPageTargetPopup("collection", d.uri, pagesOfChapter) }
+			chBox.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(chBtns) })
+			box.addView(chBox)
 		}
-		box.addView(Ui.text(c, "Original PDF stays untouched — actions copy pages out. Long-press a tile for one page.", 11.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 6f)) })
+		box.addView(Ui.text(c, "Original PDF stays untouched — actions copy pages out. Long-press a tile for one page, or a chapter in Contents for the whole chapter.", 11.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 6f)) })
 
 		// Action row (rebuilt by refreshHead as the selection/clipboard changes).
 		val actions = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 10f)) }
@@ -4356,19 +4373,77 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		grid.setSelection(maxOf(0, pages.page - 3))
 	}
 
-	/** The chapter the current page is in, as (title, first, last) 0-based pages — or null without an outline. */
+	/**
+	 * The page range of outline entry [idx], as (title, first, last) 0-based pages:
+	 * from its page to just before the next entry at its depth or shallower.
+	 * An entry without a page of its own (a part heading) starts at its first
+	 * sub-entry that has one. Null when no page can be found for it.
+	 */
+	private fun chapterRangeAt(items: List<PdfEngine.OItem>, idx: Int, n: Int): Triple<String, Int, Int>? {
+		val entry = items.getOrNull(idx) ?: return null
+		var startIdx = idx
+		if (entry.page < 0) {
+			startIdx = (idx + 1 until items.size).firstOrNull { items[it].page >= 0 && items[it].depth > entry.depth } ?: return null
+		}
+		val first = items[startIdx].page
+		var end = n - 1
+		for (j in idx + 1 until items.size) {
+			val o = items[j]
+			if (o.depth <= entry.depth) { if (o.page >= 0) end = o.page - 1; break }
+		}
+		return Triple(entry.title.trim(), first, end.coerceIn(first, n - 1))
+	}
+
+	/**
+	 * The chapter the current page is in, as (title, first, last) 0-based pages.
+	 * Before the first listed page it falls back to the first chapter — the
+	 * shallowest entry that has a range (a heading without a page of its own
+	 * still counts, via its first sub-entry) — so the Pages panel's chapter
+	 * row is there from the first page on, naming a chapter, not a sub-section.
+	 */
 	private fun chapterRangeOf(d: Doc, n: Int): Triple<String, Int, Int>? {
 		val items = d.outline ?: return null
-		val here = items.indexOfLast { it.page in 0..pages.page }
-		if (here < 0) return null
-		val first = items[here]
-		if (first.page < 0) return null
-		var end = n - 1
-		for (j in here + 1 until items.size) {
-			val o = items[j]
-			if (o.depth <= first.depth) { if (o.page >= 0) end = o.page - 1; break }
+		var here = items.indexOfLast { it.page in 0..pages.page }
+		if (here < 0) {
+			here = items.indices.filter { chapterRangeAt(items, it, n) != null }
+				.minWithOrNull(compareBy({ items[it].depth }, { it })) ?: return null
 		}
-		return Triple(first.title.trim(), first.page, end.coerceIn(first.page, n - 1))
+		return chapterRangeAt(items, here, n)
+	}
+
+	/**
+	 * Chapter actions from Contents (long-press a chapter): extract, copy, or
+	 * send the whole chapter — straight away, no page selection needed first.
+	 */
+	private fun chapterMenu(anchor: View, d: Doc, idx: Int) {
+		val items = d.outline ?: return
+		val n = d.engine?.pageCount ?: return
+		val range = chapterRangeAt(items, idx, n)
+		if (range == null) { toast("This entry has no pages listed"); return }
+		val (title, first, last) = range
+		val pagesOfChapter = (first..last).toList()
+		val m = PopupMenu(Ui.popupContext(this), anchor)
+		m.menu.add(0, 0, 0, title.ifBlank { "Chapter" } + " · pp. " + (first + 1) + "–" + (last + 1)).isEnabled = false
+		m.menu.add(0, 1, 0, "Extract chapter…")
+		m.menu.add(0, 2, 0, "Copy chapter pages")
+		m.menu.add(0, 3, 0, "To notebook…")
+		m.menu.add(0, 4, 0, "To collection…")
+		m.menu.add(0, 5, 0, "Select chapter pages")
+		m.setOnMenuItemClickListener { item ->
+			when (item.itemId) {
+				1 -> launchPageExport(d.uri, pagesOfChapter)
+				2 -> copyPages(d.uri, pagesOfChapter)
+				3 -> showPageTargetPopup("notebook", d.uri, pagesOfChapter)
+				4 -> showPageTargetPopup("collection", d.uri, pagesOfChapter)
+				5 -> {
+					pageSelection.clear(); pageSelection.addAll(pagesOfChapter)
+					pagesSelecting = true; pagesSelUri = d.uri
+					openPanel(P_PAGES)
+				}
+			}
+			true
+		}
+		m.show()
 	}
 
 	/** One page's actions (long-press a tile): extract, copy, or send whole to a notebook/collection. */
