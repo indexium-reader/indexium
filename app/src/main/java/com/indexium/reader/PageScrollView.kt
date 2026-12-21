@@ -2182,10 +2182,12 @@ class PageScrollView(ctx: Context) : View(ctx) {
 	 *  of them and strokes look angular. The index matters when a rejected palm
 	 *  is also down: pointer 0 may be the palm, not the pen. */
 	private fun forEachSample(ev: MotionEvent, pointerIndex: Int = 0, f: (Float, Float, Float, Float) -> Unit) {
+		if (pointerIndex !in 0 until ev.pointerCount) return
+		// MotionEvent historical getters take (pointerIndex, historyIndex): pointer first.
 		for (i in 0 until ev.historySize) f(
-			ev.getHistoricalX(i, pointerIndex), ev.getHistoricalY(i, pointerIndex),
-			ev.getHistoricalAxisValue(MotionEvent.AXIS_PRESSURE, i, pointerIndex),
-			ev.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, pointerIndex)
+			ev.getHistoricalX(pointerIndex, i), ev.getHistoricalY(pointerIndex, i),
+			ev.getHistoricalAxisValue(MotionEvent.AXIS_PRESSURE, pointerIndex, i),
+			ev.getHistoricalAxisValue(MotionEvent.AXIS_TILT, pointerIndex, i)
 		)
 		f(
 			ev.getX(pointerIndex), ev.getY(pointerIndex),
