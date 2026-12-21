@@ -1185,7 +1185,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		override fun onLink(link: PdfEngine.PLink) { if (on) this@ReaderActivity.onLink(link) }
 		override fun onSelectionChanged() { if (on) this@ReaderActivity.onSelectionChanged() }
 		override fun onHighlighterDone(page: Int, quads: List<FloatArray>) { if (on) this@ReaderActivity.onHighlighterDone(page, quads) }
-		override fun onStroke(page: Int, stroke: FloatArray, highlighter: Boolean, byFinger: Boolean) { if (on) this@ReaderActivity.onStroke(page, stroke, highlighter, byFinger) }
+		override fun onStroke(page: Int, stroke: FloatArray, highlighter: Boolean, byFinger: Boolean, widthScale: Float) { if (on) this@ReaderActivity.onStroke(page, stroke, highlighter, byFinger, widthScale) }
 		override fun onShape(page: Int, kind: Int, x0: Float, y0: Float, x1: Float, y1: Float) { if (on) this@ReaderActivity.onShape(page, kind, x0, y0, x1, y1) }
 		override fun onErase(page: Int, ids: List<Int>) { if (on) this@ReaderActivity.onErase(page, ids) }
 		override fun onErasePartial(page: Int, path: FloatArray, radius: Float) { if (on) this@ReaderActivity.onErasePartial(page, path, radius) }
@@ -1200,6 +1200,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		override fun onPlace(page: Int, x0: Float, y0: Float, x1: Float, y1: Float, dragged: Boolean) { if (on) this@ReaderActivity.onPlace(page, x0, y0, x1, y1, dragged) }
 		override fun onResize(page: Int, id: Int, from: RectF, to: RectF) { if (on) this@ReaderActivity.onResize(page, id, from, to) }
 		override fun onEditSelected() { if (on) this@ReaderActivity.onEditSelected() }
+		override fun onStylusButtonTap() { if (on) this@ReaderActivity.onStylusButtonTap() }
 	}
 
 	override fun onPageChanged(page: Int) {
@@ -1288,7 +1289,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		e.addMarkup(page, type, quads, col, null, null, emptyList()) { list, _ -> edited(d, page, list, markLabel(type)) }
 	}
 
-	override fun onStroke(page: Int, stroke: FloatArray, highlighter: Boolean, byFinger: Boolean) {
+	override fun onStroke(page: Int, stroke: FloatArray, highlighter: Boolean, byFinger: Boolean, widthScale: Float) {
 		val d = cur ?: return
 		val e = d.engine ?: return
 		// Touch-only devices have no stylus to separate drawing from scrolling:
@@ -1300,7 +1301,13 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		// devices fingers already navigate via Store.stylusSeen/fingerNav.)
 		if (byFinger && isScrollLikeStroke(page, stroke)) { setTool(Tool.NONE); return }
 		if (highlighter) e.addInk(page, stroke, colourFor("hpen"), 12f, 0.35f) { list, _ -> edited(d, page, list, null) }
-		else e.addInk(page, stroke, colourFor("pen"), if (Store.penWide(this)) 4f else 1.5f, 1f) { list, _ -> edited(d, page, list, null) }
+		else e.addInk(page, stroke, colourFor("pen"), (if (Store.penWide(this)) 4f else 1.5f) * widthScale, 1f) { list, _ -> edited(d, page, list, null) }
+	}
+
+	/** Barrel-button tap while hovering: toggle between pen and eraser. */
+	override fun onStylusButtonTap() {
+		if (tool == Tool.ERASER) setTool(Tool.PEN, keep = true)
+		else if (tool == Tool.PEN || tool == Tool.HPEN) setTool(Tool.ERASER, keep = true)
 	}
 
 	/** True when a finger stroke reads as a page‑scroll attempt: long on screen

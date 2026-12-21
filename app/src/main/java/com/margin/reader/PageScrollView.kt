@@ -45,8 +45,9 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		/** The text selection or the selected note changed or moved (or went away). */
 		fun onSelectionChanged()
 		fun onHighlighterDone(page: Int, quads: List<FloatArray>)
-		/** A finished pen stroke; [byFinger] is true when a finger (not stylus/mouse) drew it. */
-		fun onStroke(page: Int, stroke: FloatArray, highlighter: Boolean, byFinger: Boolean)
+		/** A finished pen stroke; [byFinger] is true when a finger (not stylus/mouse) drew it.
+		 *  [widthScale] is the stylus pressure/tilt factor (1 for finger/mouse/highlighter). */
+		fun onStroke(page: Int, stroke: FloatArray, highlighter: Boolean, byFinger: Boolean, widthScale: Float)
 		fun onShape(page: Int, kind: Int, x0: Float, y0: Float, x1: Float, y1: Float)
 		fun onErase(page: Int, ids: List<Int>)
 		fun onErasePartial(page: Int, path: FloatArray, radius: Float)
@@ -66,6 +67,8 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		fun onResize(page: Int, id: Int, from: RectF, to: RectF)
 		/** A tap on a text box that is already selected: write in it. */
 		fun onEditSelected()
+		/** Barrel-button tap while hovering (tip never landed): toggle pen/eraser. */
+		fun onStylusButtonTap()
 	}
 
 	enum class Tool { NONE, HIGHLIGHTER, PEN, HPEN, SHAPE, ERASER, NOTE, PLACE, SELECT }
@@ -218,6 +221,26 @@ class PageScrollView(ctx: Context) : View(ctx) {
 	/** The stroke being drawn came from a finger (not stylus/mouse): on touch‑only
 	 *  devices a scroll‑like finger drag is recognised from this at lift. */
 	private var strokeByFinger = false
+	/* Live pen preview, Samsung Notes-style: every batched sample is consumed,
+	   [livePath] is extended incrementally (midpoint quadratics, screen coords),
+	   and only the tail strip is invalidated per frame. [stroke] above still
+	   holds the accepted raw page points saved on lift (fixed PDF border width). */
+	private val livePath = Path()
+	/** Screen position of the last accepted sample (the next quadratic's control point). */
+	private var liveAccX = 0f
+	private var liveAccY = 0f
+	/** Screen position where [livePath] currently ends (midpoint of the last two accepted samples). */
+	private var liveMidX = 0f
+	private var liveMidY = 0f
+	/** Latest sample position, accepted or not: the drawn tail always reaches the tip. */
+	private var liveTipX = 0f
+	private var liveTipY = 0f
+	/** View geometry [livePath] was built under; rebuilt from [stroke] if it changes mid-stroke. */
+	private var liveOffX = 0f
+	private var liveOffY = 0f
+	private var liveZoom = 1f
+	/** The tail strip to redraw after the latest samples (old tail ∪ new tail, expanded). */
+	private val strokeDirty = RectF()
 	private val erasing = LinkedHashSet<Int>()
 	private var erasePage = -1
 	private var eraseX = 0f
@@ -253,6 +276,36 @@ class PageScrollView(ctx: Context) : View(ctx) {
 	 *  has been seen on this device ([Store.stylusSeen], shared by both panes and
 	 *  kept across launches), so only the stylus draws and fingers scroll. */
 	private var fingerNav = false
+	/* Palm rejection (on top of [fingerNav]): the pointer that owns the current
+	   sequence and its tool type; finger pointers that land while a stylus is
+	   down — or are already down when the stylus lands — are palm touches and
+	   are ignored (no stroke cancel, no navigation) until they lift. */
+	private var downPointerId = -1
+	private var downToolType = MotionEvent.TOOL_TYPE_UNKNOWN
+	private val rejectedPointers = HashSet<Int>()
+
+	private fun isStylusTool(tt: Int) = tt == MotionEvent.TOOL_TYPE_STYLUS || tt == MotionEvent.TOOL_TYPE_ERASER
+	/* Barrel button, Samsung Notes-style: hold while writing = temporary eraser
+	   (press/release mid-stroke switches segments), tap while hovering toggles
+	   pen/eraser via the listener. [buttonErasing] marks an erase segment that
+	   the button started, so releasing it returns to the pen. */
+	private var buttonHeld = false
+	private var buttonErasing = false
+	private var hoverX = 0f
+	private var hoverY = 0f
+	private var hoverEraserShown = false
+	private var hoverCursorShown = false
+	private var hoverPage = -1
+	private var hoverButtonHeld = false
+	private var hoverTapCandidate = false
+	/* Pressure/tilt: running means over accepted stylus points, smoothed into
+	   [liveScaleSmooth]. The preview draws at that scale and the saved stroke
+	   width is scaled by it too, so preview and PDF ink always match (the PDF
+	   border width itself stays fixed per stroke). */
+	private var pressureSum = 0f
+	private var tiltSum = 0f
+	private var pressureCount = 0
+	private var liveScaleSmooth = 1f
 	/** One-finger scroll with a tool active: 0 undecided, 1 horizontal, 2 vertical. */
 	private var axisLock = 0
 	/** Highlighter finger-down waiting for its direction: horizontal highlights, vertical scrolls. */
@@ -373,6 +426,9 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		engine = null
 		n = 0
 		dragging = 0
+		endLiveStroke()
+		buttonHeld = false; buttonErasing = false
+		hoverEraserShown = false; hoverCursorShown = false; hoverPage = -1; hoverButtonHeld = false; hoverTapCandidate = false
 		scroller.forceFinished(true)
 		magnifier?.dismiss()
 	}
@@ -1262,7 +1318,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				}
 			}
 		}
-		if (dragging == 4 && stroke.size >= 4 && strokePage >= 0) {
+		if (dragging == 4 && stroke.isNotEmpty() && strokePage >= 0) {
 			// Freehand highlighter draws at 0.35 × the picked colour's alpha
 			// (matching addInk); pen/shape previews use the colour as picked.
 			inkPaint.color = if (tool == Tool.HPEN) {
@@ -1270,12 +1326,12 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				val base = if (a == 0) 255 else a
 				(toolColour and 0x00FFFFFF) or (((base * 0.35f).toInt().coerceIn(0, 255)) shl 24)
 			} else toolColour
-			inkPaint.strokeWidth = maxOf(1f, penWidth * scaleOf(strokePage))
-			path.reset()
-			path.moveTo(psx(strokePage, stroke[0]), psy(strokePage, stroke[1]))
-			var k = 2
-			while (k + 1 < stroke.size) { path.lineTo(psx(strokePage, stroke[k]), psy(strokePage, stroke[k + 1])); k += 2 }
-			canvas.drawPath(path, inkPaint)
+			inkPaint.strokeWidth = maxOf(1f, penWidth * scaleOf(strokePage) * if (tool == Tool.HPEN) 1f else liveScaleSmooth)
+			// Incremental preview: the path built so far, plus the tail segment
+			// straight to the tip — ink is always under the pen, never smoothed behind it.
+			ensureLivePath()
+			canvas.drawPath(livePath, inkPaint)
+			canvas.drawLine(liveMidX, liveMidY, liveTipX, liveTipY, inkPaint)
 		}
 		if (dragging == 5) {
 			canvas.drawCircle(eraseX, eraseY, Ui.dpf(context, 14f), eraserPaint)
@@ -1291,6 +1347,14 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				val r = annotScreenRect(erasePage, an)
 				canvas.drawRect(r, eraserPaint)
 			}
+		}
+		// Hover cursor: eraser ring while the barrel is held (or the eraser tool
+		// is active), otherwise a dot the size of the pen nib.
+		if (hoverEraserShown) canvas.drawCircle(hoverX, hoverY, Ui.dpf(context, 14f), eraserPaint)
+		else if (hoverCursorShown) {
+			val r = if (hoverPage >= 0 && pr.size == n * 4) maxOf(1f, penWidth * scaleOf(hoverPage) * liveScaleSmooth / 2f) else Ui.dpf(context, 2f)
+			dotPaint.color = toolColour
+			canvas.drawCircle(hoverX, hoverY, r, dotPaint)
 		}
 	}
 
@@ -1693,7 +1757,8 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
 			// A single finger belongs to the active annotation. Once a second finger arrives,
 			// the same sequence becomes navigation (pan/zoom) and is allowed through.
-			if (scaling || (annotationGesture && !multiTouch)) return true
+			// A rejected palm pointer never navigates.
+			if (scaling || rejectedPointers.isNotEmpty() || (annotationGesture && !multiTouch)) return true
 			var sx = dx; var sy = dy
 			// With a tool active, a one-finger scroll keeps to its main direction so the page does not drift sideways.
 			if (tool != Tool.NONE && !multiTouch && e1 != null) {
@@ -1712,7 +1777,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		}
 
 		override fun onFling(e1: MotionEvent?, e2: MotionEvent, vx: Float, vy: Float): Boolean {
-			if (scaling || (annotationGesture && !multiTouch)) return true
+			if (scaling || rejectedPointers.isNotEmpty() || (annotationGesture && !multiTouch)) return true
 			if (paged && zoom < 1.02f) {
 				flung = true
 				val k = Math.floor((offX / width).toDouble()).toInt()
@@ -1727,7 +1792,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		}
 
 		override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-			if (suppressGestureTap) return true
+			if (suppressGestureTap || rejectedPointers.isNotEmpty()) return true
 			val pt = toPage(e.x, e.y)
 			if (marks.isNotEmpty() && onMarkTap != null) {
 				val (a, b) = visibleRange()
@@ -1782,6 +1847,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		}
 
 		override fun onDoubleTap(e: MotionEvent): Boolean {
+			if (rejectedPointers.isNotEmpty()) return true
 			// Notebook: double-tap a blank area starts typing (instead of zooming);
 			// when direct typing is off the callback declines and zoom proceeds as before.
 			if (notebookSelectFirstTap && !readOnly && tool == Tool.NONE) {
@@ -1794,7 +1860,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		}
 
 		override fun onLongPress(e: MotionEvent) {
-			if (annotationGesture || readOnly || scaling || multiTouch || tool == Tool.PEN || tool == Tool.HPEN || tool == Tool.SHAPE || tool == Tool.ERASER || tool == Tool.PLACE) return
+			if (annotationGesture || rejectedPointers.isNotEmpty() || readOnly || scaling || multiTouch || tool == Tool.PEN || tool == Tool.HPEN || tool == Tool.SHAPE || tool == Tool.ERASER || tool == Tool.PLACE) return
 			val pt = toPage(e.x, e.y) ?: return
 			val (p, x, y) = pt
 			val an = annotAt(p, x, y)
@@ -1818,6 +1884,9 @@ class PageScrollView(ctx: Context) : View(ctx) {
 
 	private val scales = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
 		override fun onScaleBegin(d: ScaleGestureDetector): Boolean {
+			// A palm landing while the stylus writes must not start a pinch
+			// (intentional two-finger pinches cancel the drag first, so they pass).
+			if (rejectedPointers.isNotEmpty() || (dragging != 0 && isStylusTool(downToolType))) return false
 			scaling = true
 			lastFocusX = d.focusX; lastFocusY = d.focusY
 			zoomAnim?.cancel()
@@ -1969,9 +2038,17 @@ class PageScrollView(ctx: Context) : View(ctx) {
 			Tool.PEN, Tool.HPEN -> {
 				if (!onPageArea(ev.x, ev.y)) return false
 				if (selectedAnnot != null) { selectedAnnot = null; listener?.onSelectionChanged() }
+				// Wrong-end pen, or barrel held as the tip lands: erase until the
+				// button is released (the mid-stroke switch is in ACTION_MOVE).
+				if (ev.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER || stylusButtonDown(ev)) {
+					buttonErasing = ev.getToolType(0) != MotionEvent.TOOL_TYPE_ERASER
+					beginEraseAt(ev.x, ev.y, pt.first)
+					return true
+				}
 				stroke = arrayListOf(pt.second, pt.third)
 				strokePage = pt.first
 				strokeByFinger = ev.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
+				beginLiveStroke(ev.x, ev.y)
 				dragging = 4
 				return true
 			}
@@ -1991,11 +2068,8 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				return true
 			}
 			Tool.ERASER -> {
-				erasing.clear()
-				erasePath.clear()
-				erasePage = pt.first
-				dragging = 5
-				eraseAt(ev.x, ev.y)
+				buttonErasing = false
+				beginEraseAt(ev.x, ev.y, pt.first)
 				return true
 			}
 			else -> return false
@@ -2010,6 +2084,197 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		val ls = annots[erasePage] ?: return
 		val slop = Ui.dpf(context, 14f) / scaleOf(erasePage)
 		for (an in ls) if (an.isInk && nearInk(an, pt.second, pt.third, slop)) erasing.add(an.id)
+	}
+
+	/** Barrel (or second stylus button) held in this event. */
+	private fun stylusButtonDown(ev: MotionEvent): Boolean =
+		ev.buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY) != 0
+
+	/** Starts an erase drag at a screen point on [page]. */
+	private fun beginEraseAt(x: Float, y: Float, page: Int) {
+		erasing.clear()
+		erasePath.clear()
+		erasePage = page
+		dragging = 5
+		eraseAt(x, y)
+	}
+
+	/** Saves the live pen segment and clears it. Also used mid-gesture when the
+	 *  barrel button switches pen to eraser, so [ownUp] just calls this too. */
+	private fun finishStrokeSegment() {
+		// Land the saved stroke under the tip: the last sample may sit closer
+		// than the acceptance spacing to the last accepted point. (Only for a
+		// real stroke — a tap must stay a single point for the select path.)
+		if (stroke.size >= 4 && strokePage >= 0 && pr.size == n * 4) {
+			val (tx, ty) = strokePagePoint(liveTipX, liveTipY, strokePage)
+			val s = scaleOf(strokePage)
+			val last = stroke.size
+			if (Math.hypot(((tx - stroke[last - 2]) * s).toDouble(), ((ty - stroke[last - 1]) * s).toDouble()) >= 0.5f) {
+				stroke.add(tx); stroke.add(ty)
+			}
+		}
+		// A tap (no drag) on something already there selects it, so it can be moved, resized or deleted.
+		val hit = if (stroke.size == 2) toPage(downX, downY)?.let { pt -> annotAt(pt.first, pt.second, pt.third)?.let { Pair(pt.first, it) } } else null
+		if (hit != null) { selectAnnot(hit.first, hit.second); stroke = ArrayList() }
+		else if (stroke.size >= 2 && strokePage >= 0) {
+			val f = if (stroke.size == 2) floatArrayOf(stroke[0], stroke[1], stroke[0] + 0.5f, stroke[1] + 0.5f) else stroke.toFloatArray()
+			listener?.onStroke(strokePage, f, tool == Tool.HPEN, strokeByFinger, if (tool == Tool.HPEN) 1f else liveScaleSmooth)
+		}
+		stroke = ArrayList()
+		endLiveStroke()
+		strokeByFinger = false
+	}
+
+	/** Saves the live erase segment and clears it (see [finishStrokeSegment]). */
+	private fun finishEraseSegment() {
+		if (eraserPartial) { if (erasePath.size >= 2 && erasePage >= 0) listener?.onErasePartial(erasePage, erasePath.toFloatArray(), Ui.dpf(context, 14f) / scaleOf(erasePage)) }
+		else if (erasing.isNotEmpty()) listener?.onErase(erasePage, erasing.toList())
+		erasePath.clear()
+		erasing.clear()
+		buttonErasing = false
+	}
+
+	/** Barrel pressed mid-stroke: save the pen segment, erase from here until release. */
+	private fun switchPenToErase(x: Float, y: Float) {
+		val p = strokePage
+		if (p < 0) return
+		finishStrokeSegment()
+		beginEraseAt(x, y, p)
+		buttonErasing = true
+	}
+
+	/** Barrel released mid-erase: save the erase segment, resume the pen from here. */
+	private fun switchEraseToPen(x: Float, y: Float) {
+		val p = erasePage
+		if (p < 0 || pr.size != n * 4) return
+		val (sx, sy) = strokePagePoint(x, y, p)
+		finishEraseSegment()
+		stroke = arrayListOf(sx, sy)
+		strokePage = p
+		strokeByFinger = false
+		beginLiveStroke(x, y)
+		dragging = 4
+	}
+
+	/** Every sample of pointer [pointerIndex] in [ev] in order: the batched history
+	 *  first, then the current point. A stylus at 120–240 Hz delivers several
+	 *  samples per MOVE; using only the latest one (the old behaviour) drops most
+	 *  of them and strokes look angular. The index matters when a rejected palm
+	 *  is also down: pointer 0 may be the palm, not the pen. */
+	private fun forEachSample(ev: MotionEvent, pointerIndex: Int = 0, f: (Float, Float, Float, Float) -> Unit) {
+		for (i in 0 until ev.historySize) f(
+			ev.getHistoricalX(i, pointerIndex), ev.getHistoricalY(i, pointerIndex),
+			ev.getHistoricalAxisValue(MotionEvent.AXIS_PRESSURE, i, pointerIndex),
+			ev.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, pointerIndex)
+		)
+		f(
+			ev.getX(pointerIndex), ev.getY(pointerIndex),
+			ev.getAxisValue(MotionEvent.AXIS_PRESSURE, pointerIndex),
+			ev.getAxisValue(MotionEvent.AXIS_TILT, pointerIndex)
+		)
+	}
+
+	/** Index of the pointer that owns the current drag ([downPointerId]), or 0 if absent. */
+	private fun activeIndex(ev: MotionEvent): Int {
+		val i = ev.findPointerIndex(downPointerId)
+		return if (i >= 0) i else 0
+	}
+
+	/** A single-pointer DOWN for pointer [idx] of [ev], so [startOwnDrag] (which
+	 *  reads pointer 0) can adopt a stylus that landed second, over a resting palm.
+	 *  Caller recycles the result. */
+	private fun singlePointerDown(ev: MotionEvent, idx: Int): MotionEvent {
+		val props = arrayOf(MotionEvent.PointerProperties().apply {
+			id = ev.getPointerId(idx)
+			toolType = ev.getToolType(idx)
+		})
+		val coords = arrayOf(MotionEvent.PointerCoords().apply {
+			x = ev.getX(idx); y = ev.getY(idx)
+			pressure = ev.getPressure(idx)
+			size = ev.getSize(idx)
+			touchMajor = ev.getTouchMajor(idx); touchMinor = ev.getTouchMinor(idx)
+		})
+		return MotionEvent.obtain(ev.downTime, ev.eventTime, MotionEvent.ACTION_DOWN, 1, props, coords, ev.metaState, ev.buttonState, ev.xPrecision, ev.yPrecision, ev.deviceId, ev.edgeFlags)
+	}
+
+	/** Page point for a screen sample on page [p] (the ownMove transform, without a nearest-page search). */
+	private fun strokePagePoint(x: Float, y: Float, p: Int): Pair<Float, Float> =
+		Pair(cr[p * 4] + (offX + x / zoom - pr[p * 4]) / ps[p], cr[p * 4 + 1] + (offY + y / zoom - pr[p * 4 + 1]) / ps[p])
+
+	/** Starts the live preview at a screen point (pen down). */
+	private fun beginLiveStroke(x: Float, y: Float) {
+		livePath.reset()
+		livePath.moveTo(x, y)
+		liveAccX = x; liveAccY = y
+		liveMidX = x; liveMidY = y
+		liveTipX = x; liveTipY = y
+		liveOffX = offX; liveOffY = offY; liveZoom = zoom
+		pressureSum = 0f; tiltSum = 0f; pressureCount = 0; liveScaleSmooth = 1f
+	}
+
+	/** Width factor from the running pressure/tilt means (stylus only; 1 otherwise):
+	 *  harder press = wider, leaning tip = slightly wider, like a felt nib. */
+	private fun liveWidthScale(): Float {
+		if (!isStylusTool(downToolType) || pressureCount == 0) return 1f
+		val mp = pressureSum / pressureCount
+		val mt = tiltSum / pressureCount
+		val ps = (0.6f + 0.9f * mp).coerceIn(0.65f, 1.5f)
+		val ts = 1f + 0.3f * (mt / 45f).coerceIn(0f, 1f)
+		return (ps * ts).coerceIn(0.6f, 1.6f)
+	}
+
+	private fun endLiveStroke() { livePath.reset() }
+
+	/** Feeds one sample into the live stroke: extends [livePath] by a midpoint
+	 *  quadratic when the sample is far enough from the last accepted one, and
+	 *  always moves the tip, so the drawn tail stays under the pen. Samples off
+	 *  the stroke's page are ignored, as before. */
+	private fun appendStrokeSample(x: Float, y: Float, pressure: Float, tilt: Float) {
+		val p = strokePage
+		if (p < 0 || stroke.size < 2 || pr.size != n * 4) return
+		val bx = offX + x / zoom
+		val by = offY + y / zoom
+		if (bx < pr[p * 4] || bx > pr[p * 4 + 2] || by < pr[p * 4 + 1] || by > pr[p * 4 + 3]) return
+		liveTipX = x; liveTipY = y
+		val (px, py) = strokePagePoint(x, y, p)
+		val s = scaleOf(p)
+		val last = stroke.size
+		if (Math.hypot(((px - stroke[last - 2]) * s).toDouble(), ((py - stroke[last - 1]) * s).toDouble()) < 1.5f) return
+		val mx = (liveAccX + x) / 2f
+		val my = (liveAccY + y) / 2f
+		livePath.quadTo(liveAccX, liveAccY, mx, my)
+		liveMidX = mx; liveMidY = my
+		liveAccX = x; liveAccY = y
+		stroke.add(px); stroke.add(py)
+		if (isStylusTool(downToolType)) {
+			pressureSum += pressure; tiltSum += tilt; pressureCount++
+			val target = liveWidthScale()
+			liveScaleSmooth += (target - liveScaleSmooth) * 0.2f
+		}
+	}
+
+	/** Rebuilds [livePath] from the accepted points if the view moved/zoomed mid-stroke
+	 *  (it is built in screen coords; normally the geometry cannot change while writing). */
+	private fun ensureLivePath() {
+		if (liveOffX == offX && liveOffY == offY && liveZoom == zoom) return
+		liveOffX = offX; liveOffY = offY; liveZoom = zoom
+		livePath.reset()
+		val p = strokePage
+		if (p < 0 || stroke.size < 2) return
+		var ax = psx(p, stroke[0]); var ay = psy(p, stroke[1])
+		livePath.moveTo(ax, ay)
+		liveMidX = ax; liveMidY = ay
+		var k = 2
+		while (k + 1 < stroke.size) {
+			val sx = psx(p, stroke[k]); val sy = psy(p, stroke[k + 1])
+			val mx = (ax + sx) / 2f; val my = (ay + sy) / 2f
+			livePath.quadTo(ax, ay, mx, my)
+			liveMidX = mx; liveMidY = my
+			ax = sx; ay = sy
+			k += 2
+		}
+		liveAccX = ax; liveAccY = ay
+		liveTipX = ax; liveTipY = ay
 	}
 
 	private fun ownMove(ev: MotionEvent) {
@@ -2039,17 +2304,20 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				}
 			}
 			4 -> {
-				val pt = toPage(ev.x, ev.y) ?: return
-				if (pt.first != strokePage) return
-				val n0 = stroke.size
-				val lx = stroke[n0 - 2]; val ly = stroke[n0 - 1]
-				val px = cr[strokePage * 4] + (offX + ev.x / zoom - pr[strokePage * 4]) / ps[strokePage]
-				val py = cr[strokePage * 4 + 1] + (offY + ev.y / zoom - pr[strokePage * 4 + 1]) / ps[strokePage]
-				if (Math.hypot(((px - lx) * scaleOf(strokePage)).toDouble(), ((py - ly) * scaleOf(strokePage)).toDouble()) >= 2.0) {
-					stroke.add(px); stroke.add(py)
-				}
+				// Consume every batched sample; remember the old tail so its strip
+				// (plus the new tail's) is all that gets redrawn below.
+				val oldMidX = liveMidX; val oldMidY = liveMidY
+				val oldTipX = liveTipX; val oldTipY = liveTipY
+				forEachSample(ev, activeIndex(ev)) { x, y, p, t -> appendStrokeSample(x, y, p, t) }
+				val pad = (if (strokePage >= 0) penWidth * scaleOf(strokePage) / 2f * (if (tool == Tool.HPEN) 1f else liveScaleSmooth) * 1.25f else 2f) + Ui.dpf(context, 4f)
+				strokeDirty.set(
+					minOf(minOf(oldMidX, oldTipX), minOf(liveMidX, liveTipX)) - pad,
+					minOf(minOf(oldMidY, oldTipY), minOf(liveMidY, liveTipY)) - pad,
+					maxOf(maxOf(oldMidX, oldTipX), maxOf(liveMidX, liveTipX)) + pad,
+					maxOf(maxOf(oldMidY, oldTipY), maxOf(liveMidY, liveTipY)) + pad
+				)
 			}
-			5 -> eraseAt(ev.x, ev.y)
+			5 -> forEachSample(ev, activeIndex(ev)) { x, y, p, t -> eraseAt(x, y) }
 			6 -> { moveDx = ev.x - downX; moveDy = ev.y - downY; listener?.onSelectionChanged() }
 			15, 16 -> {
 				val sa = selectedAnnot ?: return
@@ -2099,7 +2367,15 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				}
 			}
 		}
-		invalidate()
+		// Writing redraws only the tail strip (vsync-aligned); everything else keeps
+		// the full invalidate it had before.
+		if (dragging == 4 && width > 0 && stroke.isNotEmpty()) {
+			val l = maxOf(0, strokeDirty.left.toInt())
+			val t = maxOf(0, strokeDirty.top.toInt())
+			val r = minOf(width, strokeDirty.right.toInt() + 1)
+			val b = minOf(height, strokeDirty.bottom.toInt() + 1)
+			if (r > l && b > t) postInvalidateOnAnimation(l, t, r, b) else invalidate()
+		} else invalidate()
 	}
 
 	private fun ownUp() {
@@ -2130,22 +2406,8 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				if (hit != null) selectAnnot(hit.first, hit.second)
 				else if (s != null && q.isNotEmpty()) listener?.onHighlighterDone(s.page, q)
 			}
-			4 -> {
-				// A tap (no drag) on something already there selects it, so it can be moved, resized or deleted.
-				val hit = if (stroke.size == 2) toPage(downX, downY)?.let { pt -> annotAt(pt.first, pt.second, pt.third)?.let { Pair(pt.first, it) } } else null
-				if (hit != null) { selectAnnot(hit.first, hit.second); stroke = ArrayList() }
-				else if (stroke.size >= 2 && strokePage >= 0) {
-					val f = if (stroke.size == 2) floatArrayOf(stroke[0], stroke[1], stroke[0] + 0.5f, stroke[1] + 0.5f) else stroke.toFloatArray()
-					listener?.onStroke(strokePage, f, tool == Tool.HPEN, strokeByFinger)
-				}
-				stroke = ArrayList()
-				strokeByFinger = false
-			}
-			5 -> {
-				if (eraserPartial) { if (erasePath.size >= 2 && erasePage >= 0) listener?.onErasePartial(erasePage, erasePath.toFloatArray(), Ui.dpf(context, 14f) / scaleOf(erasePage)) }
-				else if (erasing.isNotEmpty()) listener?.onErase(erasePage, erasing.toList())
-				erasePath.clear()
-			}
+			4 -> finishStrokeSegment()
+			5 -> finishEraseSegment()
 			10 -> {
 				val big = Math.hypot(((shape1x - shape0x) * scaleOf(strokePage)).toDouble(), ((shape1y - shape0y) * scaleOf(strokePage)).toDouble()) > Ui.dpf(context, 8f)
 				if (big) listener?.onShape(strokePage, shapeKind, shape0x, shape0y, shape1x, shape1y)
@@ -2231,9 +2493,16 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				axisLock = 0
 				hlPendChar = -1; hlPendPage = -1
 				val tt = ev.getToolType(0)
-				if (tt == MotionEvent.TOOL_TYPE_STYLUS || tt == MotionEvent.TOOL_TYPE_ERASER) Store.setStylusSeen(context, true)
+				if (isStylusTool(tt)) Store.setStylusSeen(context, true)
 				fingerNav = Store.stylusSeen(context) && tt == MotionEvent.TOOL_TYPE_FINGER &&
 					(tool == Tool.HIGHLIGHTER || tool == Tool.PEN || tool == Tool.HPEN || tool == Tool.SHAPE || tool == Tool.ERASER)
+				downPointerId = ev.getPointerId(0)
+				downToolType = tt
+				rejectedPointers.clear()
+				buttonHeld = stylusButtonDown(ev)
+				buttonErasing = false
+				hoverTapCandidate = false
+				hoverEraserShown = false; hoverCursorShown = false
 				downX = ev.x; downY = ev.y
 				if (startOwnDrag(ev)) {
 					annotationGesture = true
@@ -2244,19 +2513,96 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				}
 			}
 			MotionEvent.ACTION_POINTER_DOWN -> {
-				multiTouch = true
-				// A second finger cancels the current one-finger edit/annotation drag. The
-				// detectors have received the original DOWN, so they can take over for pan/pinch.
-				if (dragging != 0) {
-					if (dragging == 3) selection = null
-					dragging = 0
-					stroke.clear(); erasePath.clear(); erasing.clear()
-					dragShot?.recycle(); dragShot = null; editObj = null; editArrow = null; hlPendChar = -1; endDragFilter()
-					invalidate()
+				val idx = ev.actionIndex
+				val pid = ev.getPointerId(idx)
+				val tt = ev.getToolType(idx)
+				if (isStylusTool(tt)) Store.setStylusSeen(context, true)
+				when {
+					// Stylus lands over finger(s) already down (a resting palm):
+					// reject those pointers and adopt the stylus as the writer.
+					isStylusTool(tt) && !isStylusTool(downToolType) &&
+						(tool == Tool.PEN || tool == Tool.HPEN || tool == Tool.ERASER) -> {
+						if (dragging != 0) {
+							if (dragging == 3) selection = null
+							dragging = 0
+							stroke.clear(); erasePath.clear(); erasing.clear()
+							endLiveStroke()
+							dragShot?.recycle(); dragShot = null; editObj = null; editArrow = null; hlPendChar = -1; endDragFilter()
+						}
+						for (i in 0 until ev.pointerCount) {
+							val id = ev.getPointerId(i)
+							if (id != pid) rejectedPointers.add(id)
+						}
+						downPointerId = pid
+						downToolType = tt
+						fingerNav = false
+						downX = ev.getX(idx); downY = ev.getY(idx)
+						val syn = singlePointerDown(ev, idx)
+						val started: Boolean
+						try { started = startOwnDrag(syn) } finally { syn.recycle() }
+						if (started) {
+							annotationGesture = true
+							suppressGestureTap = true
+							parent?.requestDisallowInterceptTouchEvent(true)
+							listener?.onSelectionChanged()
+							invalidate()
+						}
+					}
+					// Palm lands while the stylus is down: ignore this pointer —
+					// the stroke continues, and it never counts as multi-touch.
+					tt == MotionEvent.TOOL_TYPE_FINGER && isStylusTool(downToolType) -> {
+						rejectedPointers.add(pid)
+					}
+					else -> {
+						multiTouch = true
+						// A second finger cancels the current one-finger edit/annotation drag. The
+						// detectors have received the original DOWN, so they can take over for pan/pinch.
+						if (dragging != 0) {
+							if (dragging == 3) selection = null
+							dragging = 0
+							stroke.clear(); erasePath.clear(); erasing.clear()
+							endLiveStroke()
+							dragShot?.recycle(); dragShot = null; editObj = null; editArrow = null; hlPendChar = -1; endDragFilter()
+							invalidate()
+						}
+					}
 				}
 			}
+			MotionEvent.ACTION_POINTER_UP -> {
+				val idx = ev.actionIndex
+				val pid = ev.getPointerId(idx)
+				if (pid in rejectedPointers) {
+					rejectedPointers.remove(pid)
+				} else if (pid == downPointerId && dragging != 0) {
+					// The writing pointer lifted while a rejected palm is still
+					// down: finish the drag with this pointer's own samples.
+					lastUpX = ev.getX(idx); lastUpY = ev.getY(idx)
+					if (dragging == 4) forEachSample(ev, idx) { x, y, p, t -> appendStrokeSample(x, y, p, t) }
+					else if (dragging == 5) forEachSample(ev, idx) { x, y, p, t -> eraseAt(x, y) }
+					ownUp()
+					annotationGesture = false
+					suppressGestureTap = false
+					parent?.requestDisallowInterceptTouchEvent(false)
+					// The active pointer is gone (only rejected palm remains): forget
+					// it, so a fresh stylus landing re-adopts instead of being ignored.
+					downPointerId = -1
+					downToolType = MotionEvent.TOOL_TYPE_UNKNOWN
+					buttonHeld = false; buttonErasing = false
+				}
+				// Other pointers lifting: the detectors track them; flags reset on final UP.
+			}
 			MotionEvent.ACTION_MOVE -> {
-				if (dragging != 0) ownMove(ev)
+				if (dragging != 0) {
+					// Barrel pressed/released mid-stroke switches pen <-> eraser.
+					if (isStylusTool(downToolType)) {
+						val held = stylusButtonDown(ev)
+						val idx = activeIndex(ev)
+						if (dragging == 4 && held && !buttonHeld && (tool == Tool.PEN || tool == Tool.HPEN)) switchPenToErase(ev.getX(idx), ev.getY(idx))
+						else if (dragging == 5 && buttonErasing && !held && buttonHeld) switchEraseToPen(ev.getX(idx), ev.getY(idx))
+						buttonHeld = held
+					}
+					ownMove(ev)
+				}
 				else if (longPressDrag && selection != null && dragAnchor >= 0) dragTo(ev.x, ev.y, true)
 			}
 			MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -2264,9 +2610,16 @@ class PageScrollView(ctx: Context) : View(ctx) {
 				if (dragging != 0) {
 					if (ev.actionMasked == MotionEvent.ACTION_CANCEL) {
 						dragging = 0; stroke.clear(); erasePath.clear(); erasing.clear(); selection = null
+						endLiveStroke()
 						dragShot?.recycle(); dragShot = null; editObj = null; editArrow = null; hlPendChar = -1; endDragFilter(); magnifier?.dismiss(); invalidate()
 						listener?.onSelectionChanged()
-					} else ownUp()
+					} else {
+						// Samples batched into the up event itself belong to the stroke too.
+						val idx = activeIndex(ev)
+						if (dragging == 4) forEachSample(ev, idx) { x, y, p, t -> appendStrokeSample(x, y, p, t) }
+						else if (dragging == 5) forEachSample(ev, idx) { x, y, p, t -> eraseAt(x, y) }
+						ownUp()
+					}
 				}
 				if (scroller.isFinished) { removeCallbacks(settle); postDelayed(settle, 140) }
 				if (longPressDrag) {
@@ -2283,6 +2636,10 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
 			annotationGesture = false
 			multiTouch = false
+			rejectedPointers.clear()
+			downPointerId = -1
+			downToolType = MotionEvent.TOOL_TYPE_UNKNOWN
+			buttonHeld = false; buttonErasing = false; hoverTapCandidate = false
 			parent?.requestDisallowInterceptTouchEvent(false)
 		}
 		// Paged layouts: settle on a whole screen after a slow drag.
@@ -2290,6 +2647,51 @@ class PageScrollView(ctx: Context) : View(ctx) {
 			goToSlot(Math.round(offX / width))
 		}
 		return true
+	}
+
+	/** Stylus hovering (tip off the glass): with the barrel held, show the eraser
+	 *  ring the tip will erase with; a tap of the button while hovering toggles
+	 *  pen/eraser. Tip contact cancels the tap candidate (see ACTION_DOWN). */
+	override fun onHoverEvent(ev: MotionEvent): Boolean {
+		when (ev.actionMasked) {
+			MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
+				if (!isStylusTool(ev.getToolType(0))) return super.onHoverEvent(ev)
+				val held = stylusButtonDown(ev)
+				if (!held && hoverButtonHeld && hoverTapCandidate) {
+					hoverTapCandidate = false
+					listener?.onStylusButtonTap()
+				} else if (held && !hoverButtonHeld) hoverTapCandidate = true
+				else if (!held) hoverTapCandidate = false
+				hoverButtonHeld = held
+				val showEraser = held && (tool == Tool.PEN || tool == Tool.HPEN || tool == Tool.ERASER)
+				val showCursor = !showEraser && tool == Tool.ERASER
+				val showDot = !showEraser && !showCursor && (tool == Tool.PEN || tool == Tool.HPEN || tool == Tool.SHAPE)
+				if (showEraser || showCursor || showDot || hoverEraserShown || hoverCursorShown) {
+					val r = Ui.dpf(context, 14f) + 2f
+					invalidate(
+						maxOf(0, (minOf(hoverX, ev.x) - r).toInt()), maxOf(0, (minOf(hoverY, ev.y) - r).toInt()),
+						minOf(width, (maxOf(hoverX, ev.x) + r).toInt() + 1), minOf(height, (maxOf(hoverY, ev.y) + r).toInt() + 1)
+					)
+				}
+				hoverX = ev.x; hoverY = ev.y
+				hoverPage = toPage(ev.x, ev.y)?.first ?: -1
+				hoverEraserShown = showEraser || showCursor
+				hoverCursorShown = showDot
+				return true
+			}
+			MotionEvent.ACTION_HOVER_EXIT -> {
+				if (hoverEraserShown || hoverCursorShown) {
+					val r = Ui.dpf(context, 14f) + 2f
+					invalidate(
+						maxOf(0, (hoverX - r).toInt()), maxOf(0, (hoverY - r).toInt()),
+						minOf(width, (hoverX + r).toInt() + 1), minOf(height, (hoverY + r).toInt() + 1)
+					)
+				}
+				hoverEraserShown = false; hoverCursorShown = false; hoverPage = -1; hoverButtonHeld = false; hoverTapCandidate = false
+				return isStylusTool(ev.getToolType(0))
+			}
+		}
+		return super.onHoverEvent(ev)
 	}
 
 	/** The notes known for a page (for replies and pictures shown by the reader screen). */
