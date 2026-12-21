@@ -28,7 +28,7 @@ object AppDiagnostics {
         recordPreviousProcessExit(context)
         val flag = File(directory(context), CRASH_FLAG)
         if (flag.exists()) {
-            append(context, "RECOVERY: previous process ended after a fatal crash; see the FATAL entry below.")
+            append(context, "RECOVERY: previous process ended unexpectedly; see the preceding process-exit or FATAL entry.")
             try { flag.delete() } catch (_: Throwable) { }
         }
         log(context, "APP OPEN: $screen")
