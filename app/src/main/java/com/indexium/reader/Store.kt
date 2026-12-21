@@ -762,8 +762,8 @@ object Store {
 	fun notebookStorageAsked(ctx: Context) = prefs(ctx).getBoolean("nbStorageAsked", false)
 	fun setNotebookStorageAsked(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("nbStorageAsked", v).apply()
 
-	/** Notebook paper: 0 plain, 1 lined, 2 dotted, 3 squared. */
-	fun paper(ctx: Context) = prefs(ctx).getInt("paper", 1)
+	/** Notebook paper: 0 plain, 1 lined. (Dotted/squared retired — a stored 2/3 reads as lined.) */
+	fun paper(ctx: Context) = prefs(ctx).getInt("paper", 1).coerceIn(0, 1)
 	fun setPaper(ctx: Context, v: Int) = prefs(ctx).edit().putInt("paper", v).apply()
 
 	/** New notebooks: false = one for the book, true = one for its subject. */

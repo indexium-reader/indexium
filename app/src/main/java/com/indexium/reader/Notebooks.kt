@@ -22,7 +22,7 @@ import java.util.Locale
 object Notebooks {
 	const val W = 595f
 	const val H = 842f
-	val PAPERS = listOf("Plain", "Lined", "Dotted", "Squared")
+	val PAPERS = listOf("Plain", "Lined")
 
 	/** Private working copies are authoritative; syncPublic mirrors them into shared storage. */
 	fun dir(ctx: Context) = File(ctx.filesDir, "notebook-pdfs").apply { mkdirs() }

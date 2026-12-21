@@ -146,9 +146,11 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("saveDoc(d, force = true, compact = true)",pl)
         self.assertIn("Notebooks.changePages(applicationContext, nb.id",pl)
     def test_notebook_plain_copies(self):
-        # Copied text lands as plain lines by default (tiny source line, tighter
-        # stacking); Cards restore the excerpt card + full pill. Old pieces are
-        # untouched: EXCERPT drawing is preserved verbatim in Art.
+        # Copied text always lands as plain lines (tiny source line, tighter
+        # stacking); the Cards choice was removed (SETTINGS_MINIMALIST_PLAN D7),
+        # so the reader has no plain/cards branch left. The stored pref key is
+        # retained but ignored. Old pieces are untouched: EXCERPT drawing is
+        # preserved verbatim in Art.
         st=self.text("Store.kt")
         self.assertIn('getBoolean("notebookPlainCopies", true)',st)
         self.assertIn("fun setNotebookPlainCopies",st)
@@ -158,13 +160,15 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("notebookForBook(b)?.id == nb.id",s)
         self.assertIn('"↩ p."',s)
         self.assertIn("substringBefore(' ')",s)
-        self.assertIn("Files.prettyName(b.name).take(22)",s)
-        # Landing: plain design vs excerpt card, for text and pictures alike.
+        self.assertNotIn("Image ·",s)
+        self.assertNotIn("notebookPlainCopies",r)
+        # Landing: always the plain design, for text and pictures alike.
         p=r[r.index("private fun putInNotebook"):r.index("private fun loadMarks")]
-        self.assertIn("design = if (plain) Art.PLAIN_SRC else Art.EXCERPT",p)
-        self.assertIn("if (plain) Art.PLAIN_SRC else 0",p)
+        self.assertIn("design = Art.PLAIN_SRC",p)
+        self.assertIn("ex, Art.PLAIN_SRC)",p)
+        self.assertNotIn("Art.EXCERPT",p)
         # Tighter stacking gap for plain copies, on both delivery paths.
-        self.assertIn("private fun sendGap()",r)
+        self.assertIn("private fun sendGap() = 6f",r)
         self.assertIn("nextPlaceFor(e, anchor, est, sendGap())",r)
         self.assertIn("nextPlace(est, sendGap())",r)
         # Drawing: plain source = muted text in the chip rect (no pill); excerpt pill preserved.
@@ -181,11 +185,11 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("Art.PLAIN_SRC",ap)
         self.assertIn("Art.CHIP_H + 2f",ap)
         self.assertIn("o.design == Art.PLAIN_SRC) 0f else 0.9f",e)
-        # Settings: the one new row in the shared notebook card.
+        # Settings: no copied-text choice anymore (always plain lines).
         sa=self.text("SettingsActivity.kt")
-        self.assertIn('"Copied text into notebook"',sa)
-        self.assertIn('arrayOf("Plain lines", "Cards")',sa)
-        self.assertIn("Store.setNotebookPlainCopies(c, it == 0)",sa)
+        self.assertNotIn('"Copied text into notebook"',sa)
+        self.assertNotIn('arrayOf("Plain lines", "Cards")',sa)
+        self.assertNotIn("Store.setNotebookPlainCopies(c, it == 0)",sa)
     def test_underline_look(self):
         # Underlines get Indexium's own appearance (MuPDF's height/16 rule has no
         # width setting): user-chosen defaults 1.41 pt thick at 10 pt text
@@ -448,8 +452,10 @@ class StabilityChecks(unittest.TestCase):
         # opens the picker with instant apply. Settings carries no colour editing,
         # colour sets or colour names anymore (user decision, ANNOTATION_COLORS_PLAN §0).
         s=self.text("SettingsActivity.kt")
-        self.assertEqual(s.count("private fun annotationToolsSection()"),1)
-        self.assertIn("Colours are edited in the reader",s)
+        # Minimalist Settings: no annotation-tools card — one muted footnote on Home.
+        self.assertEqual(s.count("private fun annotationToolsSection()"),0)
+        self.assertIn("Annotation colours are set on the reader's tool strip.",s)
+        self.assertNotIn("Colours are edited in the reader",s)
         self.assertNotIn("Save as favourite",s)
         self.assertNotIn("Colour sets",s)
         self.assertNotIn("private fun setChip(",s)
@@ -465,24 +471,27 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("if (applyOnSwatch) { finish(chosen); dlg?.dismiss() }",sh)
 
     def test_settings_single_build_and_tools_save(self):
-        # One fixed section order for every entry point (About last); opening from a
-        # notebook scrolls to Notebooks instead of using a second copy of the screen.
+        # Minimalist Settings (SETTINGS_MINIMALIST_PLAN): Home menu + subpages in
+        # one Activity; opening from a notebook opens the Notebooks subpage
+        # directly instead of scrolling/flashing a buried card.
         s=self.text("SettingsActivity.kt")
         self.assertEqual(s.count("private fun build()"),1)
-        order=[s.index("body.addView(annotationToolsSection())"),s.index("body.addView(readingSection())"),
-               s.index('header("NOTEBOOKS")'),s.index("body.addView(toolsSection())"),
-               s.index("body.addView(librarySection())"),s.index("body.addView(libraryDisplaySection())"),
-               s.index("body.addView(aboutSection())")]
-        self.assertEqual(order,sorted(order))
-        self.assertIn("smoothScrollTo",s)
-        self.assertIn("notebookScrolled",s)
-        self.assertIn("Default page colour for PDFs opened for the first time",s)
+        self.assertIn("private fun showHome()",s)
+        self.assertIn("private fun showSection(",s)
+        self.assertIn('showSection("notebooks")',s)
+        self.assertNotIn("smoothScrollTo",s)
+        self.assertNotIn("notebookScrolled",s)
+        self.assertNotIn("scrollToNotebooks",s)
+        self.assertNotIn("restoreScrollY",s)
+        self.assertIn('"Default page colour"',s)
         self.assertIn("Store.setDefaultColour(c, it)",s)
         self.assertIn("Store.largeFolderText(c)",s)
-        self.assertIn("Long-press text:",s)
-        # Reading is one card under the standard header (no loose controls).
+        self.assertNotIn("Long-press text:",s)
+        # Reading is one card (no loose controls, no section header).
         r=s[s.index("private fun readingSection()"):s.index("private fun toolsSection()")]
-        self.assertIn('header("READING")',r)
+        self.assertNotIn('header("',r)
+        self.assertIn('arrayOf("Horizontal", "Vertical")',r)
+        self.assertIn('"Default layout"',r)
         # Side-margin annotation markers were removed entirely.
         self.assertNotIn("Annotation margin markers",r)
         self.assertNotIn("Store.setMarginMarkers(c, it)",r)
@@ -497,6 +506,41 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Cancel"',t)
         # Dead arranger removed.
         self.assertNotIn("fun arrange(",self.text("Sheets.kt"))
+
+    def test_settings_minimalist_home(self):
+        # SETTINGS_MINIMALIST_PLAN: Home = theme segment + 5 nav rows + footnote;
+        # every section control from the old single scroll survives on exactly
+        # one subpage (D7/D8 cuts excepted); no section headers anywhere.
+        s=self.text("SettingsActivity.kt")
+        self.assertIn("private fun navRow(",s)
+        for dest in ("reading","notebooks","tools","library","about"):
+            self.assertIn('showSection("%s")'%dest,s)
+        self.assertIn('arrayOf("Light", "Dark", "System")',s)  # theme stays inline on Home
+        self.assertIn("Annotation colours are set on the reader's tool strip.",s)
+        self.assertNotIn('header("',s)
+        self.assertNotIn("annotationToolsSection",s)
+        self.assertNotIn("appearanceSection",s)
+        self.assertNotIn("diagnosticsSection",s)
+        self.assertNotIn("developerSection",s)
+        self.assertNotIn("libraryDisplaySection",s)
+        # Every preserved setter still present in Settings.
+        for setter in ("Store.setThemeMode(c, it)","Store.setSliderVertical(c, it == 1)","Store.setToolDockPos(c, it)",
+                       "Store.setDefaultLayout(c, it)","Store.setDefaultColour(c, it)","Store.setHideBars(c, it)",
+                       "Store.setKeepScreenOn(c, it)","Store.setNotebookAutoHide(c, it)","Store.setDirectTyping(c, it)",
+                       "Store.setPaper(c, it)","Store.setSubjectNotebooks(c, it == 1)","Store.setAutoScan(c, it)",
+                       "Store.setSubjectsOn(c, it)","Store.setInitialRenderBatch(c, batches[it])","Store.setAutoSave(c, it)",
+                       "Store.setLargeFolderText(c, it)","Store.setLibraryList(c, it)","Store.setFloatingCapture(c, it)"):
+            self.assertIn(setter,s)
+        # Tools: reset-capture row only while floating capture is on.
+        t=s[s.index("private fun toolsSection()"):s.index("private fun librarySection()")]
+        self.assertIn("if (Store.floatingCapture(c))",t)
+        self.assertIn('"Reset capture button position"',t)
+        # D8: paper is Plain/Lined only; a stored dotted/squared reads as lined.
+        self.assertIn('val PAPERS = listOf("Plain", "Lined")',self.text("Notebooks.kt"))
+        self.assertIn('getInt("paper", 1).coerceIn(0, 1)',self.text("Store.kt"))
+        # Back behaviour: subpage -> Home, Home -> finish.
+        self.assertIn("if (section != null) showHome() else finish()",s)
+        self.assertIn("override fun onBackPressed()",s)
 
     def test_annotation_colours_phase2(self):
         st=self.text("Store.kt")
@@ -682,43 +726,44 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn("android.permission.INTERNET",man)
 
     def test_about_and_developer_sections(self):
-        # Settings › Developer (project: byline + source/website/releases +
-        # copy-diagnostics) sits directly above About (app: identity,
-        # version, licence, feedback — still last). No repeats between the
-        # two sections: each fact/link lives in exactly one of them.
+        # Minimalist About (SETTINGS_MINIMALIST_PLAN §3.2b, superseding the old
+        # Developer section): one slim subpage — identity line, the rearranged
+        # byline sentence, then Feedback / Licence / Source code / Diagnostics.
+        # Website + Releases rows removed (D6); copy-version lives in the
+        # Feedback dialog; the legal text lives only in the licence dialog.
         s=self.text("SettingsActivity.kt")
-        # Order: Developer immediately before About in build().
-        self.assertLess(s.index("body.addView(developerSection())"),s.index("body.addView(aboutSection())"))
-        self.assertIn('header("DEVELOPER")',s)
-        self.assertIn('header("ABOUT")',s)
-        # Decided byline (D1), verbatim.
-        self.assertIn('"Indexium Reader project by Faisol Kabir"',s)
-        self.assertIn("Built by a user, enthusiast and educator",s)
-        # Project links (org URLs only) + clipboard diagnostics.
+        self.assertNotIn("private fun developerSection()",s)
+        self.assertNotIn('header("DEVELOPER")',s)
+        self.assertNotIn('header("ABOUT")',s)
+        # Rearranged byline (what -> builder -> audience), verbatim wording.
+        self.assertIn("An independent, free & open-source project (AGPL-3.0), built by a user, enthusiast and educator — for readers, students and teachers everywhere.",s)
+        self.assertIn("by Faisol Kabir",s)
+        self.assertNotIn('"Indexium Reader project by Faisol Kabir"',s)
+        # Source + licence URLs stay; website/releases rows are gone.
         for u in ("https://github.com/indexium-reader/indexium\"",
-                  "https://indexium-reader.github.io/indexium/\"",
-                  "https://github.com/indexium-reader/indexium/releases",
                   "https://github.com/indexium-reader/indexium/blob/main/COPYING"):
             self.assertIn(u,s)
-        self.assertIn('"Copy version & device info"',s)
+        self.assertNotIn("https://indexium-reader.github.io/indexium/releases",s)
+        self.assertNotIn("indexium/releases",s)
+        self.assertNotIn('"Website"',s)
+        self.assertNotIn('"Releases"',s)
+        self.assertNotIn('"Copy version & device info"',s)
+        self.assertIn('"Copy version info"',s)
         self.assertIn("copyDiagnostics()",s)
         self.assertIn("ClipboardManager",s)
         self.assertIn("openBrowser(",s)
-        # About keeps its verbatim legal sentence and gains versionCode display.
-        self.assertIn("built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.",s)
+        # No repeats: the legal/MuPDF text lives only in the licence dialog;
+        # About carries versionCode display but not the old legal sentence.
+        self.assertIn("Built on MuPDF 1.28.5",s)
+        self.assertNotIn("built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.",s)
         self.assertIn("longVersionCode",s)
         self.assertIn('"Licence (GNU AGPL 3.0)"',s)
-        # No repeats: the "Source code" row label occurs exactly once (in
-        # Developer), and the Developer builder states no MuPDF/AGPL credit
-        # (those facts live only in About + its licence dialog).
         self.assertEqual(s.count('"Source code"'),1)
-        dev=s[s.index("private fun developerSection()"):s.index("private fun aboutSection()")]
-        self.assertIn('"Source code"',dev)
-        self.assertNotIn("MuPDF",dev)
-        self.assertNotIn('"Feedback"',dev)
         about=s[s.index("private fun aboutSection()"):s.index("private fun versionNameCode()")]
         self.assertIn('"Feedback"',about)
-        self.assertNotIn('"Source code"',about)
+        self.assertIn('"Source code"',about)
+        self.assertIn('"Diagnostics"',about)
+        self.assertIn("by Faisol Kabir",about)
         # Still offline: no INTERNET permission was added for any link.
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
         self.assertNotIn("android.permission.INTERNET",man)
@@ -774,7 +819,10 @@ class StabilityChecks(unittest.TestCase):
         # Existing page-colour pref untouched.
         self.assertIn('prefs(ctx).getInt("colour", DAY)',st)
         s=self.text("SettingsActivity.kt")
-        self.assertIn('"APPEARANCE"',s)
+        # Minimalist Settings: no APPEARANCE header — the theme segment is
+        # inline on Home under a plain "Theme" label.
+        self.assertNotIn('"APPEARANCE"',s)
+        self.assertIn('"Theme"',s)
         self.assertIn('arrayOf("Light", "Dark", "System")',s)
         self.assertIn("Store.setThemeMode(c, it)",s)
         self.assertIn("recreate()",s)
@@ -824,10 +872,15 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("MAX_BYTES",diag)
         self.assertIn("APP OPEN:",diag)
         settings=self.text("SettingsActivity.kt")
-        self.assertIn("DIAGNOSTICS",settings)
-        self.assertIn("View app activity & crash log",settings)
-        self.assertIn("Copy full diagnostic log",settings)
-        self.assertIn("Clear diagnostic log",settings)
+        # Minimalist Settings: one Diagnostics row in About opens the log
+        # dialog, which carries its own Copy/Clear (no separate rows/header).
+        self.assertNotIn("DIAGNOSTICS",settings)
+        self.assertIn('"Diagnostics"',settings)
+        self.assertIn("showDiagnosticLog()",settings)
+        dlg=settings[settings.index("private fun showDiagnosticLog()"):settings.index("private fun copyFullDiagnosticLog()")]
+        self.assertIn('"Copy"',dlg)
+        self.assertIn('"Clear"',dlg)
+        self.assertIn("Clear diagnostic log?",dlg)
 
     def test_drawables_exist(self):
         res=D.parents[3]/"res"

@@ -14,40 +14,32 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 
-/** Settings: reading defaults, notebooks, tools, saving.
- *  Annotation colours are edited on the reader's tool strip (see annotationToolsSection). */
+/** Settings: a short home menu (theme + section rows); each section is its own
+ *  subpage in this one Activity. Annotation colours are edited on the reader's
+ *  tool strip — Home carries only a footnote saying so. */
 class SettingsActivity : Activity() {
 
 	private companion object {
 		const val REQ_NB_FOLDER = 33
 		const val FEEDBACK_URL = "https://indexium-reader.github.io/indexium/#feedback"
 		const val SOURCE_URL = "https://github.com/indexium-reader/indexium"
-		const val WEBSITE_URL = "https://indexium-reader.github.io/indexium/"
-		const val RELEASES_URL = "https://github.com/indexium-reader/indexium/releases"
 		const val LICENCE_URL = "https://github.com/indexium-reader/indexium/blob/main/COPYING"
 	}
 
 	private lateinit var body: LinearLayout
+	private lateinit var titleView: TextView
 	private var scrollView: ScrollView? = null
-	private var notebookCardView: LinearLayout? = null
-	private var notebookSectionView: LinearLayout? = null
-	private var notebookScrolled = false
-	/** Scroll position to restore after recreate() (theme change). */
-	private var restoreScrollY = 0
-
-	override fun onSaveInstanceState(out: Bundle) {
-		super.onSaveInstanceState(out)
-		out.putInt("scrollY", scrollView?.scrollY ?: 0)
-	}
+	/** Current subpage id ("reading"/"notebooks"/"tools"/"library"/"about"), null = Home. */
+	private var section: String? = null
 
 	override fun onCreate(saved: Bundle?) {
 		super.onCreate(saved)
 		AppDiagnostics.log(this, "SETTINGS OPEN")
 		val appliedDark = Ui.applyTheme(this)
 		if (appliedDark) setTheme(R.style.IndexiumThemeDark)
-		restoreScrollY = saved?.getInt("scrollY", 0) ?: 0
 		val c = this
 		val root = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; fitsSystemWindows = true; setBackgroundColor(Ui.GROUND) }
 		val top = LinearLayout(c).apply {
@@ -56,8 +48,9 @@ class SettingsActivity : Activity() {
 			setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 12f), 0)
 			minimumHeight = Ui.dp(c, 56f)
 		}
-		top.addView(Ui.icon(c, R.drawable.ic_back) { finish() })
-		top.addView(Ui.text(c, "Settings", 24f, Ui.INK, Ui.SERIF).apply { setPadding(Ui.dp(c, 8f), 0, 0, 0) })
+		top.addView(Ui.icon(c, R.drawable.ic_back) { if (section != null) showHome() else finish() })
+		titleView = Ui.text(c, "Settings", 24f, Ui.INK, Ui.SERIF).apply { setPadding(Ui.dp(c, 8f), 0, 0, 0) }
+		top.addView(titleView)
 		root.addView(top)
 		body = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 20f), 0, Ui.dp(c, 20f), Ui.dp(c, 40f)) }
 		val sv = ScrollView(c).apply { addView(body) }
@@ -65,10 +58,13 @@ class SettingsActivity : Activity() {
 		root.addView(sv, Ui.lp(Ui.MATCH, 0, 1f))
 		setContentView(root)
 		window.statusBarColor = Ui.GROUND
-		build()
+		// Opening from a notebook's menu lands directly on the Notebooks subpage.
+		if (intent.getBooleanExtra("notebook_section", false)) showSection("notebooks") else showHome()
 	}
 
-	private fun header(s: String) = Ui.text(this, s, 13f, Ui.ACCENT, Ui.SANS_MEDIUM).apply { setPadding(0, Ui.dp(context, 26f), 0, Ui.dp(context, 10f)) }
+	override fun onBackPressed() {
+		if (section != null) showHome() else super.onBackPressed()
+	}
 
 	private fun card(): LinearLayout = LinearLayout(this).apply {
 		orientation = LinearLayout.VERTICAL
@@ -76,11 +72,115 @@ class SettingsActivity : Activity() {
 		setPadding(Ui.dp(context, 16f), Ui.dp(context, 8f), Ui.dp(context, 16f), Ui.dp(context, 8f))
 	}
 
+	/** A Home row: label, muted live summary, chevron. */
+	private fun navRow(label: String, summary: String, run: () -> Unit): View {
+		val c = this
+		return LinearLayout(c).apply {
+			orientation = LinearLayout.HORIZONTAL
+			gravity = Gravity.CENTER_VERTICAL
+			minimumHeight = Ui.dp(c, 54f)
+			background = Ui.ripple(null, Ui.dpf(c, 10f))
+			setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), 0)
+			contentDescription = "Open $label"
+			addView(Ui.text(c, label, 16f), Ui.lp(0, Ui.WRAP, 1f))
+			if (summary.isNotBlank()) addView(Ui.text(c, summary, 13f, Ui.MUTED))
+			addView(Ui.text(c, "›", 20f, Ui.MUTED).apply { setPadding(Ui.dp(c, 8f), 0, 0, 0) })
+			setOnClickListener { run() }
+		}
+	}
+
+	/** Home: theme inline (the most-changed setting), then one row per section. */
+	private fun showHome() {
+		section = null
+		titleView.text = "Settings"
+		val c = this
+		body.removeAllViews()
+		scrollView?.scrollTo(0, 0)
+
+		val theme = card()
+		theme.addView(Ui.text(c, "Theme", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
+		theme.addView(Sheets.segment(c, arrayOf("Light", "Dark", "System"), Store.themeMode(c)) {
+			Store.setThemeMode(c, it)
+			Ui.applyTheme(c)
+			recreate()
+		})
+		body.addView(theme)
+		body.addView(View(c), LinearLayout.LayoutParams(1, Ui.dp(c, 12f)))
+
+		val layouts = arrayOf("Scroll", "Single page", "Two pages")
+		val pageColours = arrayOf("Day", "Sepia", "Night", "Black")
+		val readingSummary = layouts[Store.defaultLayout(c).coerceIn(0, 2)] + " · " + pageColours[Store.defaultColour(c).coerceIn(0, 3)]
+		val placeName = when (Store.notebookPlacement(c)) {
+			Store.PLACE_FLOAT -> "Floating"
+			Store.PLACE_BOTTOM -> "Docked below"
+			else -> "Docked right"
+		}
+		val notebooksSummary = placeName + " · " + Notebooks.PAPERS[Store.paper(c).coerceIn(Notebooks.PAPERS.indices)]
+		val aboutSummary = versionNameCode().first.takeIf { it.isNotBlank() }?.let { "v$it" } ?: ""
+
+		val nav = card()
+		nav.addView(navRow("Reading", readingSummary) { showSection("reading") })
+		nav.addView(Ui.line(c))
+		nav.addView(navRow("Notebooks", notebooksSummary) { showSection("notebooks") })
+		nav.addView(Ui.line(c))
+		nav.addView(navRow("Tools", Store.mainBar(c).size.toString() + " / 6 tools") { showSection("tools") })
+		nav.addView(Ui.line(c))
+		nav.addView(navRow("Library", if (Store.autoSave(c)) "Auto-save on" else "Auto-save off") { showSection("library") })
+		nav.addView(Ui.line(c))
+		nav.addView(navRow("About", aboutSummary) { showSection("about") })
+		body.addView(nav)
+
+		body.addView(Ui.text(c, "Annotation colours are set on the reader's tool strip.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 16f), 0, 0) })
+	}
+
+	/** One subpage: the section's card under the top-bar title (no section header). */
+	private fun showSection(id: String) {
+		section = id
+		titleView.text = when (id) {
+			"reading" -> "Reading"
+			"notebooks" -> "Notebooks"
+			"tools" -> "Tools"
+			"library" -> "Library"
+			else -> "About"
+		}
+		body.removeAllViews()
+		scrollView?.scrollTo(0, 0)
+		body.addView(when (id) {
+			"reading" -> readingSection()
+			"notebooks" -> notebookCard()
+			"tools" -> toolsSection()
+			"library" -> librarySection()
+			else -> aboutSection()
+		})
+	}
+
+	/** Refresh whatever is on screen (folder-picker return lands back here). */
+	private fun build() {
+		val s = section
+		if (s == null) showHome() else showSection(s)
+	}
+
+	private fun readingSection(): LinearLayout {
+		val c = this
+		val box = card()
+		box.addView(Ui.text(c, "Page slider", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
+		box.addView(Sheets.segment(c, arrayOf("Horizontal", "Vertical"), if (Store.sliderVertical(c)) 1 else 0) { Store.setSliderVertical(c, it == 1) })
+		box.addView(Ui.text(c, "Tool dock", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
+		box.addView(Sheets.segment(c, arrayOf("Bottom", "Left edge"), Store.toolDockPos(c)) { Store.setToolDockPos(c, it) })
+		box.addView(Ui.text(c, "Default layout", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
+		box.addView(Sheets.segment(c, arrayOf("Scroll", "Single page", "Two pages"), Store.defaultLayout(c)) { Store.setDefaultLayout(c, it) })
+		box.addView(Ui.text(c, "Default page colour", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
+		box.addView(Sheets.segment(c, arrayOf("Day", "Sepia", "Night", "Black"), Store.defaultColour(c).coerceIn(0, 3)) { Store.setDefaultColour(c, it) })
+		box.addView(Sheets.switchRow(c, "Hide bars while scrolling", Store.hideBars(c)) { Store.setHideBars(c, it) })
+		box.addView(Sheets.switchRow(c, "Keep the screen on while reading", Store.keepScreenOn(c)) { Store.setKeepScreenOn(c, it) })
+		return box
+	}
+
 	/**
-	 * The one notebook card (both layouts of Settings use it): opening mode,
-	 * auto-hide, direct typing, copied-text style (plain lines / cards), paper,
-	 * first-notebook suggestion, and the shared-storage folder for synced copies. Notebooks themselves autosave
-	 * continuously inside Indexium; the folder only receives mirrors.
+	 * The one notebook card: opening mode, auto-hide, direct typing, paper,
+	 * first-notebook suggestion, and the shared-storage folder for synced copies.
+	 * Copied text always lands as plain lines (no setting). Notebooks themselves
+	 * autosave continuously inside Indexium; the folder only receives mirrors.
 	 */
 	private fun notebookCard(): LinearLayout {
 		val c = this
@@ -94,12 +194,8 @@ class SettingsActivity : Activity() {
 		} else {
 			nbc.addView(Sheets.segment(c, arrayOf("Floating popup", "Docked right", "Docked below"), Store.notebookPlacement(c)) { Store.setNotebookPlacement(c, it) })
 		}
-		nbc.addView(Sheets.switchRow(c, "Hide floating Notebook when touching main PDF", Store.notebookAutoHide(c)) { Store.setNotebookAutoHide(c, it) })
-		nbc.addView(Ui.text(c, "A docked notebook shows a ⌄ hide button; a floating one hides when the main PDF is touched.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
+		nbc.addView(Sheets.switchRow(c, "Tap page hides floating notebook", Store.notebookAutoHide(c)) { Store.setNotebookAutoHide(c, it) })
 		nbc.addView(Sheets.switchRow(c, "Direct typing on blank pages", Store.directTyping(c)) { Store.setDirectTyping(c, it) })
-		nbc.addView(Ui.text(c, "Copied text into notebook", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
-		nbc.addView(Sheets.segment(c, arrayOf("Plain lines", "Cards"), if (Store.notebookPlainCopies(c)) 0 else 1) { Store.setNotebookPlainCopies(c, it == 0) })
-		nbc.addView(Ui.text(c, "Plain lines land like typed notes with a tiny ↩ page line under them; Cards are the tinted excerpt cards with the full pill label. Copies already in notebooks never change.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 4f), 0, Ui.dp(c, 8f)) })
 		nbc.addView(Ui.text(c, "Paper for new notebook pages", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
 		nbc.addView(Sheets.segment(c, Notebooks.PAPERS.toTypedArray(), Store.paper(c)) { Store.setPaper(c, it) })
 		nbc.addView(Ui.text(c, "A book's first notebook is suggested as", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
@@ -109,24 +205,6 @@ class SettingsActivity : Activity() {
 		nbc.addView(Sheets.row(c, R.drawable.ic_folder, "Choose SD card / shared folder…") { pickNotebookFolder() })
 		nbc.addView(View(c), LinearLayout.LayoutParams(1, Ui.dp(c, 8f)))
 		return nbc
-	}
-
-
-	/** Annotation colours are edited in the reader, on the tool strip (tap a colour dot
-	 *  twice / hold any dot). Settings carries no colour editing, sets or names anymore. */
-	private fun annotationToolsSection(): LinearLayout {
-		val c = this
-		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		wrap.addView(header("ANNOTATION TOOLS"))
-		val tip = LinearLayout(c).apply {
-			orientation = LinearLayout.VERTICAL
-			background = Ui.round(Ui.ACCENT_SOFT, Ui.dpf(c, 14f), Ui.dp(c, 1f), Ui.ACCENT)
-			setPadding(Ui.dp(c, 16f), Ui.dp(c, 14f), Ui.dp(c, 16f), Ui.dp(c, 14f))
-		}
-		tip.addView(Ui.text(c, "Colours are edited in the reader", 14.5f, Ui.INK, Ui.SANS_MEDIUM))
-		tip.addView(Ui.text(c, "Tap a colour dot twice in the tool strip \u2014 or hold any dot \u2014 to change its colour right there.", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 6f), 0, 0) })
-		wrap.addView(tip)
-		return wrap
 	}
 
 	/** Lets the user pick the shared-storage root that receives synced notebook copies. */
@@ -148,154 +226,62 @@ class SettingsActivity : Activity() {
 		} catch (t: Throwable) { toast("Folder access failed: ${t.message}") }
 	}
 
-	private fun build() {
-		val c = this
-		val notebookSectionFirst = intent.getBooleanExtra("notebook_section", false)
-		body.removeAllViews()
-
-		// One fixed order for every entry point. Opening from a notebook's menu
-		// (notebook_section) scrolls to Notebooks below instead of reordering.
-		body.addView(appearanceSection())
-		body.addView(annotationToolsSection())
-		body.addView(readingSection())
-		val nbWrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		nbWrap.addView(header("NOTEBOOKS"))
-		val nbCard = notebookCard()
-		nbWrap.addView(nbCard)
-		notebookCardView = nbCard
-		notebookSectionView = nbWrap
-		body.addView(nbWrap)
-		body.addView(toolsSection())
-		body.addView(librarySection())
-		body.addView(libraryDisplaySection())
-		body.addView(diagnosticsSection())
-		body.addView(developerSection())
-		body.addView(aboutSection())
-
-		if (notebookSectionFirst && !notebookScrolled) { notebookScrolled = true; scrollToNotebooks() }
-		if (restoreScrollY > 0) {
-			val y = restoreScrollY; restoreScrollY = 0
-			scrollView?.post { scrollView?.scrollTo(0, y) }
-		}
-	}
-
-	/** App theme: Light/Dark/System. Picking recreates this screen at once (scroll kept);
-	 *  Library and the reader recreate on resume when they see the palette changed. */
-	private fun appearanceSection(): LinearLayout {
-		val c = this
-		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		wrap.addView(header("APPEARANCE"))
-		val box = card()
-		box.addView(Ui.text(c, "App theme", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
-		box.addView(Sheets.segment(c, arrayOf("Light", "Dark", "System"), Store.themeMode(c)) {
-			Store.setThemeMode(c, it)
-			Ui.applyTheme(c)
-			recreate()
-		})
-		box.addView(Ui.text(c, "System follows the device's light/dark setting. This recolours the app's chrome only — the default page colour in Reading is a separate setting for PDF pages.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 8f), 0, 0) })
-		wrap.addView(box)
-		return wrap
-	}
-
-	/** Notebook-menu entry: scroll to the Notebooks card and flash it briefly. */
-	private fun scrollToNotebooks() {
-		val sv = scrollView ?: return
-		val card = notebookCardView ?: return
-		val section = notebookSectionView ?: return
-		sv.post {
-			if (isFinishing) return@post
-			sv.smoothScrollTo(0, (section.top - Ui.dp(this, 8f)).coerceAtLeast(0))
-			val orig = card.background
-			card.background = Ui.round(Ui.ACCENT_SOFT, Ui.dpf(this, 14f), Ui.dp(this, 2f), Ui.ACCENT)
-			card.postDelayed({ if (!isFinishing) card.background = orig }, 1600)
-		}
-	}
-
-	private fun readingSection(): LinearLayout {
-		val c = this
-		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		wrap.addView(header("READING"))
-		val box = card()
-		box.addView(Ui.text(c, "Page slider", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
-		box.addView(Sheets.segment(c, arrayOf("Horizontal (bottom)", "Vertical (right edge)"), if (Store.sliderVertical(c)) 1 else 0) { Store.setSliderVertical(c, it == 1) })
-		box.addView(Ui.text(c, "Tool dock position", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
-		box.addView(Sheets.segment(c, arrayOf("Bottom", "Left edge"), Store.toolDockPos(c)) { Store.setToolDockPos(c, it) })
-		box.addView(Ui.text(c, "Layout for PDFs opened for the first time (the layout button at the top changes the open PDF: layout, page colour)", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
-		box.addView(Sheets.segment(c, arrayOf("Scroll", "Single page", "Two pages"), Store.defaultLayout(c)) { Store.setDefaultLayout(c, it) })
-		box.addView(Ui.text(c, "Default page colour for PDFs opened for the first time", 14f).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
-		box.addView(Sheets.segment(c, arrayOf("Day", "Sepia", "Night", "Black"), Store.defaultColour(c).coerceIn(0, 3)) { Store.setDefaultColour(c, it) })
-		box.addView(Sheets.switchRow(c, "Hide bars while scrolling", Store.hideBars(c)) { Store.setHideBars(c, it) })
-		box.addView(Sheets.switchRow(c, "Keep the screen on while reading", Store.keepScreenOn(c)) { Store.setKeepScreenOn(c, it) })
-		wrap.addView(box)
-		return wrap
-	}
-
 	private fun toolsSection(): LinearLayout {
 		val c = this
-		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		wrap.addView(header("TOOLS"))
-		wrap.addView(Ui.text(c, "Bottom bar: " + Store.mainBar(c).size + " / 6 tools · Long-press text: " + Store.textMenu(c).size + " / 7 · Empty space: " + Store.emptyMenu(c).size + " / 8. Also the long-press menus on text and on an empty place.", 13f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
-		wrap.addView(card().apply {
-			addView(Sheets.row(c, R.drawable.ic_settings, "Customize Tools") { Tools.open(c) { build() } })
-			addView(Ui.line(c))
-			addView(Sheets.switchRow(c, "Floating capture button", Store.floatingCapture(c)) { Store.setFloatingCapture(c, it) })
-			addView(Ui.line(c))
-			addView(Sheets.row(c, R.drawable.ic_crop, "Reset capture button position") { Store.setCaptureBtnPosition(c, Float.NaN, Float.NaN); toast("Capture button position reset") })
-		})
-		return wrap
+		val box = card()
+		box.addView(Sheets.row(c, R.drawable.ic_settings, "Customize Tools") { Tools.open(c) { showHome() } })
+		box.addView(Ui.line(c))
+		box.addView(Sheets.switchRow(c, "Floating capture button", Store.floatingCapture(c)) { Store.setFloatingCapture(c, it); showSection("tools") })
+		if (Store.floatingCapture(c)) {
+			box.addView(Ui.line(c))
+			box.addView(Sheets.row(c, R.drawable.ic_crop, "Reset capture button position") { Store.setCaptureBtnPosition(c, Float.NaN, Float.NaN); toast("Capture button position reset") })
+		}
+		return box
 	}
 
 	private fun librarySection(): LinearLayout {
 		val c = this
-		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		wrap.addView(header("LIBRARY, STORAGE & PERFORMANCE"))
-		val sv = card()
-		sv.addView(Sheets.switchRow(c, "Find new PDFs when Indexium opens (Library → ↻ does it any time)", Store.autoScan(c)) { Store.setAutoScan(c, it) })
-		sv.addView(Sheets.switchRow(c, "Sort PDFs by subject automatically", Store.subjectsOn(c)) { Store.setSubjectsOn(c, it) })
-		sv.addView(Ui.text(c, "Off: the Subjects tab stays empty until you turn this on (or tap Turn on there). Indexium reads each PDF once, in the background.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 10f)) })
-		sv.addView(Ui.text(c, "Initial preview batch (pages)", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
-		val batches = listOf(30, 60, 100)
-		sv.addView(Sheets.segment(c, batches.map { it.toString() }.toTypedArray(), batches.indexOf(Store.initialRenderBatch(c)).coerceAtLeast(0)) { Store.setInitialRenderBatch(c, batches[it]) })
-		sv.addView(Sheets.switchRow(c, "Save automatically", Store.autoSave(c)) { Store.setAutoSave(c, it) })
-		sv.addView(Ui.text(c, "On: PDFs up to 80 MB are saved a few seconds after each change. Larger PDFs, and all PDFs when this is off, are saved when you switch tabs, close a PDF or leave the app.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 10f)) })
-		wrap.addView(sv)
-		return wrap
-	}
-
-	/** Mirrors the Library toolbar toggles (A−/A+ and Tiles/List) — same Store keys, both places stay in sync. */
-	private fun libraryDisplaySection(): LinearLayout {
-		val c = this
-		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		wrap.addView(header("LIBRARY DISPLAY"))
 		val box = card()
+		box.addView(Sheets.switchRow(c, "Scan for new PDFs on open", Store.autoScan(c)) { Store.setAutoScan(c, it) })
+		box.addView(Sheets.switchRow(c, "Sort PDFs by subject automatically", Store.subjectsOn(c)) { Store.setSubjectsOn(c, it) })
+		box.addView(Ui.text(c, "Off: Subjects stays empty.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 10f)) })
+		box.addView(Ui.text(c, "Initial preview batch (pages)", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
+		val batches = listOf(30, 60, 100)
+		box.addView(Sheets.segment(c, batches.map { it.toString() }.toTypedArray(), batches.indexOf(Store.initialRenderBatch(c)).coerceAtLeast(0)) { Store.setInitialRenderBatch(c, batches[it]) })
+		box.addView(Sheets.switchRow(c, "Save automatically", Store.autoSave(c)) { Store.setAutoSave(c, it) })
+		box.addView(Ui.text(c, "Off: saved on tab switch or close.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 10f)) })
+		box.addView(Ui.line(c))
 		box.addView(Sheets.switchRow(c, "Larger text on folder and subject rows", Store.largeFolderText(c)) { Store.setLargeFolderText(c, it) })
 		box.addView(Sheets.switchRow(c, "PDFs as a list instead of tiles", Store.libraryList(c)) { Store.setLibraryList(c, it) })
-		box.addView(Ui.text(c, "Same toggles as in Library (A− / A+ and Tiles / List).", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
-		wrap.addView(box)
-		return wrap
+		return box
 	}
 
-	/** Local-only activity and crash history. Nothing is uploaded automatically. */
-	private fun diagnosticsSection(): LinearLayout {
+	/** The app itself, slim: identity line, byline, then Feedback / Licence /
+	 *  Source code / Diagnostics. The log dialog carries its own Copy/Clear. */
+	private fun aboutSection(): LinearLayout {
 		val c = this
-		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		wrap.addView(header("DIAGNOSTICS"))
 		val box = card()
-		box.addView(Ui.text(c, "Recent app activity, PDF opening failures, tool activation errors and fatal crash stack traces. The log stays on this device.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
-		box.addView(Sheets.row(c, R.drawable.ic_doc, "View app activity & crash log") { showDiagnosticLog() })
-		box.addView(Ui.line(c))
-		box.addView(Sheets.row(c, R.drawable.ic_copy, "Copy full diagnostic log") { copyFullDiagnosticLog() })
-		box.addView(Ui.line(c))
-		box.addView(Sheets.row(c, R.drawable.ic_trash, "Clear diagnostic log") {
-			AlertDialog.Builder(c, Ui.dialogStyle(c))
-				.setTitle("Clear diagnostic log?")
-				.setMessage("This removes the saved activity history and crash reports from this device.")
-				.setNegativeButton("Cancel", null)
-				.setPositiveButton("Clear") { _, _ -> AppDiagnostics.clear(c); toast("Diagnostic log cleared") }
-				.show()
-		})
-		wrap.addView(box)
-		return wrap
+		val (v, code) = versionNameCode()
+		val ident = LinearLayout(c).apply {
+			orientation = LinearLayout.HORIZONTAL
+			gravity = Gravity.CENTER_VERTICAL
+			setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 4f))
+		}
+		ident.addView(ImageView(c).apply {
+			setImageResource(R.drawable.ic_launcher)
+			contentDescription = "Indexium app icon"
+		}, LinearLayout.LayoutParams(Ui.dp(c, 40f), Ui.dp(c, 40f)).apply { rightMargin = Ui.dp(c, 12f) })
+		val tx = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+		tx.addView(Ui.text(c, "Indexium", 18f, Ui.INK, Ui.SERIF))
+		tx.addView(Ui.text(c, (if (code > 0) "Version $v ($code)" else "Version $v") + " · by Faisol Kabir", 12.5f, Ui.MUTED))
+		ident.addView(tx)
+		box.addView(ident)
+		box.addView(Ui.text(c, "An independent, free & open-source project (AGPL-3.0), built by a user, enthusiast and educator — for readers, students and teachers everywhere.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 4f), 0, Ui.dp(c, 8f)) })
+		box.addView(Sheets.row(c, R.drawable.ic_n_comment, "Feedback") { promptFeedbackBrowser() })
+		box.addView(Sheets.row(c, R.drawable.ic_doc, "Licence (GNU AGPL 3.0)") { showLicence() })
+		box.addView(Sheets.row(c, R.drawable.ic_link, "Source code") { openBrowser(SOURCE_URL) })
+		box.addView(Sheets.row(c, R.drawable.ic_doc, "Diagnostics") { showDiagnosticLog() })
+		return box
 	}
 
 	private fun showDiagnosticLog() {
@@ -322,59 +308,6 @@ class SettingsActivity : Activity() {
 			cm?.setPrimaryClip(ClipData.newPlainText("Indexium diagnostic log", AppDiagnostics.read(this)))
 			toast("Diagnostic log copied. Share it only if you choose.")
 		} catch (_: Throwable) { toast("Copy unavailable") }
-	}
-
-	/**
-	 * Who builds Indexium, and where the project lives. Project links live
-	 * ONLY here (no repeats in About — see ABOUT_AND_DEVELOPER_PLAN.md §3.5);
-	 * the app's own facts (version, licence) live in About below.
-	 */
-	private fun developerSection(): LinearLayout {
-		val c = this
-		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		wrap.addView(header("DEVELOPER"))
-		val box = card()
-		box.addView(Ui.text(c, "Indexium Reader project by Faisol Kabir", 14.5f, Ui.INK, Ui.SANS_MEDIUM).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 2f)) })
-		box.addView(Ui.text(c, "Built by a user, enthusiast and educator — an independent, free & open-source project (AGPL-3.0), for readers, students and teachers everywhere.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
-		box.addView(Sheets.row(c, R.drawable.ic_link, "Source code") { openBrowser(SOURCE_URL) })
-		box.addView(Sheets.row(c, R.drawable.ic_open, "Website") { openBrowser(WEBSITE_URL) })
-		box.addView(Sheets.row(c, R.drawable.ic_doc, "Releases") { openBrowser(RELEASES_URL) })
-		box.addView(Sheets.row(c, R.drawable.ic_copy, "Copy version & device info") { copyDiagnostics() })
-		wrap.addView(box)
-		return wrap
-	}
-
-	/** The app itself: identity, version, licence, feedback. About stays last. */
-	private fun aboutSection(): LinearLayout {
-		val c = this
-		val wrap = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		wrap.addView(header("ABOUT"))
-		val box = card()
-		val (v, code) = versionNameCode()
-		val ident = LinearLayout(c).apply {
-			orientation = LinearLayout.VERTICAL
-			gravity = Gravity.CENTER_HORIZONTAL
-			setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 4f))
-		}
-		ident.addView(ImageView(c).apply {
-			setImageResource(R.drawable.ic_launcher)
-			contentDescription = "Indexium app icon"
-		}, LinearLayout.LayoutParams(Ui.dp(c, 56f), Ui.dp(c, 56f)))
-		ident.addView(Ui.text(c, "Indexium", 22f, Ui.INK, Ui.SERIF).apply {
-			gravity = Gravity.CENTER
-			setPadding(0, Ui.dp(c, 8f), 0, 0)
-		})
-		ident.addView(Ui.text(c, if (code > 0) "Version $v ($code)" else "Version $v", 12.5f, Ui.MUTED).apply { gravity = Gravity.CENTER })
-		ident.addView(Ui.text(c, "Offline PDF reader & study notebooks for Android — no account, nothing leaves your device.", 13f).apply {
-			gravity = Gravity.CENTER
-			setPadding(0, Ui.dp(c, 8f), 0, 0)
-		})
-		box.addView(ident)
-		box.addView(Sheets.row(c, R.drawable.ic_doc, "Licence (GNU AGPL 3.0)") { showLicence() })
-		box.addView(Sheets.row(c, R.drawable.ic_n_comment, "Feedback") { promptFeedbackBrowser() })
-		box.addView(Ui.text(c, "Indexium $v — built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 10f), 0, Ui.dp(c, 8f)) })
-		wrap.addView(box)
-		return wrap
 	}
 
 	/** Live versionName + versionCode (0 when the lookup fails, so the UI just shows the name). */
@@ -423,6 +356,7 @@ class SettingsActivity : Activity() {
 			.setTitle("Send feedback")
 			.setMessage("Feedback is collected on Indexium's webpage. Your browser will open — the app itself stays offline and sends nothing. No account is needed to send a message.")
 			.setPositiveButton("Open browser") { _, _ -> openBrowser(FEEDBACK_URL) }
+			.setNeutralButton("Copy version info") { _, _ -> copyDiagnostics() }
 			.setNegativeButton("Cancel", null)
 			.show()
 	}
