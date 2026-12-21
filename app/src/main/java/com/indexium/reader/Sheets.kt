@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.app.Activity
 import android.app.AlertDialog

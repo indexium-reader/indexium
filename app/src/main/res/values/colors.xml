@@ -4,6 +4,7 @@
 	<color name="panel">#F7F5F0</color>
 	<color name="ink">#1C1B19</color>
 	<color name="accent">#0F766E</color>
+	<color name="ic_launcher_background">#0F766E</color>
 	<!-- Dark app theme (mirrors Ui.DARK; chosen by code via setTheme, never values-night) -->
 	<color name="ground_dark">#1A1917</color>
 	<color name="panel_dark">#242220</color>

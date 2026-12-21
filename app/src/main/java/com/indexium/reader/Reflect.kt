@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import java.lang.reflect.InvocationTargetException
 

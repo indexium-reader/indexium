@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.app.Activity
 import android.content.Context
@@ -89,7 +89,7 @@ class LibraryActivity : Activity() {
 	override fun onCreate(saved: Bundle?) {
 		super.onCreate(saved)
 		appliedDark = Ui.applyTheme(this)
-		if (appliedDark) setTheme(R.style.MarginThemeDark)
+		if (appliedDark) setTheme(R.style.IndexiumThemeDark)
 		if (intent?.getBooleanExtra(EXTRA_EXIT, false) == true) { finishAndRemoveTask(); return }
 		Thread { ShareProvider.sweep(applicationContext) }.start()
 		tab = Store.libraryTab(this).let { if (it in TAB_ORDER) it else T_RECENT }
@@ -100,7 +100,7 @@ class LibraryActivity : Activity() {
 
 	override fun onNewIntent(i: Intent?) {
 		super.onNewIntent(i)
-		// "Close Margin" in the reader: close the whole app.
+		// "Close Indexium" in the reader: close the whole app.
 		if (i?.getBooleanExtra(EXTRA_EXIT, false) == true) { finishAndRemoveTask(); return }
 		if (i?.getBooleanExtra(EXTRA_PICK, false) == true) pickPdf()
 	}
@@ -418,7 +418,7 @@ class LibraryActivity : Activity() {
 		m.show()
 	}
 
-	/** Renames a PDF as Margin knows it (stored name/key and every link to them — see Store.renameBook). The file itself is not moved or renamed on the tablet. */
+	/** Renames a PDF as Indexium knows it (stored name/key and every link to them — see Store.renameBook). The file itself is not moved or renamed on the tablet. */
 	private fun renameBookDialog(b: Book) {
 		val c = this
 		val e = Ui.styleEditText(EditText(c)).apply { hint = "The file itself is not renamed"; setText(Files.prettyName(b.name)); setSingleLine() }
@@ -452,7 +452,7 @@ class LibraryActivity : Activity() {
 		if (f == null) {
 			val folders = Store.folders(c)
 			val rows = ArrayList<View>()
-			// The PDFs Margin knows, grouped by the folder they are in.
+			// The PDFs Indexium knows, grouped by the folder they are in.
 			val groups = Store.books(c).groupBy { Shelf.folderOf(it).ifEmpty { OTHER_PLACES } }
 			if (groups.isNotEmpty()) {
 				rows.add(section("On this tablet"))
@@ -528,7 +528,7 @@ class LibraryActivity : Activity() {
 			setPadding(Ui.dp(c, 16f), Ui.dp(c, 14f), Ui.dp(c, 16f), Ui.dp(c, 12f))
 		}
 		card.addView(Ui.text(c, "Sort PDFs by subject?", 15f, Ui.INK, Ui.SANS_MEDIUM))
-		card.addView(Ui.text(c, "Margin can read each PDF’s title, contents and first pages and sort your library into subjects (Surgery, Medicine, Anatomy…). It runs once per PDF in the background and can be turned off anytime in Settings.", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 6f), 0, 0) })
+		card.addView(Ui.text(c, "Indexium can read each PDF’s title, contents and first pages and sort your library into subjects (Surgery, Medicine, Anatomy…). It runs once per PDF in the background and can be turned off anytime in Settings.", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 6f), 0, 0) })
 		val foot = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL or Gravity.END }
 		foot.addView(Ui.button(c, "Not now", false) { subjectsPromptHidden = true; showBody() })
 		foot.addView(Ui.button(c, "Turn on", true) { Store.setSubjectsOn(c, true); showBody() }, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = Ui.dp(c, 10f) })
@@ -540,7 +540,7 @@ class LibraryActivity : Activity() {
 		}
 	}
 
-	/** Subjects-tab banner while Margin is still reading PDFs to sort them: explains the wait and shows how far it has got. "Got it" hides it for this session. */
+	/** Subjects-tab banner while Indexium is still reading PDFs to sort them: explains the wait and shows how far it has got. "Got it" hides it for this session. */
 	private fun subjectsBanner(done: Int, total: Int): View {
 		val c = this
 		val frac = if (total > 0) done.toFloat() / total else 0f
@@ -550,7 +550,7 @@ class LibraryActivity : Activity() {
 			setPadding(Ui.dp(c, 16f), Ui.dp(c, 14f), Ui.dp(c, 16f), Ui.dp(c, 12f))
 		}
 		card.addView(Ui.text(c, "Sorting your PDFs by subject", 15f, Ui.INK, Ui.SANS_MEDIUM))
-		card.addView(Ui.text(c, "Margin reads each PDF’s contents and first pages to place it. A large library can take a few minutes — books move into their subjects as they are read.", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 6f), 0, 0) })
+		card.addView(Ui.text(c, "Indexium reads each PDF’s contents and first pages to place it. A large library can take a few minutes — books move into their subjects as they are read.", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 6f), 0, 0) })
 		card.addView(ProgressLine(c, frac), LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(c, 4f)).apply { topMargin = Ui.dp(c, 10f) })
 		val foot = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
 		foot.addView(Ui.text(c, done.toString() + " of " + total + " read", 12.5f, Ui.MUTED), Ui.lp(0, Ui.WRAP, 1f))
@@ -579,7 +579,7 @@ class LibraryActivity : Activity() {
 		if (subjectsOn) for (b in books) prepare(b)
 		val by = books.groupBy { Shelf.subjectOf(it, cs, lw, al, subjectsOn) }
 		val rows = ArrayList<View>()
-		if (books.isEmpty()) rows.add(empty("No PDFs yet. Tap ↻ to find the PDFs on this tablet; Margin sorts them by subject."))
+		if (books.isEmpty()) rows.add(empty("No PDFs yet. Tap ↻ to find the PDFs on this tablet; Indexium sorts them by subject."))
 		val hsTotal = books.count { !it.isMissing }
 		val hsDone = books.count { !it.isMissing && harvestDone(it) }
 		if (!subjectsOn && !subjectsPromptHidden) rows.add(subjectsPromptCard())
@@ -667,7 +667,7 @@ class LibraryActivity : Activity() {
 		return line
 	}
 
-	/** All collections (Margin-owned PDFs of pages copied out of books), name-sorted. */
+	/** All collections (Indexium-owned PDFs of pages copied out of books), name-sorted. */
 	private fun showCollections() {
 		val c = this
 		val rows = ArrayList<View>()
@@ -725,12 +725,12 @@ class LibraryActivity : Activity() {
 			.show()
 	}
 
-	/** Deletes Margin's collection copy (record + file). Books the pages came from are never involved. */
+	/** Deletes Indexium's collection copy (record + file). Books the pages came from are never involved. */
 	private fun deleteCollection(col: Store.Collection) {
 		val c = this
 		android.app.AlertDialog.Builder(c, Ui.dialogStyle(c))
 			.setTitle("Delete collection?")
-			.setMessage("“" + col.name + "” (" + col.pages + (if (col.pages == 1) " page" else " pages") + ") will be deleted from Margin. The books its pages came from are not changed.")
+			.setMessage("“" + col.name + "” (" + col.pages + (if (col.pages == 1) " page" else " pages") + ") will be deleted from Indexium. The books its pages came from are not changed.")
 			.setPositiveButton("Delete") { _, _ ->
 				val b = collectionBook(col)
 				try { Collections.file(c, col.id).delete() } catch (_: Throwable) { }
@@ -744,7 +744,7 @@ class LibraryActivity : Activity() {
 
 	private var pendingCollectionShare: String? = null
 
-	/** Copies the collection PDF to a file the user picks (shared storage), leaving Margin's copy in place. */
+	/** Copies the collection PDF to a file the user picks (shared storage), leaving Indexium's copy in place. */
 	private fun shareCollection(col: Store.Collection) {
 		val f = try { Collections.file(this, col.id) } catch (t: Throwable) { Toast.makeText(this, "Could not locate this collection: ${t.message}", Toast.LENGTH_SHORT).show(); return }
 		if (!f.isFile || f.length() <= 0L) { Toast.makeText(this, "This collection file is missing or empty.", Toast.LENGTH_SHORT).show(); return }
@@ -757,7 +757,7 @@ class LibraryActivity : Activity() {
 		val m = PopupMenu(Ui.popupContext(this), anchor)
 		val cust = Store.subjects(this).firstOrNull { it.name == name }
 		if (cust == null) {
-			// Margin's own subject: name is its display name — renameable via alias (the canonical name classify uses never changes).
+			// Indexium's own subject: name is its display name — renameable via alias (the canonical name classify uses never changes).
 			m.menu.add(0, 1, 0, "Rename…")
 			m.setOnMenuItemClickListener {
 				renameBuiltinSubject(Shelf.canonicalSubject(name, Store.subjectAliases(this)))
@@ -787,7 +787,7 @@ class LibraryActivity : Activity() {
 		m.show()
 	}
 
-	/** Renames one of Margin's own subjects by storing a display alias. Hand-placed books and subject notebooks named after it follow; classify/learned words keep keying on the canonical name. */
+	/** Renames one of Indexium's own subjects by storing a display alias. Hand-placed books and subject notebooks named after it follow; classify/learned words keep keying on the canonical name. */
 	private fun renameBuiltinSubject(canonical: String) {
 		val c = this
 		val aliases0 = Store.subjectAliases(c)
@@ -875,7 +875,7 @@ class LibraryActivity : Activity() {
 			orientation = LinearLayout.VERTICAL
 			setPadding(Ui.dp(c, 20f), Ui.dp(c, 8f), Ui.dp(c, 20f), 0)
 			addView(n); addView(w)
-			addView(Ui.text(c, "PDFs whose name or title has one of these words go here. Your subjects come before Margin's own.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 8f), 0, 0) })
+			addView(Ui.text(c, "PDFs whose name or title has one of these words go here. Your subjects come before Indexium's own.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 8f), 0, 0) })
 		}
 		android.app.AlertDialog.Builder(c, Ui.dialogStyle(c))
 			.setTitle(if (old == null) "New subject" else "Change subject")
@@ -898,11 +898,11 @@ class LibraryActivity : Activity() {
 			.show()
 	}
 
-	/** "Move to…": puts a PDF in a subject by hand (Margin never changes it after that). */
+	/** "Move to…": puts a PDF in a subject by hand (Indexium never changes it after that). */
 	private fun moveTo(b: Book) {
 		val cs = Store.subjects(this)
 		val names = Shelf.allSubjects(cs, Store.subjectAliases(this))
-		val items = (listOf("Let Margin decide") + names + listOf("New subject…")).toTypedArray()
+		val items = (listOf("Let Indexium decide") + names + listOf("New subject…")).toTypedArray()
 		android.app.AlertDialog.Builder(this, Ui.dialogStyle(this))
 			.setTitle(Files.prettyName(b.name))
 			.setItems(items) { _, i ->
@@ -963,9 +963,19 @@ class LibraryActivity : Activity() {
 
 	/* ---------- Update library ---------- */
 
+	/**
+	 * Whether a library scan may run. Below API 23 permissions are granted at install
+	 * time (and checkSelfPermission does not exist yet). Up to API 32 the scan needs
+	 * READ_EXTERNAL_STORAGE. On API 33+ there is nothing to ask for: this app targets
+	 * 34, so the system ignores READ_EXTERNAL_STORAGE, and there is no document
+	 * equivalent of READ_MEDIA_IMAGES (no such Manifest.permission constant exists in
+	 * any API level). The scan then runs best-effort — Shelf.scan's MediaStore query
+	 * by content Uri — with Folders → Add a folder… (SAF) and Open PDF covering
+	 * whatever scoped storage won't show it.
+	 */
 	private fun hasStorage(): Boolean {
-		// checkSelfPermission needs API 23; before that, permissions are granted at install time.
 		if (android.os.Build.VERSION.SDK_INT < 23) return true
+		if (android.os.Build.VERSION.SDK_INT >= 33) return true
 		return checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
 	}
 
@@ -1005,7 +1015,7 @@ class LibraryActivity : Activity() {
 				Store.putAll(this, add)
 				val nNew = add.count { known[it.key] == null }
 				if (!quiet || nNew > 0) Toast.makeText(this,
-					if (found.isEmpty()) "No PDFs found. Margin may not be allowed to see the tablet's files — or pick a folder in Folders → Add a folder…"
+					if (found.isEmpty()) "No PDFs found. Indexium may not be allowed to see the tablet's files — or pick a folder in Folders → Add a folder…"
 					else (if (nNew == 0) "No new PDFs" else "$nNew new PDF" + (if (nNew == 1) "" else "s") + " added") + " · " + found.size + " on this tablet",
 					Toast.LENGTH_LONG).show()
 				if (nNew > 0 && tab == T_RECENT) { tab = T_ALL; Store.setLibraryTab(this, tab) }
@@ -1019,7 +1029,7 @@ class LibraryActivity : Activity() {
 		if (requestCode != REQ_PERM || !scanAfterPerm) return
 		scanAfterPerm = false
 		if (hasStorage()) updateLibrary(false)
-		else Toast.makeText(this, "Margin needs permission to look for PDFs. You can also pick a folder in Folders → Add a folder…, or use Open PDF.", Toast.LENGTH_LONG).show()
+		else Toast.makeText(this, "Indexium needs permission to look for PDFs. You can also pick a folder in Folders → Add a folder…, or use Open PDF.", Toast.LENGTH_LONG).show()
 	}
 
 	private fun viewsAdapter(rows: List<View>) = object : BaseAdapter() {
@@ -1100,7 +1110,7 @@ class LibraryActivity : Activity() {
 
 	override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
 		super.onActivityResult(requestCode, resultCode, data)
-		// Also arrives here after Android closed Margin while the picker was open ("Don't keep activities").
+		// Also arrives here after Android closed Indexium while the picker was open ("Don't keep activities").
 		if (resultCode != RESULT_OK) return
 		val u = data?.data ?: return
 		when (requestCode) {

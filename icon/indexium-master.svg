@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <!-- Indexium mark (concept A): teal rounded square, cream folded page, index tabs on the page edge. Shapes only, no text. -->
+  <rect x="3" y="3" width="42" height="42" rx="10" fill="#0F766E"/>
+  <path d="M14 9h15l7 7v23H14z" fill="#F7F5F0"/>
+  <path d="M29 9l7 7h-7z" fill="#E9E2D0"/>
+  <rect x="35" y="18" width="6" height="6" rx="1" fill="#E07B39"/>
+  <rect x="35" y="26" width="6" height="6" rx="1" fill="#D9A441"/>
+  <rect x="35" y="34" width="6" height="5" rx="1" fill="#8FC1BB"/>
+  <path d="M18 22h10M18 27h10M18 32h6" stroke="#0F766E" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

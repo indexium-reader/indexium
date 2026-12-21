@@ -7,11 +7,12 @@
 	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
 
 	<application
-		android:label="Margin"
-		android:icon="@drawable/ic_launcher"
+		android:label="Indexium"
+		android:icon="@mipmap/ic_launcher"
+		android:roundIcon="@mipmap/ic_launcher_round"
 		android:largeHeap="true"
 		android:allowBackup="false"
-		android:theme="@style/MarginTheme">
+		android:theme="@style/IndexiumTheme">
 
 		<activity
 			android:name=".LibraryActivity"
@@ -30,7 +31,7 @@
 			android:launchMode="singleTop"
 			android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
 			android:windowSoftInputMode="adjustResize">
-			<!-- "Open with Margin" from Files, Downloads, email ... -->
+			<!-- "Open with Indexium" from Files, Downloads, email ... -->
 			<intent-filter>
 				<action android:name="android.intent.action.VIEW" />
 				<category android:name="android.intent.category.DEFAULT" />
@@ -47,7 +48,7 @@
 
 		<provider
 			android:name=".ShareProvider"
-			android:authorities="com.margin.reader.share"
+			android:authorities="com.indexium.reader.share"
 			android:exported="false"
 			android:grantUriPermissions="true" />
 	</application>

@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.content.Context
 import android.net.Uri
@@ -10,7 +10,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 /**
- * Copy-out page operations: graft pages from a source PDF into a Margin-owned
+ * Copy-out page operations: graft pages from a source PDF into a Indexium-owned
  * file (a notebook or a collection), or into a brand-new file. Sources are
  * only ever opened for reading — a book on the tablet is never written by
  * these operations, and there is deliberately no code path here that deletes
@@ -56,7 +56,7 @@ object PageOps {
 					Document.openDocument(f.absolutePath)
 				}
 			} else Document.openDocument(uri.path ?: throw IOException("That PDF could not be opened"))
-			if (doc.needsPassword()) throw IOException("That PDF needs a password — unlock it in Margin first, then try again")
+			if (doc.needsPassword()) throw IOException("That PDF needs a password — unlock it in Indexium first, then try again")
 			return Opened(doc, pfd, copy)
 		} catch (t: Throwable) {
 			try { doc?.destroy() } catch (_: Throwable) { }
@@ -148,7 +148,7 @@ object PageOps {
 }
 
 /**
- * Collections: Margin-owned PDFs made of pages copied out of books, kept the
+ * Collections: Indexium-owned PDFs made of pages copied out of books, kept the
  * way notebooks are (filesDir/collections, recorded relative paths, numbered
  * file names). A collection's own page count is cached on its Store record.
  */

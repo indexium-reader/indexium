@@ -1,9 +1,9 @@
-# Publishing Margin — copy-paste kit
+# Publishing Indexium — copy-paste kit
 
 Everything needed to publish the **preview** build on GitHub, plus what's
 still needed before Google Play / F-Droid. Facts below come from the repo:
 `app/build.gradle` (versionName 1.0.1, versionCode 12, minSdk 22,
-targetSdk 34, app id `com.margin.reader`), `AndroidManifest.xml`
+targetSdk 34, app id `com.indexium.reader`), `AndroidManifest.xml`
 (storage permissions only — no INTERNET permission), and `README.md`.
 
 ---
@@ -16,7 +16,7 @@ targetSdk 34, app id `com.margin.reader`), `AndroidManifest.xml`
 Fast, offline Android PDF reader for study — highlights, notes, pen and notebooks beside every book. Built on MuPDF in Kotlin. AGPL-3.0.
 ```
 
-**Website:** `https://margin-reader.github.io/margin.opencode.v2/`
+**Website:** `https://indexium-reader.github.io/indexium/`
 (the GitHub Pages site served from `docs/index.html` in this repo —
 enable under Settings → Pages → Branch `main`, folder `/docs`;
 the page doubles as the privacy policy).
@@ -30,7 +30,7 @@ pdf-reader pdf-viewer android kotlin mupdf pdf-annotation annotation study-notes
 Fast way — after installing the GitHub CLI (`gh auth login` once):
 
 ```powershell
-gh repo edit margin-reader/margin.opencode.v2 `
+gh repo edit indexium-reader/indexium `
   --description "Fast, offline Android PDF reader for study — highlights, notes, pen and notebooks beside every book. Built on MuPDF in Kotlin. AGPL-3.0." `
   --add-topic pdf-reader,pdf-viewer,android,kotlin,mupdf,pdf-annotation,annotation,study-notes,notebooks,note-taking,offline-first,e-reader,document-reader,productivity,highlight,handwritten-notes,open-source,agpl
 ```
@@ -40,10 +40,10 @@ Or by hand: repo page → gear icon next to **About** → paste → Save.
 ## 2. GitHub Release — preview build
 
 - **Tag:** `v1.0.1-preview.1` (versioned preview; bump the suffix per preview)
-- **Title:** `Margin 1.0.1 — Preview build (native Android)`
+- **Title:** `Indexium 1.0.1 — Preview build (native Android)`
 - **Mark as:** ☑ Set this release as a pre-release
 - **Body:** paste [`docs/releases/preview.md`](releases/preview.md)
-- **Asset:** `Margin.apk` from the *Build Margin APK* workflow run
+- **Asset:** `Indexium.apk` from the *Build Indexium APK* workflow run
 
 > The workflow (`.github/workflows/build.yml`) has been updated for this:
 > it publishes tag `latest` as a **pre-release** with the notes above.
@@ -58,7 +58,7 @@ Files are ready to upload in `fastlane/metadata/android/en-US/`
 
 | Field | Value |
 |---|---|
-| Title (≤30) | `Margin — PDF Reader & Notes` |
+| Title (≤30) | `Indexium — PDF Reader & Notes` |
 | Short description (≤80) | `Read PDFs, highlight and take notes — with a notebook beside every book.` |
 | Full description (≤4000) | see `full_description.txt` |
 | Release notes (≤500, per versionCode) | see `changelogs/12.txt` |
@@ -89,7 +89,7 @@ Files are ready to upload in `fastlane/metadata/android/en-US/`
    (required if any data is collected/shared later; a short page on the
    repo's GitHub Pages works).
 5. **Install test:** fresh-install the exact preview APK on a clean
-   device/emulator and open a PDF via Files → Open with Margin before
+   device/emulator and open a PDF via Files → Open with Indexium before
    submitting.
 
 ### F-Droid notes
@@ -117,24 +117,24 @@ Captions: one short line each, e.g. "Your library, with your place kept",
 
 ## 5. Social / announcement blurb
 
-**One-liner:** Margin is a free, offline Android PDF reader for study —
+**One-liner:** Indexium is a free, offline Android PDF reader for study —
 your highlights and notes are saved into the PDF itself, and every book
 gets a notebook beside it.
 
 **Short post:**
-> Preview build of Margin (native Android) is out: a fast, offline PDF
+> Preview build of Indexium (native Android) is out: a fast, offline PDF
 > reader built on MuPDF. Highlight, underline, take sticky notes, draw
 > with the pen, and keep a study notebook next to every book — all saved
 > as standard PDF annotations. AGPL-3.0, no account, no tracking.
-> Feedback welcome: github.com/margin-reader/margin.opencode.v2
+> Feedback welcome: github.com/indexium-reader/indexium
 
 ## 6. Publish checklist — preview (GitHub)
 
 - [ ] Push this commit (README header + `docs/` + `fastlane/`)
-- [ ] Actions → *Build Margin APK* → green run
+- [ ] Actions → *Build Indexium APK* → green run
 - [ ] Release `latest` shows the preview notes, marked Pre-release
 - [ ] Repo **About** filled (description + topics above)
-- [ ] Download `Margin.apk`, fresh-install over nothing, open a PDF
+- [ ] Download `Indexium.apk`, fresh-install over nothing, open a PDF
 - [ ] Existing PDFs/notes from previous release-key build still open (same signing key); pre‑1.1.0 preview users prompted to uninstall/reinstall
 - [ ] Capture screenshots (§4), add to README + repo social preview
 - [ ] Pin an issue: "Preview feedback — known limits" with the limits from the release notes

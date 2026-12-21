@@ -1,4 +1,4 @@
-Margin is a fast, offline PDF reader for study. Read, highlight, annotate — and keep a notebook open beside every book. Your notes are saved into the PDF itself as standard annotations, so they stay readable in other PDF apps.
+Indexium is a fast, offline PDF reader for study. Read, highlight, annotate — and keep a notebook open beside every book. Your notes are saved into the PDF itself as standard annotations, so they stay readable in other PDF apps.
 
 READ
 • Library with front-page covers, Continue reading, and Recent · All · Favourites · Folders · Subjects tabs
@@ -21,12 +21,12 @@ STUDY NOTEBOOKS
 • Optional synced copies mirrored to a folder you choose
 
 PRIVATE BY DESIGN
-• No account, no tracking, no ads — Margin doesn't even ask for internet access
+• No account, no tracking, no ads — Indexium doesn't even ask for internet access
 • Your PDFs and notes stay on your device unless you share them
 
 PREVIEW BUILD
-This is a preview of Margin 1.0.1, provided for testing and feedback — not yet a stable release. Callout creation is temporarily hidden while its interaction is redesigned; existing callouts remain fully supported. Please report problems from inside the repo's issue tracker.
+This is a preview of Indexium 1.0.1, provided for testing and feedback — not yet a stable release. Callout creation is temporarily hidden while its interaction is redesigned; existing callouts remain fully supported. Please report problems from inside the repo's issue tracker.
 
-Margin is free software under the AGPL-3.0 licence. Built on MuPDF 1.28.5. If you pass Margin on to others, its full source must go with it.
+Indexium is free software under the AGPL-3.0 licence. Built on MuPDF 1.28.5. If you pass Indexium on to others, its full source must go with it.
 
 Requires Android 5.1 or newer.

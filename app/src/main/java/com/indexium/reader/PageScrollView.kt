@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.animation.ValueAnimator
 import android.content.Context
@@ -2767,7 +2767,7 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		return out
 	}
 
-	/** Draws page [p] again (after Margin changed what it leaves out). */
+	/** Draws page [p] again (after Indexium changed what it leaves out). */
 	fun redrawPage(p: Int) {
 		if (p !in 0 until n) return
 		markStale(p)

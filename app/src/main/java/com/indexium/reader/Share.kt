@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.app.Activity
 import android.content.ClipData
@@ -26,7 +26,7 @@ import android.widget.Toast
 import java.io.File
 import java.io.FileOutputStream
 
-/** Hands files from Margin's cache (screenshots, exports) to other apps. */
+/** Hands files from Indexium's cache (screenshots, exports) to other apps. */
 class ShareProvider : ContentProvider() {
 	companion object {
 		fun dir(ctx: Context) = File(ctx.cacheDir, "share").apply { mkdirs() }
@@ -107,19 +107,19 @@ object Images {
 	fun copy(a: Activity, bm: Bitmap) {
 		val u = ShareProvider.uriFor(a, toCache(a, bm))
 		val cm = a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-		cm.setPrimaryClip(ClipData.newUri(a.contentResolver, "Margin picture", u))
+		cm.setPrimaryClip(ClipData.newUri(a.contentResolver, "Indexium picture", u))
 		Toast.makeText(a, "Picture copied", Toast.LENGTH_SHORT).show()
 	}
 
-	/** Saves to Pictures/Margin. Returns false if Android first needs storage permission (older Android). */
+	/** Saves to Pictures/Indexium. Returns false if Android first needs storage permission (older Android). */
 	fun saveToGallery(a: Activity, bm: Bitmap): Boolean {
-		val name = "Margin " + stamp() + ".png"
+		val name = "Indexium " + stamp() + ".png"
 		try {
 			if (Build.VERSION.SDK_INT >= 29) {
 				val v = ContentValues().apply {
 					put(MediaStore.Images.Media.DISPLAY_NAME, name)
 					put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-					put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Margin")
+					put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Indexium")
 				}
 				val u = a.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: throw IllegalStateException("no gallery")
 				a.contentResolver.openOutputStream(u).use { os -> bm.compress(Bitmap.CompressFormat.PNG, 100, os!!) }
@@ -131,12 +131,12 @@ object Images {
 					return false
 				}
 				@Suppress("DEPRECATION")
-				val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Margin").apply { mkdirs() }
+				val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Indexium").apply { mkdirs() }
 				val f = File(dir, name)
 				FileOutputStream(f).use { bm.compress(Bitmap.CompressFormat.PNG, 100, it) }
 				MediaScannerConnection.scanFile(a, arrayOf(f.absolutePath), arrayOf("image/png"), null)
 			}
-			Toast.makeText(a, "Saved to Pictures/Margin", Toast.LENGTH_SHORT).show()
+			Toast.makeText(a, "Saved to Pictures/Indexium", Toast.LENGTH_SHORT).show()
 		} catch (t: Throwable) {
 			Toast.makeText(a, "Could not save: " + (t.message ?: t.toString()), Toast.LENGTH_LONG).show()
 		}

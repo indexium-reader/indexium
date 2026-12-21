@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.content.Context
 import android.graphics.Bitmap
@@ -16,7 +16,7 @@ import java.io.OutputStream
 import java.util.Locale
 
 /**
- * Notebooks are ordinary PDFs kept in Margin's own folder, so every tool works in them and they
+ * Notebooks are ordinary PDFs kept in Indexium's own folder, so every tool works in them and they
  * open in any PDF app. The paper (lines, dots, squares) is drawn into each page.
  */
 object Notebooks {
@@ -38,7 +38,7 @@ object Notebooks {
 			dir(ctx).walkTopDown().filter { it.isFile && it.lastModified() < cutoff && (it.name.startsWith(".") || it.name.endsWith(".tmp")) }.forEach { it.delete() }
 		} catch (_: Throwable) { }
 	}
-	private fun oldDir(ctx: Context) = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Margin/Notebook")
+	private fun oldDir(ctx: Context) = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "Indexium/Notebook")
 	private fun safe(s: String) = s.replace(Regex("[^\\p{L}\\p{N} ._()-]"), "_").trim().trim('.').take(100).ifBlank { "Notebook" }
 	private fun numberedName(folder: File, title: String, exclude: File? = null): String {
 		val clean = safe(title.removeSuffix(".pdf"))
@@ -166,8 +166,8 @@ object Notebooks {
 		if (!hasPublicFolder(ctx)) return
 		try {
 			val snapshot = PdfEngine.snapshotClosed(ctx,file(ctx,id)) ?: return
-			enqueueSync(ctx,id,snapshot) { error -> if (error != null) android.util.Log.e("Margin","Notebook mirror failed: $error") }
-		} catch (t: Throwable) { android.util.Log.e("Margin","Notebook snapshot failed",t) }
+			enqueueSync(ctx,id,snapshot) { error -> if (error != null) android.util.Log.e("Indexium","Notebook mirror failed: $error") }
+		} catch (t: Throwable) { android.util.Log.e("Indexium","Notebook snapshot failed",t) }
 	}
 
 	fun writeVerified(ctx: Context, snapshot: File, uri: Uri) {
@@ -204,7 +204,7 @@ object Notebooks {
 			return android.provider.DocumentsContract.createDocument(cr,parent,android.provider.DocumentsContract.Document.MIME_TYPE_DIR,name) ?: throw java.io.IOException("Cannot create folder $name")
 		}
 		var folder=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,android.provider.DocumentsContract.getTreeDocumentId(tree))
-		folder=childDir(folder,"Margin Notebooks")
+		folder=childDir(folder,"Indexium Notebooks")
 		val nb=Store.notebooks(ctx).firstOrNull { it.id==id }
 		val subject=nb?.folder.orEmpty().ifBlank { if (nb != null && nb.subject) nb.name else "" }
 		if(subject.isNotBlank()) folder=childDir(folder,safe(subject))
@@ -219,7 +219,7 @@ object Notebooks {
 				val folderId = android.provider.DocumentsContract.getDocumentId(folder)
 				val targetId = android.provider.DocumentsContract.getDocumentId(target)
 				// External-storage document IDs encode their parent path. Migrate old
-				// Margin/Notebook copies into the new Margin Notebooks directory.
+				// Indexium/Notebook copies into the new Indexium Notebooks directory.
 				if (folderId.contains(":") && targetId.contains(":") && targetId.substringBefore(':') == folderId.substringBefore(':') && !targetId.startsWith(folderId + "/")) {
 					obsolete = target; target = null
 				}

@@ -8,7 +8,7 @@
 
 Check before each tagged release: https://maven.ghostscript.com/com/artifex/mupdf/fitz/maven-metadata.xml
 
-## Canary PDFs (open each in Margin on the Fire before every release)
+## Canary PDFs (open each in Indexium on the Fire before every release)
 | File | Expected |
 |---|---|
 | canary-links.pdf | https / HTTPS / mailto show "Open this link?" with the full address. intent:, javascript:, file:, market: do nothing |
@@ -16,4 +16,4 @@ Check before each tagged release: https://maven.ghostscript.com/com/artifex/mupd
 | canary-javascript.pdf | No popup ever. MuPDF JS must stay off |
 | canary-cbz-renamed.pdf | Clean "could not open" message, no crash |
 
-Also: "Open with Margin" from Files for a PDF must open it but not add it to the Library.
+Also: "Open with Indexium" from Files for a PDF must open it but not add it to the Library.

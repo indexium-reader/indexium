@@ -1,4 +1,4 @@
-package com.margin.reader
+package com.indexium.reader
 
 import android.app.Activity
 import android.app.AlertDialog
@@ -47,7 +47,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.artifex.mupdf.fitz.PDFAnnotation
-import com.margin.reader.PageScrollView.Tool
+import com.indexium.reader.PageScrollView.Tool
 
 /**
  * Reading screen. Tabs (one engine per open PDF, at most [MAX_OPEN] kept open); a dock with
@@ -72,7 +72,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		private const val REQ_PAGE_EXPORT = 35
 		private const val MAX_OPEN = 4
 		private const val MAX_TABS = 12
-		/** Embedded-file types Margin will not open from inside a PDF (see confirmOpenEmbedded). */
+		/** Embedded-file types Indexium will not open from inside a PDF (see confirmOpenEmbedded). */
 		private val RISKY_EXT = setOf("apk", "apks", "xapk", "aab", "dex", "jar", "html", "htm", "xhtml", "shtml", "svg", "js", "mht", "mhtml", "sh", "exe", "bat", "cmd", "msi", "ps1", "vbs")
 		private const val AUTOSAVE_LIMIT = 80L * 1024 * 1024
 		private const val P_CONTENTS = 0
@@ -131,7 +131,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		var notebookId: String? = null
 		/** Set when this tab's file is a notebook opened as a regular tab (Library / "Open in main tab"). */
 		var notebookTabId: String? = null
-		/** Set when this tab's file is a collection (pages copied out of books into Margin's own PDF). */
+		/** Set when this tab's file is a collection (pages copied out of books into Indexium's own PDF). */
 		var collectionTabId: String? = null
 
 		init {
@@ -332,7 +332,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	override fun onCreate(saved: Bundle?) {
 		super.onCreate(saved)
 		appliedDark = Ui.applyTheme(this)
-		if (appliedDark) setTheme(R.style.MarginThemeDark)
+		if (appliedDark) setTheme(R.style.IndexiumThemeDark)
 		colours = Store.colours(this)
 		buildUi()
 		val active = Store.activeTab(this)
@@ -753,10 +753,10 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private var exiting = false
 
-	/** Saves everything, waits until the files are written, then closes Margin completely. */
-	private fun closeMargin() {
+	/** Saves everything, waits until the files are written, then closes Indexium completely. */
+	private fun closeIndexium() {
 		if (noteDoc != null) {
-			if (!notebookClosing) shutNotebook { noteBox.visibility = View.GONE; placeNotebookPane(); closeMargin() }
+			if (!notebookClosing) shutNotebook { noteBox.visibility = View.GONE; placeNotebookPane(); closeIndexium() }
 			return
 		}
 		val d = cur
@@ -768,7 +768,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (dirty.isEmpty()) { exitNow(); return }
 		val c = this
 		val wait = AlertDialog.Builder(c, Ui.dialogStyle(c)).setTitle("Saving…")
-			.setMessage("Margin closes when your notes are written into the PDF" + (if (dirty.size > 1) "s" else "") + ".")
+			.setMessage("Indexium closes when your notes are written into the PDF" + (if (dirty.size > 1) "s" else "") + ".")
 			.setCancelable(false).create()
 		wait.show()
 		var left = dirty.size
@@ -779,7 +779,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				left--
 				if (left == 0) {
 					try { wait.dismiss() } catch (_: Throwable) { }
-					if (failure == null) exitNow() else toast("Margin not closed: $failure")
+					if (failure == null) exitNow() else toast("Indexium not closed: $failure")
 				}
 			}
 		}
@@ -933,7 +933,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		loading.getChildAt(0).visibility = if (err == null) View.VISIBLE else View.GONE
 		loadingButton.visibility = if (err == null) View.GONE else View.VISIBLE
 		loadingText.text = if (err == null) "Opening…" else
-			"Margin can't open this file.\n\n$err\n\nIf it was opened before, Android may no longer allow access to it. Open it again with Open PDF."
+			"Indexium can't open this file.\n\n$err\n\nIf it was opened before, Android may no longer allow access to it. Open it again with Open PDF."
 		subView.text = if (err == null) "Opening…" else "Could not open"
 	}
 
@@ -1002,7 +1002,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (requestCode == REQ_NB_STORAGE) {
 			val u = data?.data
 			if (u != null) {
-				try { Notebooks.setPublicFolder(this, u) } catch (t: Throwable) { toast("Could not use that folder — notebooks will stay in Margin's folder") }
+				try { Notebooks.setPublicFolder(this, u) } catch (t: Throwable) { toast("Could not use that folder — notebooks will stay in Indexium's folder") }
 			}
 			Store.setNotebookStorageAsked(this, true)
 			resumePendingNotebook()
@@ -1089,7 +1089,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			val bm = pendingImage
 			pendingImage = null
 			if (bm != null && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) Images.saveToGallery(this, bm)
-			else if (bm != null) toast("Margin needs storage permission to save pictures")
+			else if (bm != null) toast("Indexium needs storage permission to save pictures")
 		}
 	}
 
@@ -1167,7 +1167,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun saveProblem(d: Doc, err: String) {
 		AlertDialog.Builder(this, Ui.dialogStyle(this))
 			.setTitle("Can't save into “" + d.title + "”")
-			.setMessage("Android didn't let Margin write to this file ($err).\n\nIf you opened it with an older version of Margin, open it again with Open PDF (that gives permission to save). Or save your notes in a copy.")
+			.setMessage("Android didn't let Indexium write to this file ($err).\n\nIf you opened it with an older version of Indexium, open it again with Open PDF (that gives permission to save). Or save your notes in a copy.")
 			.setPositiveButton("Save a copy") { _, _ -> if (d === cur) saveCopy() }
 			.setNegativeButton("Later", null)
 			.show()
@@ -1286,24 +1286,24 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	/** A file from inside a PDF was put there by whoever made the PDF: risky types are refused, others need a yes. */
 	private fun confirmOpenEmbedded(f: java.io.File, open: () -> Unit) {
-		if (f.extension.lowercase() in RISKY_EXT) { toast("Margin will not open ." + f.extension.lowercase() + " files from a PDF. Use Share to save it."); return }
+		if (f.extension.lowercase() in RISKY_EXT) { toast("Indexium will not open ." + f.extension.lowercase() + " files from a PDF. Use Share to save it."); return }
 		AlertDialog.Builder(this, Ui.dialogStyle(this)).setTitle("Open this file?")
 			.setMessage("\"" + f.name + "\" came from inside the PDF. Only open it if you trust where the PDF came from.")
 			.setPositiveButton("Open") { _, _ -> open() }
 			.setNegativeButton("Cancel", null).show()
 	}
 
-	/** Refuses file:// addresses inside Margin's own storage (another app could point at them). */
+	/** Refuses file:// addresses inside Indexium's own storage (another app could point at them). */
 	private fun allowedIncoming(u: Uri): Boolean {
 		val scheme = u.scheme?.lowercase()
 		if (scheme == "content") {
 			val t = try { contentResolver.getType(u) } catch (_: Throwable) { null }
 			val ok = t == null || t == "application/pdf" || t == "application/octet-stream" || t == "application/x-pdf"
-			if (!ok) toast("Margin opens PDFs only")
+			if (!ok) toast("Indexium opens PDFs only")
 			return ok
 		}
 		if (scheme != "file") return false
-		if (!(u.path ?: "").lowercase().endsWith(".pdf")) { toast("Margin opens PDFs only"); return false }
+		if (!(u.path ?: "").lowercase().endsWith(".pdf")) { toast("Indexium opens PDFs only"); return false }
 		return try {
 			val p = java.io.File(u.path ?: return false).canonicalPath
 			val own = mutableListOf(java.io.File(applicationInfo.dataDir).canonicalPath)
@@ -2385,7 +2385,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (d.outline == null) { e.outline { list -> d.outline = list; if (cur === d) copyLink(page, y) }; return }
 		val b = d.book ?: return
 		val l = NoteLink('p', key = b.key, name = b.name, page = page, y = y, label = placeLabel(d, page), uri = b.uri)
-		(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Margin link", l.clip()))
+		(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Indexium link", l.clip()))
 		toast("Link copied — paste it into a note with Link")
 	}
 
@@ -2426,7 +2426,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		// Not found (moved or never opened here): let the person find the file once.
 		pendingLink = l
 		AlertDialog.Builder(this, Ui.dialogStyle(this)).setTitle("Find “" + Files.prettyName(l.name) + "”")
-			.setMessage("Margin can't find this PDF (it may have been moved). Choose the file once; the link will work from then on.")
+			.setMessage("Indexium can't find this PDF (it may have been moved). Choose the file once; the link will work from then on.")
 			.setPositiveButton("Find this PDF") { _, _ ->
 				val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf")
 					.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
@@ -2714,7 +2714,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun copy(t: String) {
 		if (t.isEmpty()) { toast("No text here"); return }
-		(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Margin", t))
+		(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Indexium", t))
 		toast("Copied")
 	}
 
@@ -5029,7 +5029,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		closes.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
 		closes.addView(bigButton("Close all tabs", false) { run { closeAllTabs() } }, Ui.lp(0, Ui.WRAP, 1f))
 		closes.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
-		closes.addView(bigButton("Close Margin", true) { run { closeMargin() } }, Ui.lp(0, Ui.WRAP, 1f))
+		closes.addView(bigButton("Close Indexium", true) { run { closeIndexium() } }, Ui.lp(0, Ui.WRAP, 1f))
 		box.addView(closes)
 		val sv = ScrollView(c).apply { addView(box) }
 		dlg = Sheets.bottom(this, "More", sv)
@@ -5607,7 +5607,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val nb = notebookForBook(b)
 		if (nb != null) {
 			val existing = try { Notebooks.file(this, nb.id) } catch (t: Throwable) { toast("Could not locate this notebook: ${t.message}"); return }
-			if (!existing.isFile || existing.length() <= 0L) { toast("This notebook file is missing or empty. Margin did not create a replacement."); return }
+			if (!existing.isFile || existing.length() <= 0L) { toast("This notebook file is missing or empty. Indexium did not create a replacement."); return }
 			// Legacy notebooks were auto-named with the long book filename; shorten once.
 			if (!nb.subject && nb.name == Files.prettyName(b.name)) { nb.name = uniqueNotebookName(); Store.putNotebook(this, nb) }
 			showNotebook(nb, then)
@@ -5632,8 +5632,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		pendingNbBook = b; pendingNbName = name; pendingNbSubj = subj; pendingNbFolder = folderName; pendingNbThen = then
 		android.app.AlertDialog.Builder(this, Ui.dialogStyle(this))
 			.setTitle("Where should notebooks be saved?")
-			.setMessage("Notebooks are kept in Margin’s private folder on this tablet (inside the app’s own storage, where they edit safely — they show in Margin’s Notebooks tab, not in Files). You can also keep a copy in a folder you choose (SD card or shared storage) — Margin syncs a copy there whenever a notebook closes. You can change this anytime in Settings → Notebooks.")
-			.setPositiveButton("Margin's folder") { _, _ ->
+			.setMessage("Notebooks are kept in Indexium’s private folder on this tablet (inside the app’s own storage, where they edit safely — they show in Indexium’s Notebooks tab, not in Files). You can also keep a copy in a folder you choose (SD card or shared storage) — Indexium syncs a copy there whenever a notebook closes. You can change this anytime in Settings → Notebooks.")
+			.setPositiveButton("Indexium's folder") { _, _ ->
 				Store.setNotebookStorageAsked(this@ReaderActivity, true)
 				resumePendingNotebook()
 			}
@@ -5645,7 +5645,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun pickNotebookFolder() {
 		val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
 		try { startActivityForResult(i, REQ_NB_STORAGE) } catch (t: Throwable) {
-			toast("This device can't pick folders — notebooks will stay in Margin's folder")
+			toast("This device can't pick folders — notebooks will stay in Indexium's folder")
 			Store.setNotebookStorageAsked(this, true)
 			resumePendingNotebook()
 		}
@@ -6078,8 +6078,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val c = this
 		val usedBy = Store.notebooks(c).count { it.id != nb.id && it.bookKey.isNotBlank() && Store.notebookFor(c, it.bookKey) == nb.id }
 		val message = if (nb.subject || usedBy > 1)
-			"This subject notebook is used by several books. Its notes and its copy in Margin Notebooks will be removed."
-		else "Its notes and its copy in Margin Notebooks will be removed."
+			"This subject notebook is used by several books. Its notes and its copy in Indexium Notebooks will be removed."
+		else "Its notes and its copy in Indexium Notebooks will be removed."
 		AlertDialog.Builder(c, Ui.dialogStyle(c)).setTitle("Delete “${nb.name}”?")
 			.setMessage(message)
 			.setPositiveButton("Delete") { _, _ ->

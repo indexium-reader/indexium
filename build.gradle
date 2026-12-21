@@ -1,4 +1,4 @@
-// Margin (native). Project layout follows Artifex's mupdf-android-viewer (AGPL-3.0); see third_party/.
+// Indexium (native). Project layout follows Artifex's mupdf-android-viewer (AGPL-3.0); see third_party/.
 buildscript {
 	repositories {
 		google()

@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Margin — PDF Reader &amp; Notes for Android</title>
-<meta name="description" content="Margin is a fast, offline Android PDF reader for study — highlights, notes, pen and notebooks beside every book. Built on MuPDF in Kotlin. AGPL-3.0.">
-<meta property="og:title" content="Margin — PDF Reader &amp; Notes for Android">
+<title>Indexium — PDF Reader &amp; Notes for Android</title>
+<meta name="description" content="Indexium is a fast, offline Android PDF reader for study — highlights, notes, pen and notebooks beside every book. Built on MuPDF in Kotlin. AGPL-3.0.">
+<meta property="og:title" content="Indexium — PDF Reader &amp; Notes for Android">
 <meta property="og:description" content="Read PDFs. Mark what matters. Keep your notes in the margin. Offline, no account, no tracking.">
 <meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect x='3' y='3' width='42' height='42' rx='10' fill='%230F766E'/%3E%3Cpath d='M14 9h15l7 7v23H14z' fill='%23F7F5F0'/%3E%3Cpath d='M29 9l7 7h-7z' fill='%23E9E2D0'/%3E%3Crect x='35' y='18' width='6' height='6' rx='1' fill='%23E07B39'/%3E%3Crect x='35' y='26' width='6' height='6' rx='1' fill='%23D9A441'/%3E%3Crect x='35' y='34' width='6' height='5' rx='1' fill='%238FC1BB'/%3E%3Cpath d='M18 22h10M18 27h10M18 32h6' stroke='%230F766E' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root{
     --paper:#faf6ee; --card:#fffdf8; --ink:#241d12; --muted:#6f6450;
@@ -23,6 +24,7 @@
   header.site{border-bottom:1px solid var(--line);background:var(--card)}
   .nav{display:flex;align-items:center;gap:18px;padding:14px 0;flex-wrap:wrap}
   .logo{font-size:22px;font-weight:800;letter-spacing:.2px;color:var(--ink);text-decoration:none}
+  .logo svg{width:30px;height:30px;vertical-align:-7px;margin-right:3px}
   .logo span{color:var(--accent)}
   .nav nav{margin-left:auto;display:flex;gap:18px;flex-wrap:wrap}
   .nav nav a{color:var(--muted);text-decoration:none;font-size:15px}
@@ -193,14 +195,14 @@
 
 <header class="site">
   <div class="wrap nav">
-    <a class="logo" href="./">Margin<span>.</span></a>
+    <a class="logo" href="./"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="10" fill="#0F766E"/><path d="M14 9h15l7 7v23H14z" fill="#F7F5F0"/><path d="M29 9l7 7h-7z" fill="#E9E2D0"/><rect x="35" y="18" width="6" height="6" rx="1" fill="#E07B39"/><rect x="35" y="26" width="6" height="6" rx="1" fill="#D9A441"/><rect x="35" y="34" width="6" height="5" rx="1" fill="#8FC1BB"/><path d="M18 22h10M18 27h10M18 32h6" stroke="#0F766E" stroke-width="2.4" stroke-linecap="round"/></svg>Indexium<span>.</span></a>
     <nav>
       <a href="#features">Features</a>
       <a href="#notebooks">Notebooks</a>
       <a href="#install">Install</a>
       <a href="#privacy">Privacy</a>
       <a href="#feedback">Feedback</a>
-      <a href="https://github.com/margin-reader/margin.opencode.v2">Source code</a>
+      <a href="https://github.com/indexium-reader/indexium">Source code</a>
     </nav>
   </div>
 </header>
@@ -209,12 +211,12 @@
   <div class="wrap hero">
     <div class="badge">Preview build · Android 5.1+ · Free &amp; open source (AGPL-3.0)</div>
     <h1>Read PDFs. Mark what matters.<br>Keep your notes in the margin.</h1>
-    <p class="tag">Margin is a fast, offline Android PDF reader for study. Highlight, annotate and
+    <p class="tag">Indexium is a fast, offline Android PDF reader for study. Highlight, annotate and
       draw in your books — your notes are saved into the PDF itself — and keep a study notebook
       open beside every book.</p>
     <div class="cta">
-      <a class="btn" href="https://github.com/margin-reader/margin.opencode.v2/releases">Download the preview APK</a>
-      <a class="btn ghost" href="https://github.com/margin-reader/margin.opencode.v2/releases">All releases</a>
+      <a class="btn" href="https://github.com/indexium-reader/indexium/releases">Download the preview APK</a>
+      <a class="btn ghost" href="https://github.com/indexium-reader/indexium/releases">All releases</a>
     </div>
     <p class="fine">No account · No ads · No tracking · No internet permission</p>
   </div>
@@ -266,7 +268,7 @@
 
   <section id="demo"><div class="wrap">
               <h2>Try a taster tour</h2>
-              <p class="sub">No install, no account — tap through eight moments in Margin. This is a miniature mock with a made-up book page, not a screenshot.</p>
+              <p class="sub">No install, no account — tap through eight moments in Indexium. This is a miniature mock with a made-up book page, not a screenshot.</p>
 
               <div class="demo-layout">
                 <div class="phone"><div class="screen">
@@ -459,7 +461,7 @@
                         <p><span class="hl-target" id="hlTarget8">Repeated practice strengthens recall far more than re-reading a page.</span></p>
                         <p>Short, regular sessions beat one long cram.</p>
                       </div>
-                      <a class="phonebtn" id="dlBtn" style="text-decoration:none;text-align:center" href="https://github.com/margin-reader/margin.opencode.v2/releases">Tour done — get Margin ↓</a>
+                      <a class="phonebtn" id="dlBtn" style="text-decoration:none;text-align:center" href="https://github.com/indexium-reader/indexium/releases">Tour done — get Indexium ↓</a>
                     </div>
                   </div>
 
@@ -486,7 +488,7 @@
   <section id="notebooks" style="background:var(--soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
     <div class="wrap">
       <h2>A notebook beside every book</h2>
-      <p class="sub">Margin's study notebooks sit next to your reading — floating, docked at the side,
+      <p class="sub">Indexium's study notebooks sit next to your reading — floating, docked at the side,
          or docked below the book on phones, where the page keeps its full width.</p>
       <div class="grid">
         <div class="card">
@@ -515,23 +517,23 @@
       <div class="steps">
         <div class="step">
           <h3>Download</h3>
-          <p>Get <code>Margin.apk</code> from the <a href="https://github.com/margin-reader/margin.opencode.v2/releases">latest preview release</a>.</p>
+          <p>Get <code>Indexium.apk</code> from the <a href="https://github.com/indexium-reader/indexium/releases">latest preview release</a>.</p>
         </div>
         <div class="step">
           <h3>Open it</h3>
           <p>Tap the file and allow installation if Android asks. Or open any PDF in Files and choose
-             <strong>Open with Margin</strong>.</p>
+             <strong>Open with Indexium</strong>.</p>
         </div>
         <div class="step">
           <h3>Tell us what you think</h3>
-          <p>It's a preview — <a href="https://github.com/margin-reader/margin.opencode.v2/issues">report what works and what doesn't</a>.
+          <p>It's a preview — <a href="https://github.com/indexium-reader/indexium/issues">report what works and what doesn't</a>.
              Feedback is what makes the next build better.</p>
         </div>
       </div>
       <br>
       <div class="notice">
         <strong>Preview status</strong>
-        <p>Margin 1.0.1 is a development preview, not a stable release: expect rough edges while the
+        <p>Indexium 1.0.1 is a development preview, not a stable release: expect rough edges while the
            combined preview workstreams are tested. Callout creation is temporarily hidden until its
            redesigned interaction is ready — existing callouts remain fully supported.</p>
       </div>
@@ -541,10 +543,10 @@
   <section id="feedback">
     <div class="wrap">
       <h2>Tell us what you think</h2>
-      <p class="sub">Margin is a preview — your feedback decides what the next build fixes. Write it below and press Send; no account needed. (Only what you type here is sent.)</p>
+      <p class="sub">Indexium is a preview — your feedback decides what the next build fixes. Write it below and press Send; no account needed. (Only what you type here is sent.)</p>
       <form action="https://docs.google.com/forms/d/e/1FAIpQLSeplV0Qj734UCas1hrDxy_EmbZYLxhmqFI7cH4o_anZjxFgHQ/formResponse" method="POST">
         <label for="fb-message">Your feedback</label>
-        <textarea id="fb-message" name="entry.105834575" required rows="5" placeholder="What happened, or what would you like? (Margin version &amp; device helps too)"></textarea>
+        <textarea id="fb-message" name="entry.105834575" required rows="5" placeholder="What happened, or what would you like? (Indexium version &amp; device helps too)"></textarea>
         <label for="fb-device">Device (optional)</label>
         <input id="fb-device" name="entry.261636055" type="text" autocomplete="off" placeholder="e.g. Samsung Galaxy M14">
         <label for="fb-android">Android version (optional)</label>
@@ -568,21 +570,21 @@
         <textarea id="fb-log" name="entry.2134712348" rows="8" placeholder="Paste relevant log lines only (last ~100) — remove passwords or anything personal first."></textarea>
         <button class="btn" type="submit">Send feedback</button>
       </form>
-      <p class="fine">Prefer a public thread? <a href="https://github.com/margin-reader/margin.opencode.v2/issues/new?title=Feedback%3A+&amp;labels=feedback&amp;body=%23%23%20Feedback%0A%0AWhat%20were%20you%20trying%20to%20do%3F%0A%0AWhat%20happened%2C%20or%20what%20would%20you%20like%3F%0A%0AMargin%20version%20%26%20device%3A%20">Open a GitHub issue instead</a> (needs a free GitHub account).</p>
+      <p class="fine">Prefer a public thread? <a href="https://github.com/indexium-reader/indexium/issues/new?title=Feedback%3A+&amp;labels=feedback&amp;body=%23%23%20Feedback%0A%0AWhat%20were%20you%20trying%20to%20do%3F%0A%0AWhat%20happened%2C%20or%20what%20would%20you%20like%3F%0A%0AMargin%20version%20%26%20device%3A%20">Open a GitHub issue instead</a> (needs a free GitHub account).</p>
     </div>
   </section>
 
   <section id="privacy">
     <div class="wrap">
       <h2>Private by design</h2>
-      <p class="sub">This page is also Margin's privacy policy — the short version:</p>
+      <p class="sub">This page is also Indexium's privacy policy — the short version:</p>
       <ul class="notes">
-        <li>Margin requests <strong>no internet permission</strong> — it cannot phone home.</li>
-        <li>Your PDFs, highlights and notebooks stay on your device. Nothing is uploaded, ever. Android backup of Margin is switched off, and files only leave the device when you share or export them yourself.</li>
+        <li>Indexium requests <strong>no internet permission</strong> — it cannot phone home.</li>
+        <li>Your PDFs, highlights and notebooks stay on your device. Nothing is uploaded, ever. Android backup of Indexium is switched off, and files only leave the device when you share or export them yourself.</li>
         <li>No account, no ads, no analytics, no tracking of any kind.</li>
-        <li>Margin asks only for storage access, so it can open your PDFs and save your notes into them.</li>
+        <li>Indexium asks only for storage access, so it can open your PDFs and save your notes into them.</li>
         <li>Sharing happens only when you tap Share — you choose the app and the file.</li>
-        <li>Only if you use the feedback form above: what you type there is sent to Google Forms when you press Send, and stored in the maintainer's Google account. The Margin app itself still uploads nothing.</li>
+        <li>Only if you use the feedback form above: what you type there is sent to Google Forms when you press Send, and stored in the maintainer's Google account. The Indexium app itself still uploads nothing.</li>
         <li>This website is served by GitHub Pages; GitHub's own logging applies to page views, as with any GitHub site.</li>
       </ul>
     </div>
@@ -591,13 +593,13 @@
   <section style="padding-top:0">
     <div class="wrap" style="text-align:center">
       <h2>Free software, forever</h2>
-      <p class="sub" style="margin-left:auto;margin-right:auto">Margin is released under the
-        <a href="https://github.com/margin-reader/margin.opencode.v2/blob/main/COPYING">AGPL-3.0 licence</a> —
+      <p class="sub" style="margin-left:auto;margin-right:auto">Indexium is released under the
+        <a href="https://github.com/indexium-reader/indexium/blob/main/COPYING">AGPL-3.0 licence</a> —
         free for personal use, and if you pass it on, its full source goes with it. Built on
         <a href="https://mupdf.com/">MuPDF 1.28.5</a> in Kotlin.</p>
       <div class="cta">
-        <a class="btn" href="https://github.com/margin-reader/margin.opencode.v2/releases">Download Margin preview</a>
-        <a class="btn ghost" href="https://github.com/margin-reader/margin.opencode.v2">View the source</a>
+        <a class="btn" href="https://github.com/indexium-reader/indexium/releases">Download Indexium preview</a>
+        <a class="btn ghost" href="https://github.com/indexium-reader/indexium">View the source</a>
       </div>
     </div>
   </section>
@@ -605,11 +607,11 @@
 
 <footer>
   <div class="wrap">
-    <div>Margin — PDF Reader &amp; Notes for Android · AGPL-3.0 · Preview builds on GitHub Releases</div>
+    <div>Indexium — PDF Reader &amp; Notes for Android · AGPL-3.0 · Preview builds on GitHub Releases</div>
     <nav>
-      <a href="https://github.com/margin-reader/margin.opencode.v2">Repo</a>
-      <a href="https://github.com/margin-reader/margin.opencode.v2/releases">Releases</a>
-      <a href="https://github.com/margin-reader/margin.opencode.v2/issues">Issues</a>
+      <a href="https://github.com/indexium-reader/indexium">Repo</a>
+      <a href="https://github.com/indexium-reader/indexium/releases">Releases</a>
+      <a href="https://github.com/indexium-reader/indexium/issues">Issues</a>
       <a href="./">Back to top</a>
     </nav>
   </div>
