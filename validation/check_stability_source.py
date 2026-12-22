@@ -483,15 +483,15 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn("notebookScrolled",s)
         self.assertNotIn("scrollToNotebooks",s)
         self.assertNotIn("restoreScrollY",s)
-        self.assertIn('"Default page colour"',s)
+        self.assertIn('"Page colour for new PDFs"',s)
         self.assertIn("Store.setDefaultColour(c, it)",s)
         self.assertIn("Store.largeFolderText(c)",s)
         self.assertNotIn("Long-press text:",s)
         # Reading is one card (no loose controls, no section header).
         r=s[s.index("private fun readingSection()"):s.index("private fun toolsSection()")]
         self.assertNotIn('header("',r)
-        self.assertIn('arrayOf("Horizontal", "Vertical")',r)
-        self.assertIn('"Default layout"',r)
+        self.assertIn('arrayOf("Horizontal (bottom)", "Vertical (right edge)")',r)
+        self.assertIn('"Layout for new PDFs"',r)
         # Side-margin annotation markers were removed entirely.
         self.assertNotIn("Annotation margin markers",r)
         self.assertNotIn("Store.setMarginMarkers(c, it)",r)
@@ -541,6 +541,32 @@ class StabilityChecks(unittest.TestCase):
         # Back behaviour: subpage -> Home, Home -> finish.
         self.assertIn("if (section != null) showHome() else finish()",s)
         self.assertIn("override fun onBackPressed()",s)
+
+    def test_settings_balance(self):
+        # SETTINGS_BALANCE_PLAN: minimalist navigation kept, information restored.
+        s=self.text("SettingsActivity.kt")
+        # Home rows are icon-led (label over summary).
+        self.assertIn("private fun navRow(label: String, summary: String, icon: Int",s)
+        for ic in ("ic_outline","ic_notebook","ic_settings","ic_library","ic_launcher"):
+            self.assertIn(ic,s)
+        self.assertIn('"Scan on" else "Scan off"',s)
+        # Restored labels/hints (§3.2).
+        self.assertIn('"App theme"',s)
+        self.assertIn("System follows your device light/dark setting.",s)
+        self.assertIn('arrayOf("Horizontal (bottom)", "Vertical (right edge)")',s)
+        self.assertIn('"Tool dock position"',s)
+        self.assertIn('"Layout for new PDFs"',s)
+        self.assertIn('"Page colour for new PDFs"',s)
+        self.assertIn('"Hide floating Notebook when touching main PDF"',s)
+        self.assertIn("A docked notebook always shows its",s)
+        self.assertIn("Pages prepared when a PDF first opens.",s)
+        self.assertIn('"Library display"',s)
+        # Tools overview counts line inside the Tools subpage.
+        t=s[s.index("private fun toolsSection()"):s.index("private fun librarySection()")]
+        self.assertIn("Long-press text: ",t)
+        self.assertIn("Empty space: ",t)
+        # Still no section headers / single scroll.
+        self.assertNotIn('header("',s)
 
     def test_annotation_colours_phase2(self):
         st=self.text("Store.kt")
@@ -726,11 +752,10 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn("android.permission.INTERNET",man)
 
     def test_about_and_developer_sections(self):
-        # Minimalist About (SETTINGS_MINIMALIST_PLAN §3.2b, superseding the old
-        # Developer section): one slim subpage — identity line, the rearranged
-        # byline sentence, then Feedback / Licence / Source code / Diagnostics.
-        # Website + Releases rows removed (D6); copy-version lives in the
-        # Feedback dialog; the legal text lives only in the licence dialog.
+        # Balanced About (SETTINGS_BALANCE_PLAN §3.3): identity line, the
+        # rearranged byline sentence, then Feedback / Licence / Source code /
+        # Website / Releases / Copy version & device info / Diagnostics.
+        # The legal text still lives only in the licence dialog.
         s=self.text("SettingsActivity.kt")
         self.assertNotIn("private fun developerSection()",s)
         self.assertNotIn('header("DEVELOPER")',s)
@@ -739,16 +764,17 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("An independent, free & open-source project (AGPL-3.0), built by a user, enthusiast and educator — for readers, students and teachers everywhere.",s)
         self.assertIn("by Faisol Kabir",s)
         self.assertNotIn('"Indexium Reader project by Faisol Kabir"',s)
-        # Source + licence URLs stay; website/releases rows are gone.
+        # Source/website/releases/licence URLs all present (balance restored
+        # the Website + Releases rows and the visible copy-version row).
         for u in ("https://github.com/indexium-reader/indexium\"",
+                  "https://indexium-reader.github.io/indexium/\"",
+                  "https://github.com/indexium-reader/indexium/releases",
                   "https://github.com/indexium-reader/indexium/blob/main/COPYING"):
             self.assertIn(u,s)
-        self.assertNotIn("https://indexium-reader.github.io/indexium/releases",s)
-        self.assertNotIn("indexium/releases",s)
-        self.assertNotIn('"Website"',s)
-        self.assertNotIn('"Releases"',s)
-        self.assertNotIn('"Copy version & device info"',s)
-        self.assertIn('"Copy version info"',s)
+        self.assertIn('"Website"',s)
+        self.assertIn('"Releases"',s)
+        self.assertIn('"Copy version & device info"',s)
+        self.assertNotIn('"Copy version info"',s)
         self.assertIn("copyDiagnostics()",s)
         self.assertIn("ClipboardManager",s)
         self.assertIn("openBrowser(",s)
@@ -762,7 +788,11 @@ class StabilityChecks(unittest.TestCase):
         about=s[s.index("private fun aboutSection()"):s.index("private fun versionNameCode()")]
         self.assertIn('"Feedback"',about)
         self.assertIn('"Source code"',about)
+        self.assertIn('"Website"',about)
+        self.assertIn('"Releases"',about)
+        self.assertIn('"Copy version & device info"',about)
         self.assertIn('"Diagnostics"',about)
+        self.assertIn("ic_view",about)
         self.assertIn("by Faisol Kabir",about)
         # About is shown larger: 48dp icon, 21sp name, 17sp rows (aboutRow).
         self.assertIn("Ui.dp(c, 48f), Ui.dp(c, 48f)",about)
@@ -827,7 +857,7 @@ class StabilityChecks(unittest.TestCase):
         # Minimalist Settings: no APPEARANCE header — the theme segment is
         # inline on Home under a plain "Theme" label.
         self.assertNotIn('"APPEARANCE"',s)
-        self.assertIn('"Theme"',s)
+        self.assertIn('"App theme"',s)
         self.assertIn('arrayOf("Light", "Dark", "System")',s)
         self.assertIn("Store.setThemeMode(c, it)",s)
         self.assertIn("recreate()",s)

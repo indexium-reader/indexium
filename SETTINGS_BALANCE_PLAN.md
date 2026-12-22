@@ -1,8 +1,10 @@
 # Settings — balance plan (minimalist went too far)
 
-> Status: **proposal only — not implemented.** Verified against the implemented
-> minimalist Settings in `indexium-work` (`fix/stability-diagnostics`,
-> `SettingsActivity.kt` after `916e327` + `f123181`).
+> Status: **implemented 2026-12-22** in `indexium-work` on
+> `fix/stability-diagnostics` (icon-led two-line Home rows, restored
+> labels/hints, Tools counts line, fuller About with Website/Releases/
+> Copy-version rows). Identity stays at the larger 48dp/21sp from the
+> font-size request (`faea9db`) rather than the planned 20sp.
 >
 > **One line:** keep the hub-and-spoke navigation (it fixed the crowding), but
 > restore the *information* minimalism stripped — icon-led two-line Home rows,
