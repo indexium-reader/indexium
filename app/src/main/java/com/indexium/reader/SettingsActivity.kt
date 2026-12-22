@@ -270,19 +270,26 @@ class SettingsActivity : Activity() {
 		ident.addView(ImageView(c).apply {
 			setImageResource(R.drawable.ic_launcher)
 			contentDescription = "Indexium app icon"
-		}, LinearLayout.LayoutParams(Ui.dp(c, 40f), Ui.dp(c, 40f)).apply { rightMargin = Ui.dp(c, 12f) })
+		}, LinearLayout.LayoutParams(Ui.dp(c, 48f), Ui.dp(c, 48f)).apply { rightMargin = Ui.dp(c, 12f) })
 		val tx = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		tx.addView(Ui.text(c, "Indexium", 18f, Ui.INK, Ui.SERIF))
-		tx.addView(Ui.text(c, (if (code > 0) "Version $v ($code)" else "Version $v") + " · by Faisol Kabir", 12.5f, Ui.MUTED))
+		tx.addView(Ui.text(c, "Indexium", 21f, Ui.INK, Ui.SERIF))
+		tx.addView(Ui.text(c, (if (code > 0) "Version $v ($code)" else "Version $v") + " · by Faisol Kabir", 14f, Ui.MUTED))
 		ident.addView(tx)
 		box.addView(ident)
-		box.addView(Ui.text(c, "An independent, free & open-source project (AGPL-3.0), built by a user, enthusiast and educator — for readers, students and teachers everywhere.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 4f), 0, Ui.dp(c, 8f)) })
-		box.addView(Sheets.row(c, R.drawable.ic_n_comment, "Feedback") { promptFeedbackBrowser() })
-		box.addView(Sheets.row(c, R.drawable.ic_doc, "Licence (GNU AGPL 3.0)") { showLicence() })
-		box.addView(Sheets.row(c, R.drawable.ic_link, "Source code") { openBrowser(SOURCE_URL) })
-		box.addView(Sheets.row(c, R.drawable.ic_doc, "Diagnostics") { showDiagnosticLog() })
+		box.addView(Ui.text(c, "An independent, free & open-source project (AGPL-3.0), built by a user, enthusiast and educator — for readers, students and teachers everywhere.", 14f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 4f), 0, Ui.dp(c, 10f)) })
+		box.addView(aboutRow(R.drawable.ic_n_comment, "Feedback") { promptFeedbackBrowser() })
+		box.addView(aboutRow(R.drawable.ic_doc, "Licence (GNU AGPL 3.0)") { showLicence() })
+		box.addView(aboutRow(R.drawable.ic_link, "Source code") { openBrowser(SOURCE_URL) })
+		box.addView(aboutRow(R.drawable.ic_doc, "Diagnostics") { showDiagnosticLog() })
 		return box
 	}
+
+	/** An About row with larger label text than the standard Sheets row. */
+	private fun aboutRow(icon: Int, label: String, run: () -> Unit): View =
+		Sheets.row(this, icon, label, run).also { v ->
+			((v as? LinearLayout)?.getChildAt(1) as? TextView)?.textSize = 17f
+			v.minimumHeight = Ui.dp(this, 56f)
+		}
 
 	private fun showDiagnosticLog() {
 		val log = AppDiagnostics.read(this)

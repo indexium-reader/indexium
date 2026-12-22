@@ -764,6 +764,11 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Source code"',about)
         self.assertIn('"Diagnostics"',about)
         self.assertIn("by Faisol Kabir",about)
+        # About is shown larger: 48dp icon, 21sp name, 17sp rows (aboutRow).
+        self.assertIn("Ui.dp(c, 48f), Ui.dp(c, 48f)",about)
+        self.assertIn('Ui.text(c, "Indexium", 21f',about)
+        self.assertIn("private fun aboutRow(",s)
+        self.assertIn("textSize = 17f",s)
         # Still offline: no INTERNET permission was added for any link.
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
         self.assertNotIn("android.permission.INTERNET",man)
