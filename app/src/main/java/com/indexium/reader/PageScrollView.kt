@@ -699,6 +699,9 @@ class PageScrollView(ctx: Context) : View(ctx) {
 
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
 		super.onSizeChanged(w, h, oldw, oldh)
+		// Fit-width state (zoom == 1) re-fits cleanly at the new width; a manual pinch zoom is kept
+		// (relayout preserves the page/anchor and clamp() keeps both page edges reachable by pan).
+		if (oldw > 0 && w != oldw && zoom <= 1.02f) zoom = 1f
 		relayout()
 	}
 

@@ -104,7 +104,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		var book: Book? = Store.findByUri(this@ReaderActivity, uri.toString())
 		var engine: PdfEngine? = null
 		var opened = false
-		/** Opened via an incoming VIEW intent and not already in the Library: read-only guest (no persistable grants, not saved as a tab). */
+		/** Opened via an incoming VIEW intent and not already in the Library: recorded in Recent like any open, but not saved as a tab (its grant may not persist). */
 		var fromView = false
 		var error: String? = null
 		var parked: PageScrollView.Parked? = null
@@ -249,6 +249,15 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private var lastSideTab = P_CONTENTS
 	private var searchBox: EditText? = null
 	private var searchStatus: TextView? = null
+	private var searchSpin: android.widget.ProgressBar? = null
+	private val searchDebounce = Runnable { val d = cur; val q = searchBox?.text?.toString(); if (d != null && q != null && q.trim() != d.query) runSearch(q, false) }
+	private var lastAddedDoc: Doc? = null
+	private var lastAddedPage = 0
+	private var lastAddedId = 0
+	private var saveBanner: LinearLayout? = null
+	private var saveBannerText: TextView? = null
+	private var saveBannerDoc: Doc? = null
+	private var nbBubble: TextView? = null
 	private var hitsAdapter: BaseAdapter? = null
 	private var notesFilter = 0
 	private var tagList: List<Store.Tag> = emptyList()
@@ -456,12 +465,12 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			isClickable = true
 			setOnClickListener { goToDialog() }
 		}
-		titleView = Ui.text(c, "", 16f, Ui.INK, Ui.SANS_MEDIUM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.MIDDLE }
-		subView = Ui.text(c, "", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 3f), 0, 0); setSingleLine() }
+		titleView = Ui.text(c, "", 16f, Ui.INK, Ui.SANS_MEDIUM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
+		subView = Ui.text(c, "", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 3f), 0, 0); setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
 		titles.addView(titleView)
 		titles.addView(subView)
 		top.addView(titles, Ui.lp(0, Ui.WRAP, 1f))
-		nbOriginalBtn = Ui.text(c, "Original PDF", 13f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
+		nbOriginalBtn = Ui.text(c, if (c.resources.displayMetrics.widthPixels < Ui.dp(c, 480f)) "⇄" else "Original PDF", 13f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
 			gravity = Gravity.CENTER
 			setPadding(Ui.dp(c, 12f), Ui.dp(c, 8f), Ui.dp(c, 12f), Ui.dp(c, 8f))
 			background = Ui.ripple(Ui.round(Ui.ACCENT_SOFT, Ui.dpf(c, 18f)), Ui.dpf(c, 18f))
@@ -495,6 +504,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		bottomBar = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.PANEL) }
 		bottomBar.addView(Ui.line(c))
 		slider = PageSlider(c)
+		slider.chapterLabel = { p -> cur?.outline?.lastOrNull { it.page in 0..p }?.title }
 		slider.listener = this
 		bottomBar.addView(slider, Ui.lp(Ui.MATCH, Ui.dp(c, sliderRowDp())))
 		toolStrip = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; visibility = View.GONE; minimumHeight = Ui.dp(c, 48f) }
@@ -524,7 +534,22 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		for (t in panelTabs) ptabs.addView(t)
 		ptabs.addView(View(c), Ui.lp(0, 1, 1f))
 		ptabs.addView(Ui.icon(c, R.drawable.ic_close) { closePanel() })
-		panel.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(ptabs) }, Ui.lp(Ui.MATCH, Ui.WRAP))
+		// Swipe-down handle (U5): drag the panel sheet down to dismiss it.
+		val panelHandle = FrameLayout(c).apply {
+			setPadding(0, Ui.dp(c, 6f), 0, Ui.dp(c, 4f))
+			addView(View(c).apply { background = Ui.round(Ui.LINE, Ui.dpf(c, 2f)) }, FrameLayout.LayoutParams(Ui.dp(c, 36f), Ui.dp(c, 4f), Gravity.CENTER))
+			var dy0 = 0f
+			setOnTouchListener { _, ev ->
+				when (ev.actionMasked) {
+					android.view.MotionEvent.ACTION_DOWN -> { dy0 = ev.rawY; true }
+					android.view.MotionEvent.ACTION_MOVE -> ev.rawY - dy0 > Ui.dp(c, 70f)
+					android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { if (ev.rawY - dy0 > Ui.dp(c, 70f)) closePanel(); true }
+					else -> true
+				}
+			}
+		}
+		panel.addView(panelHandle, 0, Ui.lp(Ui.MATCH, Ui.WRAP))
+		panel.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(ptabs) }, Ui.lp(Ui.MATCH, Ui.WRAP))
 		panel.addView(Ui.line(c))
 		panelBody = FrameLayout(c)
 		panel.addView(panelBody, Ui.lp(Ui.MATCH, 0, 1f))
@@ -592,8 +617,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			visibility = View.GONE
 			isClickable = true
 			addView(editorTitle)
-			addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(editorTools) }, Ui.lp(Ui.MATCH, Ui.WRAP))
 			addView(editorExtra, Ui.lp(Ui.MATCH, Ui.WRAP))
+			addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(editorTools) }, Ui.lp(Ui.MATCH, Ui.WRAP))
 			addView(editorText, Ui.lp(Ui.MATCH, Ui.WRAP))
 			addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(editorPics); setPadding(0, Ui.dp(c, 8f), 0, 0) }, Ui.lp(Ui.MATCH, Ui.WRAP))
 			addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(editorLinks); setPadding(0, Ui.dp(c, 6f), 0, 0) }, Ui.lp(Ui.MATCH, Ui.WRAP))
@@ -623,6 +648,27 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		root.addView(undoBar, FrameLayout.LayoutParams(Ui.WRAP, Ui.dp(c, 44f), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
 
+		// Non-modal save-failure banner (U1): Retry / Save a copy / Later, above the bottom bar.
+		fun bannerAct(label: String, colour: Int, run: () -> Unit): View = Ui.text(c, label, 13f, colour, Ui.SANS_MEDIUM).apply {
+			setPadding(Ui.dp(c, 10f), Ui.dp(c, 10f), Ui.dp(c, 10f), Ui.dp(c, 10f))
+			background = Ui.ripple(null, Ui.dpf(c, 14f)); isClickable = true
+			setOnClickListener { run() }
+		}
+		val bannerView = LinearLayout(c).apply {
+			orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+			background = Ui.round(Ui.DARK_BAR, Ui.dpf(c, 18f)); elevation = Ui.dpf(c, 4f)
+			setPadding(Ui.dp(c, 16f), Ui.dp(c, 8f), Ui.dp(c, 8f), Ui.dp(c, 8f))
+			visibility = View.GONE
+			val txt = Ui.text(c, "", 12.5f, Color.WHITE).apply { maxLines = 3 }
+			saveBannerText = txt
+			addView(txt, Ui.lp(0, Ui.WRAP, 1f))
+			addView(bannerAct("Retry", 0xFF7FD8CF.toInt()) { val d = saveBannerDoc; hideSaveBanner(); if (d != null) saveDoc(d, force = true) })
+			addView(bannerAct("Save a copy", Color.WHITE) { val d = saveBannerDoc; hideSaveBanner(); if (d != null && d === cur) saveCopy() })
+			addView(bannerAct("Later", 0xFFB9B2A4.toInt()) { hideSaveBanner() })
+		}
+		saveBanner = bannerView
+		root.addView(bannerView, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { leftMargin = Ui.dp(c, 12f); rightMargin = Ui.dp(c, 12f); bottomMargin = Ui.dp(c, 8f) })
+
 		setContentView(root)
 		window.statusBarColor = Ui.PANEL
 	}
@@ -638,8 +684,9 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun panelWidth(): Int {
 		val w = resources.displayMetrics.widthPixels
-		// Phones (portrait especially) get a narrower panel so most of the page stays visible.
-		return if (w < Ui.dp(this, 480f)) minOf(Ui.dp(this, 300f), (w * 0.8f).toInt())
+		// Phones (<480dp) get a full-screen panel sheet over the page (page/scroll preserved underneath);
+		// larger screens keep the side panel beside the pages.
+		return if (w < Ui.dp(this, 480f)) w
 		else minOf(Ui.dp(this, 380f), (w * 0.92f).toInt())
 	}
 	private fun panelOccupiedWidth() = if (::panel.isInitialized && panel.visibility == View.VISIBLE) panel.layoutParams.width else 0
@@ -680,6 +727,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (cur === d && d.engine != null) return
 		closePopup()
 		hideSelBar()
+		hideSaveBanner()
 		closeEditor(true)
 		val old = cur
 		if (old != null && old !== d) {
@@ -875,10 +923,17 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	/* ---------- opening a tab's PDF ---------- */
 
 	private fun startOpen(d: Doc) {
-		val u = d.uri
+		val origUri = d.uri
+		// VIEW guests (N1): open a private writable working copy instead of the read-only,
+		// temporary VIEW grant, so annotations save and the tab stays openable after the grant expires.
+		val workUri = if (origUri.scheme == "content") try {
+			if (d.fromView) Files.workingCopy(this, origUri) else Files.existingWorkingCopy(this, origUri)
+		} catch (_: Throwable) { null } else null
+		val u = workUri ?: origUri
 		AppDiagnostics.log(this, "PDF OPEN REQUEST: ${d.title} (scheme=${u.scheme ?: "unknown"})")
 		val meta = try {
-			if (!d.fromView) Files.keepAccess(this, u)
+			// Best-effort persistable grant for every open, VIEW guests included (no-op if the provider won't allow it).
+			Files.keepAccess(this, origUri)
 			when (u.scheme) {
 				"file" -> {
 					val file = java.io.File(u.path ?: "")
@@ -898,11 +953,17 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			if (d === cur) showLoading(d)
 			return
 		}
-		val key = Files.key(meta)
-		val b = Store.find(this, key) ?: Store.findByUri(this, u.toString()) ?: Book(key, u.toString(), meta.name, meta.size)
-		b.key = key; b.uri = u.toString(); b.name = meta.name; b.size = meta.size
-		if (!d.fromView) b.opened = System.currentTimeMillis()
-		if (!d.fromView) Store.put(this, b)
+		// Identity (key/name/uri) always refers to the ORIGINAL file, even when the engine opens the working copy.
+		val idMeta = if (workUri != null) (try { Files.meta(this, origUri) } catch (_: Throwable) { null }) ?: meta else meta
+		val key = d.book?.key ?: Files.key(idMeta)
+		val b = Store.find(this, key) ?: Store.findByUri(this, origUri.toString()) ?: Book(key, origUri.toString(), idMeta.name, idMeta.size)
+		b.key = key
+		if (workUri == null) { b.uri = u.toString(); b.name = meta.name; b.size = meta.size }
+		else if (d.book == null) { b.name = idMeta.name; b.size = idMeta.size }
+		// Record every open (VIEW guests too) so it appears in Recent / the "+" recents menu;
+		// guest tabs stay out of the saved-tab list (saveTabs excludes fromView docs).
+		b.opened = System.currentTimeMillis()
+		Store.put(this, b)
 		d.book = b
 		d.error = null
 		val e = PdfEngine(applicationContext)
@@ -954,6 +1015,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val b = d.book ?: return
 		titleView.text = d.title
 		pages.setPageColour(colourOf(d))
+		applyBookOrientation(d)
 		applyColourToBars()
 		slider.count = e.pageCount
 		slider.page = b.page
@@ -972,7 +1034,20 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		updateSub()
 	}
 
-	private fun colourOf(d: Doc?) = d?.book?.colour?.takeIf { it >= 0 } ?: Store.defaultColour(this)
+	private fun colourOf(d: Doc?) = d?.book?.colour?.takeIf { it >= 0 }
+		?: if (Store.followThemeColour(this)) (if (Ui.isDark(this)) Store.NIGHT else Store.DAY) else Store.defaultColour(this)
+
+	private fun orientKey(d: Doc) = d.book?.key ?: d.uri.toString()
+
+	/** Restores this book's remembered orientation when per-book orientation is on (U11). */
+	private fun applyBookOrientation(d: Doc) {
+		if (!Store.orientPerBook(this)) return
+		requestedOrientation = when (Store.bookOrientation(this, orientKey(d))) {
+			android.content.res.Configuration.ORIENTATION_PORTRAIT -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+			android.content.res.Configuration.ORIENTATION_LANDSCAPE -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+			else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+		}
+	}
 
 	/** A damaged PDF (MuPDF repaired it while opening): never rewrite the user's file on a mere open —
 	 *  offer to save a repaired copy instead (repairedNotice), which needs an explicit yes. */
@@ -990,7 +1065,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	}
 
 	private fun saveCopy() {
-		val name = Files.prettyName(cur?.book?.name ?: "Document") + " (copy).pdf"
+		val d = cur
+		val name = Files.prettyName(d?.book?.name ?: d?.title ?: "Document") + (if (d?.noteCounts?.any { it > 0 } == true) " (annotated).pdf" else " (copy).pdf")
 		val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, name)
 		try { startActivityForResult(i, REQ_SAVE_COPY) } catch (t: Throwable) { toast("No app can save files here") }
 	}
@@ -1134,7 +1210,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		fun finish(err: String?) {
 			d.saving = false; d.saveAgain = false; d.compactSaveAgain = false
 			val waiters = d.saveWaiters.toList(); d.saveWaiters.clear()
-			if (err == null) { d.savedOnce = true; d.saveProblemShown = false }
+			if (err == null) { d.savedOnce = true; d.saveProblemShown = false; if (saveBannerDoc === d) hideSaveBanner() }
 			if (!destroying) {
 				if (err != null && !d.saveProblemShown) {
 					d.saveProblemShown = true
@@ -1176,7 +1252,19 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		drain()
 	}
 
+	private fun hideSaveBanner() { saveBanner?.visibility = View.GONE }
+
 	private fun saveProblem(d: Doc, err: String) {
+		// Non-modal banner (U1): annotating keeps flowing; Retry / Save a copy / Later at the bottom.
+		// The full error stays in More → Open log.
+		val b = saveBanner; val t = saveBannerText
+		if (b != null && t != null) {
+			saveBannerDoc = d
+			t.text = "Couldn't save into “" + d.title + "”. Your notes are safe here — retry, or save a copy."
+			b.visibility = View.VISIBLE
+			b.translationY = -(if (barsShown) bottomBar.height.toFloat() else 0f) - Ui.dpf(this, 10f)
+			return
+		}
 		AlertDialog.Builder(this, Ui.dialogStyle(this))
 			.setTitle("Can't save into “" + d.title + "”")
 			.setMessage("Android didn't let Indexium write to this file ($err).\n\nIf you opened it with an older version of Indexium, open it again with Open PDF (that gives permission to save). Or save your notes in a copy.")
@@ -1496,6 +1584,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		view?.pageEdited(page, list)
 		d.thumbRevision++; d.pageThumbs.remove(page)
 		markDirty(d)
+		if (newId != 0) { lastAddedDoc = d; lastAddedPage = page; lastAddedId = newId }
 		d.notes = null
 		if (d === cur && panel.visibility == View.VISIBLE && panelTab in setOf(P_NOTES, P_PAGES)) showPanelTab(panelTab)
 		d.engine?.notesOnPage(page) { c ->
@@ -1528,6 +1617,23 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		undoBar.visibility = View.GONE
 		pages.clearSelection()
 		e.undo(redo) { ok ->
+			if (!ok && !redo && lastAddedDoc === d && lastAddedId != 0) {
+				// The engine undo stack is cleared by the autosave attempt that follows each edit,
+				// so a later Undo (e.g. from More) finds nothing. Fall back to deleting the
+				// annotation we last added — the same path the snackbar Undo takes while it lasts.
+				val pg = lastAddedPage; val aid = lastAddedId; lastAddedDoc = null; lastAddedId = 0
+				e.deleteAnnots(pg, listOf(aid)) { list2, _ ->
+					if (list2 == null) { toast("Nothing to undo"); return@deleteAnnots }
+					if (d === cur) pages.refreshAll()
+					d.thumbRevision++; d.pageThumbs.evictAll()
+					markDirty(d)
+					d.notes = null
+					rescanNotes(d)
+					if (d === cur && panel.visibility == View.VISIBLE && panelTab == P_NOTES) showPanelTab(P_NOTES)
+					showUndo("Undone", true)
+				}
+				return@undo
+			}
 			if (!ok) { toast(if (redo) "Nothing to redo" else "Nothing to undo"); return@undo }
 			if (d === cur) pages.refreshAll()
 			d.thumbRevision++; d.pageThumbs.evictAll()
@@ -1925,10 +2031,31 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				}
 				row.addView(sep())
 				if ("undo" !in dockIds) row.addView(stripIcon(R.drawable.ic_undo, false) { undo(false) })
+				if ("undo" !in dockIds) row.addView(stripIcon(R.drawable.ic_undo, false) { undo(true) }.apply { scaleX = -1f; contentDescription = "Redo" })
 			}
 		}
-		row.addView(stripIcon(R.drawable.ic_close, false) { setTool(Tool.NONE) })
-		toolStrip.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP))
+		val closeBtn = stripIcon(R.drawable.ic_close, false) { setTool(Tool.NONE) }
+		// Compact (phone) strips: prompt moves above the row and the close button is pinned outside the
+		// scrollable row, so the colour dots (incl. Custom +) and the ✕ are always visible/reachable.
+		if (resources.displayMetrics.widthPixels < Ui.dp(c, 480f)) {
+			var prompt: View? = null
+			if ((tool == Tool.NOTE || tool == Tool.PLACE || tool == Tool.SELECT) && row.childCount > 0) {
+				prompt = row.getChildAt(0); row.removeView(prompt)
+			}
+			val content = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+			if (prompt != null) {
+				prompt.setPadding(Ui.dp(c, 8f), Ui.dp(c, 2f), Ui.dp(c, 8f), Ui.dp(c, 2f))
+				content.addView(prompt, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+			}
+			val mid = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+			mid.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(row) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+			mid.addView(closeBtn, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = Ui.dp(c, 8f) })
+			content.addView(mid, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+			toolStrip.addView(content, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+		} else {
+			row.addView(closeBtn)
+			toolStrip.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(row) }, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP))
+		}
 	}
 
 	private fun styleChip(st: Store.PenStyle, all: MutableList<Store.PenStyle>): View {
@@ -3490,6 +3617,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			editorTools.addView(toolText("⇤", false) { curEdit().indentBullet(false) }.apply { textSize = 20f })
 			editorTools.addView(toolText("⇥", false) { curEdit().indentBullet(true) }.apply { textSize = 20f })
 		}
+		if (kind == Obj.TEXTBOX) editorTools.addView(toolText("✓ Done", true) { closeEditor(true) })
 		editorTools.addView(sep())
 		if (kind != Obj.TYPEWRITER) {
 			editorTools.addView(stripIcon(R.drawable.ic_image, false) { pictureSource(editorTools) { bm -> edNewPics.add(bm); fillEditorAttach(); inlineChanged() } })
@@ -4142,7 +4270,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		tagList = Store.tags(c)
 		val used = d.notes?.mapNotNull { it.annot.obj?.tag?.takeIf { t -> t.isNotEmpty() } }?.toSet() ?: emptySet()
 		for ((k, tg) in tagList.withIndex()) if (tg.name in used || notesFilter == 100 + k) chips.addView(chip(tg.name, tg.colour, 100 + k))
-		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(chips) })
 		// Actions.
 		val acts = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.dp(c, 20f), 0, Ui.dp(c, 8f), 0) }
 		val status = Ui.text(c, "", 12.5f, Ui.MUTED)
@@ -4289,7 +4417,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			if (!pagesSelecting) pageSelection.clear()
 			showPanelTab(P_PAGES)
 		}
-		head.addView(seg, LinearLayout.LayoutParams(Ui.dp(c, 168f), Ui.WRAP).apply { rightMargin = Ui.dp(c, 8f) })
+		head.addView(seg, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.dp(c, 8f) })
 		head.addView(headCount)
 		box.addView(head)
 
@@ -4352,11 +4480,14 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 2f))
 			}
 			chBox.addView(Ui.text(c, title + " · pp. " + (first + 1) + "–" + (last + 1), 12.5f, Ui.MUTED, Ui.SANS_MEDIUM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-			val chBtns = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 4f), 0, 0) }
+			// Compact (phone sheet): buttons stack full-width so "Extract chapter…" can never clip off the panel edge.
+			val compactPanel = resources.displayMetrics.widthPixels < Ui.dp(c, 480f)
+			val chBtns = LinearLayout(c).apply { orientation = if (compactPanel) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 4f), 0, 0) }
 			fun chAct(label: String, click: () -> Unit) {
 				chBtns.addView(Ui.button(c, label, false) { click() }.apply {
 					setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0)
-					layoutParams = LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
+					layoutParams = if (compactPanel) LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) }
+					else LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
 				})
 			}
 			// Preset only: selects the CURRENT chapter (range above). Extracting any chapter is the picker below.
@@ -4367,7 +4498,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			}
 			chAct("Extract chapter…") { showChapterPicker(d) }
 			chAct("Notebook…") { showPageTargetPopup("notebook", d.uri, pagesOfChapter) }
-			chBox.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(chBtns) })
+			if (compactPanel) chBox.addView(chBtns, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+			else chBox.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(chBtns) })
 			box.addView(chBox)
 		}
 		box.addView(Ui.text(c, if (isNotebookDoc) "Notebook pages: tick to extract, delete or paste; long-press a tile and drag to reorder. The book it belongs to stays untouched."
@@ -4375,7 +4507,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 		// Action row (rebuilt by refreshHead as the selection/clipboard changes).
 		val actions = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 10f)) }
-		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(actions) })
+		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(actions) })
 
 		val grid = GridView(c).apply {
 			numColumns = GridView.AUTO_FIT
@@ -4908,14 +5040,32 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			setText(d.query)
 			setSelection(text.length)
 			setOnEditorActionListener { _, action, ev ->
-				if (action == EditorInfo.IME_ACTION_SEARCH || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { runSearch(text.toString()); true } else false
+				if (action == EditorInfo.IME_ACTION_SEARCH || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { main.removeCallbacks(searchDebounce); runSearch(text.toString(), true); true } else false
 			}
 		}
 		searchBox = e
+		// Live search (N4): debounce typing into runSearch (which keeps the keyboard up) instead
+		// of waiting for the IME Search action; the spinner + status text show progress.
+		e.addTextChangedListener(object : android.text.TextWatcher {
+			override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+			override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+			override fun afterTextChanged(s: android.text.Editable?) {
+				main.removeCallbacks(searchDebounce)
+				main.postDelayed(searchDebounce, 450)
+			}
+		})
 		box.addView(e, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { setMargins(Ui.dp(c, 16f), Ui.dp(c, 14f), Ui.dp(c, 16f), Ui.dp(c, 6f)) })
 		val status = Ui.text(c, if (d.hits.isEmpty()) "" else d.hits.size.toString() + " results", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 20f), Ui.dp(c, 4f), Ui.dp(c, 20f), Ui.dp(c, 8f)) }
 		searchStatus = status
-		box.addView(status)
+		val srow = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+		srow.addView(status, Ui.lp(0, Ui.WRAP, 1f))
+		val spin = android.widget.ProgressBar(c).apply {
+			visibility = View.GONE
+			layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 22f), Ui.dp(c, 22f)).apply { rightMargin = Ui.dp(c, 16f) }
+		}
+		searchSpin = spin
+		srow.addView(spin)
+		box.addView(srow)
 		val lv = ListView(c).apply { divider = null; selector = Ui.ripple(null) }
 		val ad = object : BaseAdapter() {
 			override fun getCount() = d.hits.size
@@ -4961,7 +5111,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		return sp
 	}
 
-	private fun runSearch(q0: String) {
+	private fun runSearch(q0: String, hideKb: Boolean = true) {
 		val d = cur ?: return
 		val e = d.engine ?: return
 		val q = q0.trim()
@@ -4972,14 +5122,15 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		slider.setHits(BooleanArray(0))
 		d.query = q
 		searchBox?.let { if (it.text.toString() != q) it.setText(q) }
-		hideKeyboard()
-		if (q.isEmpty()) { searchStatus?.text = ""; return }
+		if (hideKb) hideKeyboard()
+		if (q.isEmpty()) { searchStatus?.text = ""; searchSpin?.visibility = View.GONE; return }
 		searchStatus?.text = "Searching…"
+		searchSpin?.visibility = View.VISIBLE
 		val from = pages.page
 		d.token = e.search(q, from,
 			{ h -> d.hits.add(h); if (cur === d) { hitsAdapter?.notifyDataSetChanged(); if (d.hits.size % 20 == 1) slider.setHits(sliderHits(d)) } },
 			{ done, n -> if (cur === d) searchStatus?.text = "Searching… " + done + " / " + n + " pages · " + d.hits.size + " found" },
-			{ found -> if (cur === d) { slider.setHits(sliderHits(d)); searchStatus?.text = if (found == 0) "No results" else found.toString() + (if (found == 1) " result" else " results") + " (from page " + (from + 1) + ")" } })
+			{ found -> searchSpin?.visibility = View.GONE; if (cur === d) { slider.setHits(sliderHits(d)); searchStatus?.text = if (found == 0) "No results" else found.toString() + (if (found == 1) " result" else " results") + " (from page " + (from + 1) + ")" } })
 	}
 
 	private fun hideKeyboard() {
@@ -5162,12 +5313,20 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			box.addView(bigRow(R.drawable.ic_outline, "Open log") { run { Sheets.textDialog(c, "Open log", d.engine?.logText() ?: "") } })
 		}
 		box.addView(Ui.line(c))
-		val closes = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 12f), 0, 0) }
-		closes.addView(bigButton("Close PDF", false) { run { cur?.let { closeTab(it) } } }, Ui.lp(0, Ui.WRAP, 1f))
-		closes.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
-		closes.addView(bigButton("Close all tabs", false) { run { closeAllTabs() } }, Ui.lp(0, Ui.WRAP, 1f))
-		closes.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
-		closes.addView(bigButton("Close Indexium", true) { run { closeIndexium() } }, Ui.lp(0, Ui.WRAP, 1f))
+		// Compact (phone) sheets stack the close actions full-width with bottom padding instead of squeezing three across.
+		val compactSheet = resources.displayMetrics.widthPixels < Ui.dp(c, 480f)
+		val closes = LinearLayout(c).apply { orientation = if (compactSheet) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 16f)) }
+		if (compactSheet) {
+			closes.addView(bigButton("Close PDF", false) { run { cur?.let { closeTab(it) } } }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) })
+			closes.addView(bigButton("Close all tabs", false) { run { closeAllTabs() } }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) })
+			closes.addView(bigButton("Close Indexium", true) { run { closeIndexium() } }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+		} else {
+			closes.addView(bigButton("Close PDF", false) { run { cur?.let { closeTab(it) } } }, Ui.lp(0, Ui.WRAP, 1f))
+			closes.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
+			closes.addView(bigButton("Close all tabs", false) { run { closeAllTabs() } }, Ui.lp(0, Ui.WRAP, 1f))
+			closes.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
+			closes.addView(bigButton("Close Indexium", true) { run { closeIndexium() } }, Ui.lp(0, Ui.WRAP, 1f))
+		}
 		box.addView(closes)
 		val sv = ScrollView(c).apply { addView(box) }
 		dlg = Sheets.bottom(this, "More", sv)
@@ -5392,7 +5551,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		chip.addView(ImageView(c).apply { setImageResource(R.drawable.ic_notebook); imageTintList = ColorStateList.valueOf(NOTE_COLOUR) },
 			LinearLayout.LayoutParams(Ui.dp(c, 20f), Ui.dp(c, 20f)).apply { rightMargin = Ui.dp(c, 8f) })
-		nbChipName = Ui.text(c, "Notebook", 15f, Ui.INK, Ui.SANS_MEDIUM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = Ui.dp(c, 170f) }
+		nbChipName = Ui.text(c, "Notebook", 15f, Ui.INK, Ui.SANS_MEDIUM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = Ui.dp(c, if (c.resources.displayMetrics.widthPixels < Ui.dp(c, 480f)) 96f else 170f) }
 		chip.addView(nbChipName, Ui.lp(Ui.WRAP, Ui.WRAP))
 		chip.addView(Ui.text(c, "▾", 13f, Ui.ACCENT, Ui.SANS_MEDIUM).apply { setPadding(Ui.dp(c, 6f), 0, 0, 0) })
 		noteHead.addView(chip, Ui.lp(Ui.WRAP, Ui.WRAP))
@@ -5400,6 +5559,13 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		nbPlaceBtn = Ui.icon(c, placeIconRes(notePlace), Ui.INK, 44f, placeDesc(notePlace)) { applyNotebookPlacement(nextNotebookPlacement()) }
 		nbPlaceBtn.setOnLongClickListener { v -> showPlacementPicker(v); true }
 		noteHead.addView(nbPlaceBtn)
+		val nbMinBtn = Ui.text(c, "▬", 14f, Ui.INK).apply {
+			gravity = Gravity.CENTER; minimumWidth = Ui.dp(c, 44f); minimumHeight = Ui.dp(c, 44f)
+			contentDescription = "Minimize notebook"; isClickable = true
+			background = Ui.ripple(null, Ui.dpf(c, 22f))
+			setOnClickListener { noteBox.visibility = View.GONE; nbBubble?.visibility = View.VISIBLE }
+		}
+		noteHead.addView(nbMinBtn)
 		nbHideBtn = Ui.icon(c, R.drawable.ic_chev_d, Ui.INK, 44f, "Hide notebook") { hideNotebook() }
 		noteHead.addView(nbHideBtn)
 		noteHead.addView(Ui.icon(c, R.drawable.ic_close, Ui.INK, 44f, "Close notebook") { closeNotebook() })
@@ -5524,8 +5690,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			when (ev.actionMasked) {
 				android.view.MotionEvent.ACTION_DOWN -> { sx = ev.rawX; sy = ev.rawY; sw = noteBox.width; sh = noteBox.height }
 				android.view.MotionEvent.ACTION_MOVE -> {
-					val w = (sw + ev.rawX - sx).coerceIn(minOf(Ui.dpf(c, 240f), root.width.toFloat()), root.width.toFloat())
-					val h = (sh + ev.rawY - sy).coerceIn(minOf(Ui.dpf(c, 200f), root.height.toFloat()), root.height.toFloat())
+					// Never let the floating window (header/footer included) grow past the window edge.
+					val maxW = (root.width - (if (floatX.isNaN()) 0f else floatX) - Ui.dpf(c, 12f)).coerceAtLeast(minOf(Ui.dpf(c, 240f), root.width.toFloat()))
+					val maxH = (root.height - (if (floatY.isNaN()) 0f else floatY) - Ui.dpf(c, 12f)).coerceAtLeast(minOf(Ui.dpf(c, 200f), root.height.toFloat()))
+					val w = (sw + ev.rawX - sx).coerceIn(minOf(Ui.dpf(c, 240f), root.width.toFloat()), maxW)
+					val h = (sh + ev.rawY - sy).coerceIn(minOf(Ui.dpf(c, 200f), root.height.toFloat()), maxH)
 					Store.setFloatSize(c, w / maxOf(1, root.width), h / maxOf(1, root.height))
 					placeNotebookPane()
 				}
@@ -5537,6 +5706,15 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		noteBox.addView(grip, Ui.lp(Ui.dp(c, 14f), Ui.MATCH))
 		noteBox.addView(col, Ui.lp(0, Ui.MATCH, 1f))
 		root.addView(noteBox, FrameLayout.LayoutParams(Ui.dp(c, 320f), Ui.MATCH, Gravity.END))
+		// Minimized-notebook bubble (U7): tap to bring the notebook pane back.
+		val bub = Ui.text(c, "▤ Notebook", 13f, Color.WHITE, Ui.SANS_MEDIUM).apply {
+			background = Ui.round(Ui.ACCENT_FILL, Ui.dpf(c, 20f)); elevation = Ui.dpf(c, 4f)
+			setPadding(Ui.dp(c, 14f), Ui.dp(c, 10f), Ui.dp(c, 14f), Ui.dp(c, 10f))
+			visibility = View.GONE; isClickable = true; contentDescription = "Show notebook"
+			setOnClickListener { visibility = View.GONE; showNotebookPane() }
+		}
+		nbBubble = bub
+		root.addView(bub, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.BOTTOM or Gravity.END).apply { rightMargin = Ui.dp(c, 14f); bottomMargin = Ui.dp(c, 76f) })
 	}
 
 	/** Puts the notebook over the book (floating), beside it (docked right), or below it (docked bottom), between the top and bottom bars. Docked modes reflow the book area; they never cover it. */
@@ -5642,6 +5820,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun updateNotebookBar() {
 		if (!::nbChipName.isInitialized) return
 		if (::bookTop.isInitialized) bookTop.visibility = View.VISIBLE
+		// Icon-only on compact widths so the header title keeps its room; label stays as the content description.
+		if (::nbOriginalBtn.isInitialized) (nbOriginalBtn as? TextView)?.text = if (resources.displayMetrics.widthPixels < Ui.dp(this, 480f)) "⇄" else "Original PDF"
 		nbChipName.text = noteNb?.name ?: "Notebook"
 		if (::nbHideBtn.isInitialized) nbHideBtn.visibility = if (!noteFloat) View.VISIBLE else View.GONE
 		updateNotebookFoot()
@@ -5685,6 +5865,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (notesActive) focusPane(false)
 		noteBox.animate().cancel()
 		noteBox.visibility = View.GONE
+		nbBubble?.visibility = View.GONE
 		noteBox.alpha = 1f
 		notePages.trim()
 		placeNotebookPane()
@@ -6088,6 +6269,9 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun showNotebookPane() {
 		closePopup()
+		nbBubble?.visibility = View.GONE
+		// Opening a notebook suspends transient tool modes/strips so nothing stays live underneath it.
+		if (tool != Tool.NONE) setTool(Tool.NONE)
 		if (!noteFloat && panel.visibility == View.VISIBLE) closePanel()
 		notePages.resumePreviews()
 		if (noteBox.visibility != View.VISIBLE) {
@@ -6147,6 +6331,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		hideSelBar()
 		shutNotebook { }
 		noteBox.visibility = View.GONE
+		nbBubble?.visibility = View.GONE
 		noteBox.alpha = 1f
 		placeNotebookPane()
 		updateNotebookBar()
@@ -6881,21 +7066,26 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	@Deprecated("Deprecated in Java")
 	override fun onBackPressed() {
+		// Topmost layer first: overlay/popup/editor, then the side panel and notebook (they sit on top), then transient tool/selection state.
 		val ov = overlay
 		if (ov != null) { root.removeView(ov); overlay = null; refreshFloatingCapture(); return }
 		if (popupBox != null) { closePopup(); return }
 		if (editor.visibility == View.VISIBLE) { closeEditor(inline != null || notesActive); return }
+		if (panel.visibility == View.VISIBLE) { closePanel(); return }
+		if (notesOpen()) { hideNotebook(); return }
 		if (emptyPress != null) { emptyPress = null; hideSelBar(); return }
 		if (pages.selection != null || pages.selectedAnnot != null) { pages.clearSelection(); return }
 		if (tool != Tool.NONE) { setTool(Tool.NONE); return }
-		if (panel.visibility == View.VISIBLE) { closePanel(); return }
-		if (notesOpen()) { hideNotebook(); return }
 		goLibrary()
 	}
 
 	override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+		// ESC behaves like BACK (on phone-sized windows / external keyboards): close the topmost layer only.
+		if (keyCode == KeyEvent.KEYCODE_ESCAPE) { onBackPressed(); return true }
 		if (editor.visibility == View.VISIBLE) return super.onKeyDown(keyCode, event)
 		when (keyCode) {
+			KeyEvent.KEYCODE_VOLUME_DOWN -> if (Store.volumeTurn(this)) { pages.pageBy(1); return true }
+			KeyEvent.KEYCODE_VOLUME_UP -> if (Store.volumeTurn(this)) { pages.pageBy(-1); return true }
 			KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> { pages.pageBy(1); return true }
 			KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT -> { pages.pageBy(-1); return true }
 			KeyEvent.KEYCODE_Z -> if (event?.isCtrlPressed == true) { undo(event.isShiftPressed); return true }
@@ -6914,6 +7104,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		noteDoc?.let { nd -> if (nd.opened && !notebookClosing) saveDoc(nd, force = true) { err -> if (err != null) toast("Notebook save failed: $err") }; noteNb?.let { nb -> if (nd.opened) { nb.page = notePages.page; Store.putNotebook(this, nb) } } }
 		val d = bookDoc()
 		if (d != null && d.opened) d.book?.page = mainPages.page
+		if (Store.orientPerBook(this)) cur?.let { Store.setBookOrientation(this, orientKey(it), resources.configuration.orientation) }
 		val pauseBooks = ArrayList<Book>()
 		for (x in docs) {
 			x.book?.let { b -> if (x.totalNotes >= 0) b.notes = x.totalNotes; pauseBooks.add(b) }
@@ -6925,6 +7116,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
 		super.onConfigurationChanged(newConfig)
+		if (Store.orientPerBook(this)) cur?.let { Store.setBookOrientation(this, orientKey(it), newConfig.orientation) }
 		// System light/dark flip (uiMode is handled here, manifest): if the resolved
 		// palette changed, save dirty work then recreate — the old views cannot recolour.
 		if (Ui.isDark(this) != appliedDark) {

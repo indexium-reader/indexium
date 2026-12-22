@@ -186,6 +186,9 @@ class SettingsActivity : Activity() {
 		box.addView(Sheets.segment(c, arrayOf("Day", "Sepia", "Night", "Black"), Store.defaultColour(c).coerceIn(0, 3)) { Store.setDefaultColour(c, it) })
 		box.addView(Sheets.switchRow(c, "Hide bars while scrolling", Store.hideBars(c)) { Store.setHideBars(c, it) })
 		box.addView(Sheets.switchRow(c, "Keep the screen on while reading", Store.keepScreenOn(c)) { Store.setKeepScreenOn(c, it) })
+		box.addView(Sheets.switchRow(c, "Volume keys turn pages", Store.volumeTurn(c)) { Store.setVolumeTurn(c, it) })
+		box.addView(Sheets.switchRow(c, "Page colour follows app theme", Store.followThemeColour(c)) { Store.setFollowThemeColour(c, it) })
+		box.addView(Sheets.switchRow(c, "Remember orientation per book", Store.orientPerBook(c)) { Store.setOrientPerBook(c, it) })
 		return box
 	}
 
@@ -243,7 +246,7 @@ class SettingsActivity : Activity() {
 	private fun toolsSection(): LinearLayout {
 		val c = this
 		val box = card()
-		box.addView(Ui.text(c, "Bottom bar: " + Store.mainBar(c).size + " / 6 · Long-press text: " + Store.textMenu(c).size + " / 7 · Empty space: " + Store.emptyMenu(c).size + " / 8", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
+		box.addView(Ui.text(c, "Bottom bar: " + Store.mainBar(c).size + "/6 · Long-press text: " + Store.textMenu(c).size + "/7 · Empty space: " + Store.emptyMenu(c).size + "/8", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
 		box.addView(Sheets.row(c, R.drawable.ic_settings, "Customize Tools") { Tools.open(c) { showHome() } })
 		box.addView(Ui.line(c))
 		box.addView(Sheets.switchRow(c, "Floating capture button", Store.floatingCapture(c)) { Store.setFloatingCapture(c, it); showSection("tools") })

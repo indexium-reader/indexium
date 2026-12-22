@@ -1,6 +1,7 @@
 package com.indexium.reader
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -24,6 +25,7 @@ import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -68,6 +70,7 @@ class LibraryActivity : Activity() {
 	private lateinit var search: EditText
 	private lateinit var cont: LinearLayout
 	private lateinit var tabViews: List<TextView>
+	private lateinit var tabScroll: HorizontalScrollView
 	private lateinit var body: FrameLayout
 	private var tab = 0
 	private var filter = ""
@@ -94,8 +97,38 @@ class LibraryActivity : Activity() {
 		Thread { ShareProvider.sweep(applicationContext) }.start()
 		tab = Store.libraryTab(this).let { if (it in TAB_ORDER) it else T_RECENT }
 		buildUi()
+		if (saved == null && intent?.getBooleanExtra(EXTRA_PICK, false) != true) maybeShowWizard()
 		if (saved == null && intent?.getBooleanExtra(EXTRA_PICK, false) == true) pickPdf()
 		else if (saved == null && Store.autoScan(this) && hasStorage()) updateLibrary(quiet = true)
+	}
+
+	/** First-run welcome (U10): theme, scan and subject sorting, explained in plain language. */
+	private fun maybeShowWizard() {
+		if (Store.wizardSeen(this)) return
+		val c = this
+		var theme = Store.themeMode(c)
+		var scan = Store.autoScan(c)
+		var subjects = Store.subjectsOn(c)
+		val themeBefore = theme
+		val box = LinearLayout(c).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(Ui.dp(c, 20f), Ui.dp(c, 16f), Ui.dp(c, 20f), Ui.dp(c, 8f))
+		}
+		box.addView(Ui.text(c, "How should pages look?", 15f, Ui.INK, Ui.SANS_MEDIUM).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
+		box.addView(Sheets.segment(c, arrayOf("Light", "Dark", "System"), theme) { theme = it })
+		box.addView(Sheets.switchRow(c, "Scan for new PDFs on open", scan) { scan = it })
+		box.addView(Ui.text(c, "On: new PDFs on this tablet appear in your library automatically. Off: only files you open yourself show up.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), Ui.dp(c, 10f)) })
+		box.addView(Sheets.switchRow(c, "Sort PDFs by subject automatically", subjects) { subjects = it })
+		box.addView(Ui.text(c, "On: books are filed into Subjects (Surgery, Medicine…) from the subject written inside each PDF. Off: Subjects stays empty.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), Ui.dp(c, 16f)) })
+		lateinit var dlg: AlertDialog
+		box.addView(Ui.button(c, "Start reading", true) {
+			Store.setThemeMode(c, theme); Store.setAutoScan(c, scan); Store.setSubjectsOn(c, subjects); Store.setWizardSeen(c, true)
+			dlg.dismiss()
+			if (theme != themeBefore) recreate()
+			if (scan && hasStorage()) updateLibrary(quiet = true)
+		}, Ui.lp(Ui.MATCH, Ui.WRAP))
+		dlg = AlertDialog.Builder(c, Ui.dialogStyle(c)).setTitle("Welcome to Indexium").setView(box).setCancelable(false).create()
+		dlg.show()
 	}
 
 	override fun onNewIntent(i: Intent?) {
@@ -147,7 +180,16 @@ class LibraryActivity : Activity() {
 		val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 20f), Ui.dp(c, 18f), Ui.dp(c, 20f), 0) }
 
 		val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-		head.addView(Ui.text(c, "Library", 32f, Ui.INK, Ui.SERIF), Ui.lp(0, Ui.WRAP, 1f))
+		head.addView(Ui.text(c, "Library", 32f, Ui.INK, Ui.SERIF).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }, Ui.lp(0, Ui.WRAP, 1f))
+		// View options live in the header utility zone (beside refresh/settings), not in the tab row:
+		// at phone width the tab row needs its full width for the six tabs.
+		fun viewOption(label: () -> String, flip: () -> Unit) = Ui.text(c, label(), 14f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
+			gravity = Gravity.CENTER; minWidth = Ui.dp(c, 44f); minHeight = Ui.dp(c, 44f); setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), 0)
+			background = Ui.ripple(null, Ui.dpf(c, 8f)); isClickable = true
+			setOnClickListener { flip(); text = label(); showBody() }
+		}
+		head.addView(viewOption({ if (Store.largeFolderText(c)) "A−" else "A+" }) { Store.setLargeFolderText(c, !Store.largeFolderText(c)) })
+		head.addView(viewOption({ if (Store.libraryList(c)) "Tiles" else "List" }) { Store.setLibraryList(c, !Store.libraryList(c)) })
 		head.addView(Ui.icon(c, R.drawable.ic_refresh) { updateLibrary(false) }.apply { contentDescription = "Update library" })
 		head.addView(Ui.icon(c, R.drawable.ic_settings) { startActivity(Intent(c, SettingsActivity::class.java)) })
 		col.addView(head)
@@ -181,16 +223,15 @@ class LibraryActivity : Activity() {
 			}
 		}
 		for (t in tabViews) tabs.addView(t)
-		// Front-page view options: text size (A− / A+) and list or tiles.
+		// Tabs only, full width (view options are in the header now). The end-fade hints the row scrolls.
 		val bar = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-		bar.addView(android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-		fun option(label: () -> String, flip: () -> Unit) = Ui.text(c, label(), 14f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
-			gravity = Gravity.CENTER; minWidth = Ui.dp(c, 48f); minHeight = Ui.dp(c, 40f); setPadding(Ui.dp(c, 8f), 0, Ui.dp(c, 8f), 0)
-			background = Ui.ripple(null, Ui.dpf(c, 8f)); isClickable = true
-			setOnClickListener { flip(); text = label(); showBody() }
+		tabScroll = HorizontalScrollView(c).apply {
+			isHorizontalScrollBarEnabled = false
+			isHorizontalFadingEdgeEnabled = true
+			fadingEdgeLength = Ui.dp(c, 24f)
+			addView(tabs)
 		}
-		bar.addView(option({ if (Store.largeFolderText(c)) "A−" else "A+" }) { Store.setLargeFolderText(c, !Store.largeFolderText(c)) })
-		bar.addView(option({ if (Store.libraryList(c)) "Tiles" else "List" }) { Store.setLibraryList(c, !Store.libraryList(c)) })
+		bar.addView(tabScroll, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
 		col.addView(bar, Ui.lp(Ui.MATCH, Ui.WRAP))
 		col.addView(Ui.line(c))
 
@@ -268,6 +309,11 @@ class LibraryActivity : Activity() {
 			t.setTextColor(if (on) Ui.ACCENT else Ui.MUTED)
 			t.paintFlags = if (on) t.paintFlags or Paint.UNDERLINE_TEXT_FLAG else t.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
 		}
+		// Keep the selected tab visible even when it starts off-screen (e.g. a restored Subjects tab on a phone).
+		if (::tabScroll.isInitialized) {
+			val sel = tabViews.getOrNull(TAB_ORDER.indexOf(tab)) ?: return
+			tabScroll.post { tabScroll.scrollTo(maxOf(0, sel.left - Ui.dp(this, 12f)), 0) }
+		}
 		body.removeAllViews()
 		val all = Store.books(this).toList()
 		val g = group
@@ -299,8 +345,11 @@ class LibraryActivity : Activity() {
 		}
 		val c = this
 		val asList = Store.libraryList(c)
+		// Explicit column count from the screen width (2 columns at phone widths, more on tablets);
+		// AUTO_FIT left GridView.numColumns unset, which also broke bookCard's cover-height calc.
+		val cols = ((resources.displayMetrics.widthPixels / resources.displayMetrics.density - 40f) / 158f).toInt().coerceIn(1, 4)
 		val grid = GridView(c).apply {
-			numColumns = if (asList) 1 else GridView.AUTO_FIT
+			numColumns = if (asList) 1 else cols
 			columnWidth = Ui.dp(c, 140f)
 			stretchMode = GridView.STRETCH_COLUMN_WIDTH
 			horizontalSpacing = Ui.dp(c, 14f)
@@ -344,7 +393,7 @@ class LibraryActivity : Activity() {
 				LinearLayout.LayoutParams(Ui.dp(c, 44f), Ui.dp(c, 58f)).apply { rightMargin = Ui.dp(c, 14f) })
 			addView(LinearLayout(c).apply {
 				orientation = LinearLayout.VERTICAL
-				addView(Ui.text(c, "", if (Store.largeFolderText(c)) 17f else 15f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2 })
+				addView(Ui.text(c, "", if (Store.largeFolderText(c)) 17f else 15f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
 				addView(Ui.text(c, "", 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 3f), 0, 0) })
 			}, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
 			layoutParams = AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP)
@@ -373,7 +422,7 @@ class LibraryActivity : Activity() {
 			frame.addView(Ui.text(c, "", 11f, Color.WHITE, Ui.SANS_MEDIUM).apply { setPadding(Ui.dp(c, 7f), Ui.dp(c, 2f), Ui.dp(c, 7f), Ui.dp(c, 3f)); visibility = View.GONE },
 				FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.TOP or Gravity.START).apply { setMargins(Ui.dp(c, 6f), Ui.dp(c, 6f), 0, 0) })
 			addView(frame, LinearLayout.LayoutParams(Ui.MATCH, if (w > 0) (w * 1.32f).toInt() else Ui.dp(c, 185f)))
-			addView(Ui.text(c, "", 13.5f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2; setPadding(0, Ui.dp(c, 8f), 0, 0) })
+			addView(Ui.text(c, "", 13.5f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, Ui.dp(c, 8f), 0, 0) })
 			addView(Ui.text(c, "", 11.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 3f), 0, 0) })
 			layoutParams = AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP)
 		}

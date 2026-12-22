@@ -58,6 +58,48 @@ object Files {
 		try { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Throwable) { }
 	}
 
+	/**
+	 * A private, writable working copy of a VIEW-intent file (N1): incoming VIEW grants are
+	 * read-only and temporary, so annotations could neither be saved into the original nor
+	 * survive the grant expiring. The copy lives in filesDir/work (not cache, which the system
+	 * may purge), is reused across reopens without touching the provider again, and is only
+	 * re-copied when the original's size/modified changed. Returns null when no copy is possible
+	 * (caller then falls back to opening the original uri as before).
+	 */
+	fun workingCopy(ctx: Context, uri: Uri): Uri? {
+		if (uri.scheme != "content") return null
+		val dir = File(ctx.filesDir, "work").apply { mkdirs() }
+		val hash = Integer.toHexString(uri.toString().hashCode())
+		val existing = dir.listFiles()?.filter { it.name.startsWith("doc-$hash-") }?.maxByOrNull { it.lastModified() }
+		val meta = try { meta(ctx, uri) } catch (_: Throwable) { null }
+		if (existing != null) {
+			if (meta == null || meta.size < 0) return Uri.fromFile(existing)
+			if (existing.name.startsWith("doc-$hash-${meta.size}-${meta.modified}")) return Uri.fromFile(existing)
+		}
+		if (meta == null) return existing?.let { Uri.fromFile(it) }
+		val ext = meta.name.substringAfterLast('.', "pdf").lowercase().take(5)
+		val out = File(dir, "doc-$hash-${meta.size}-${meta.modified}.$ext")
+		try {
+			ctx.contentResolver.openInputStream(uri).use { inp ->
+				if (inp == null) return existing?.let { Uri.fromFile(it) }
+				java.io.FileOutputStream(out).use { os -> inp.copyTo(os, 256 * 1024) }
+			}
+		} catch (_: Throwable) { return existing?.let { Uri.fromFile(it) } }
+		dir.listFiles()?.forEach { if (it.name.startsWith("doc-$hash-") && it.absolutePath != out.absolutePath) it.delete() }
+		return Uri.fromFile(out)
+	}
+
+	/** The working copy for [uri] if one already exists (and still matches the original), without creating one. */
+	fun existingWorkingCopy(ctx: Context, uri: Uri): Uri? {
+		if (uri.scheme != "content") return null
+		val dir = File(ctx.filesDir, "work")
+		val hash = Integer.toHexString(uri.toString().hashCode())
+		val existing = dir.listFiles()?.filter { it.name.startsWith("doc-$hash-") }?.maxByOrNull { it.lastModified() } ?: return null
+		val meta = try { meta(ctx, uri) } catch (_: Throwable) { null }
+		if (meta == null || meta.size < 0) return Uri.fromFile(existing)
+		return if (existing.name.startsWith("doc-$hash-${meta.size}-${meta.modified}")) Uri.fromFile(existing) else null
+	}
+
 	/** A PDF is known by "name|size", the same key the old Indexium used for links between PDFs. */
 	fun key(m: Meta) = m.name + "|" + m.size
 
@@ -343,6 +385,24 @@ object Store {
 
 	fun keepScreenOn(ctx: Context) = prefs(ctx).getBoolean("screenOn", true)
 	fun setKeepScreenOn(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("screenOn", v).apply()
+
+	/** Volume keys turn pages in the reader (off by default: they keep adjusting volume). */
+	fun volumeTurn(ctx: Context) = prefs(ctx).getBoolean("volumeTurn", false)
+	fun setVolumeTurn(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("volumeTurn", v).apply()
+
+	/** Page colour for new PDFs follows the app theme (Dark → Night pages, else Day). */
+	fun followThemeColour(ctx: Context) = prefs(ctx).getBoolean("followTheme", false)
+	fun setFollowThemeColour(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("followTheme", v).apply()
+
+	/** Remember each book's orientation (portrait/landscape) and restore it on open. */
+	fun orientPerBook(ctx: Context) = prefs(ctx).getBoolean("orientPerBook", false)
+	fun setOrientPerBook(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("orientPerBook", v).apply()
+	fun bookOrientation(ctx: Context, key: String) = prefs(ctx).getInt("orient_$key", 0)
+	fun setBookOrientation(ctx: Context, key: String, v: Int) = prefs(ctx).edit().putInt("orient_$key", v).apply()
+
+	/** First-run welcome wizard has been shown. */
+	fun wizardSeen(ctx: Context) = prefs(ctx).getBoolean("wizardSeen", false)
+	fun setWizardSeen(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("wizardSeen", v).apply()
 
 	/* ---------- open tabs in the reader ---------- */
 
