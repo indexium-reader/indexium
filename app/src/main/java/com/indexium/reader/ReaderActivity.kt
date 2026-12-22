@@ -968,6 +968,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		d.error = null
 		val e = PdfEngine(applicationContext)
 		d.engine = e
+		e.displayName = idMeta.name
 		e.log("file: " + meta.name + ", " + (if (meta.size >= 0) (meta.size / 1024).toString() + " KB" else "size unknown"))
 		showLoading(d)
 		renderTabs()
