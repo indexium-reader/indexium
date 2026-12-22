@@ -123,11 +123,14 @@ object Tools {
 			body.addView(gridHeader)
 			val rest = s.all.filter { it !in s.cur }
 			if (rest.isEmpty()) body.addView(Ui.text(c, "Every tool is active.", 13f, Ui.MUTED).apply { setPadding(Ui.dp(c, 4f), 0, 0, 0) })
-			val cols = if (c.resources.configuration.screenWidthDp >= 600) 4 else 3
+			// Fixed-size tiles (96dp), wrapped by the width actually available — a fixed
+			// 3/4-column stretch grid made giant square tiles on tablets.
+			val availDp = c.resources.configuration.screenWidthDp - 22 // body padding 16dp/side, less the row's -5dp margins
+			val cols = maxOf(1, availDp / 106) // 96dp tile + 5dp margins each side
 			for (r in rest.chunked(cols)) {
 				val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
 				for (i in 0 until cols) {
-					val lp = LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { setMargins(Ui.dp(c, 5f), Ui.dp(c, 5f), Ui.dp(c, 5f), Ui.dp(c, 5f)) }
+					val lp = LinearLayout.LayoutParams(Ui.dp(c, 96f), Ui.dp(c, 88f)).apply { setMargins(Ui.dp(c, 5f), Ui.dp(c, 5f), Ui.dp(c, 5f), Ui.dp(c, 5f)) }
 					val id = r.getOrNull(i)
 					if (id == null) { row.addView(View(c), lp); continue }
 					row.addView(cell(c, id) {
@@ -191,10 +194,8 @@ object Tools {
 		setOnLongClickListener { drag(it); true }
 	}
 
-	/** An available tool: a square card with the icon, the label and a + badge. */
-	private fun cell(c: Context, id: String, add: () -> Unit): View = object : FrameLayout(c) {
-		override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, w)
-	}.apply {
+	/** An available tool: a fixed-size card (96×88dp, see the grid in [editor]) with icon, label and a + badge. */
+	private fun cell(c: Context, id: String, add: () -> Unit): View = FrameLayout(c).apply {
 		background = Ui.ripple(Ui.round(Ui.PANEL, Ui.dpf(c, 14f), Ui.dp(c, 1f), Ui.LINE), Ui.dpf(c, 14f))
 		isClickable = true
 		setOnClickListener { add() }

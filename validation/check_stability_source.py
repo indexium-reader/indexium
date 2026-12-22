@@ -893,6 +893,15 @@ class StabilityChecks(unittest.TestCase):
         self.assertGreaterEqual(lib.count("sizeText(b)"),3)
         self.assertIn("ProgressLine(c, b.progress)",lib)
 
+    def test_tools_available_tiles_fixed_size(self):
+        # Available-tools tiles are a fixed 96x88dp wrapped by available width,
+        # not a stretched square grid (giant tiles on tablets).
+        t=self.text("Tools.kt")
+        self.assertIn("Ui.dp(c, 96f), Ui.dp(c, 88f)",t)
+        self.assertIn("availDp",t)
+        self.assertNotIn("super.onMeasure(w, w)",t)
+        self.assertNotIn("screenWidthDp >= 600) 4 else 3",t)
+
     def test_drawables_exist(self):
         res=D.parents[3]/"res"
         found={f.stem for f in res.glob("drawable*/*")}
