@@ -145,5 +145,36 @@ object PageOps {
 			return after
 		}
 	}
+
+	/**
+	 * Rebuilds [target] from ordered page [segments] (source uri → pages in order),
+	 * atomically replacing it on success and leaving it untouched on any failure.
+	 * Used to delete, insert into, and reorder a notebook's own pages — [target]
+	 * must be closed (no live engine holds it) and may also appear as a segment source.
+	 */
+	fun rebuild(ctx: Context, target: File, segments: List<Pair<Uri, List<Int>>>): Int {
+		synchronized(lock) {
+			if (!target.isFile || target.length() <= 0L) throw IOException("That file is missing or empty")
+			val nd = PDFDocument()
+			var total = 0
+			try {
+				for ((uri, pages) in segments) {
+					if (pages.isEmpty()) continue
+					val opened = open(ctx, uri)
+					try {
+						checkPages(opened.doc, pages)
+						val sp = asPdf(opened.doc) ?: throw IOException("Only PDF files can have their pages copied")
+						for (i in pages) nd.graftPage(nd.countPages(), sp, i)
+						total += pages.size
+					} finally { opened.close() }
+				}
+				if (total <= 0) throw IOException("No pages were selected")
+				publish(nd, target)
+			} finally { nd.destroy() }
+			val n = pageCountOf(target)
+			if (n != total) throw IOException("The rebuilt PDF did not come out right — the file was left as it was")
+			return n
+		}
+	}
 }
 

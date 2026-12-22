@@ -433,7 +433,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("panel.translationZ = Ui.dpf(this, 12f)",panel)
         self.assertIn("if (notesOpen()) { hideNotebook(); return }",r)
         self.assertIn("PLACE_BOTTOM",r)
-        self.assertIn('"Dock below"',r)
+        self.assertIn("ic_place_below",r)  # placement is a header icon now, not menu text
         st=self.text("Store.kt")
         self.assertIn("fun notebookPlacement",st)
         self.assertIn("fun dockBottomHeight",st)
@@ -441,7 +441,11 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn("Layout…",menu)
         self.assertNotIn("Contents / Notes panel",menu)
         self.assertNotIn("Choose SD card",menu)
-        self.assertIn("widthPixels >= Ui.dp(this, 480f)",menu)
+        self.assertIn("widthPixels >= Ui.dp(this, 480f)",r)  # placement cycle/picker skip dock-right on phones
+        self.assertIn('"Paste pages…"',menu)
+        self.assertIn('"Pages…"',menu)
+        self.assertNotIn('"Dock below"',menu)
+        self.assertNotIn('"Float over book"',menu)
         s=self.text("SettingsActivity.kt")
         self.assertIn("private fun notebookCard()",s)
         self.assertIn("ACTION_OPEN_DOCUMENT_TREE",s)
@@ -695,7 +699,8 @@ class StabilityChecks(unittest.TestCase):
         # Pages editor: selection copy-out (Extract / Copy / paste into Notebook).
         # Collections were omitted (ambiguous next to notebooks), so no code path
         # for them remains. No Cut, no voice, and no code path in the editor
-        # writes to the source PDF or pastes into any existing book.
+        # writes to any book or pastes into an existing book; the notebook-scoped
+        # Delete/Paste/Drag rewrite the notebook's own file only (mutateNotebook).
         po=self.text("PageOps.kt")
         self.assertIn("object PageOps",po)
         self.assertNotIn("object Collections",po)
@@ -724,7 +729,10 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("Select chapter pages in Pages",r)
         self.assertIn("fun showChapterPicker",r)
         self.assertIn('"pages" -> { pagesSelecting = true; openPanel(P_PAGES) }',r)
-        self.assertNotIn("deletePage(",r)
+        self.assertIn("fun mutateNotebook",r)
+        self.assertIn("fun deleteSelectedPages",r)
+        self.assertIn("A notebook keeps at least one page",r)
+        self.assertIn("fun rebuild(",po)
         self.assertNotIn('"listen"',r)
         e=self.text("PdfEngine.kt")
         self.assertIn("fun exportPagesFromUri(",e)
