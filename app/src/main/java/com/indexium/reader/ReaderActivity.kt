@@ -4514,7 +4514,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		grid.setOnItemLongClickListener { v, _, p, _ ->
 			if (isNotebookDoc) {
 				dragPos = p; dragTarget = p; dragX0 = downX; dragY0 = downY; dragView = v
-				v.elevation = Ui.dp(c, 8f)
+				v.elevation = Ui.dpf(c, 8f)
 				true
 			} else { pageMenu(v, d, pagesOrder[p]); true }
 		}
