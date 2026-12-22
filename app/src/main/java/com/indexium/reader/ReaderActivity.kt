@@ -549,7 +549,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			}
 		}
 		panel.addView(panelHandle, 0, Ui.lp(Ui.MATCH, Ui.WRAP))
-		panel.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(ptabs) }, Ui.lp(Ui.MATCH, Ui.WRAP))
+		panel.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(ptabs) }, Ui.lp(Ui.MATCH, Ui.WRAP))
 		panel.addView(Ui.line(c))
 		panelBody = FrameLayout(c)
 		panel.addView(panelBody, Ui.lp(Ui.MATCH, 0, 1f))
@@ -2048,13 +2048,13 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				content.addView(prompt, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
 			}
 			val mid = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-			mid.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(row) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+			mid.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(row) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
 			mid.addView(closeBtn, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = Ui.dp(c, 8f) })
 			content.addView(mid, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
 			toolStrip.addView(content, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
 		} else {
 			row.addView(closeBtn)
-			toolStrip.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(row) }, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP))
+			toolStrip.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(row) }, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP))
 		}
 	}
 
@@ -4270,7 +4270,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		tagList = Store.tags(c)
 		val used = d.notes?.mapNotNull { it.annot.obj?.tag?.takeIf { t -> t.isNotEmpty() } }?.toSet() ?: emptySet()
 		for ((k, tg) in tagList.withIndex()) if (tg.name in used || notesFilter == 100 + k) chips.addView(chip(tg.name, tg.colour, 100 + k))
-		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(chips) })
+		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(chips) })
 		// Actions.
 		val acts = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.dp(c, 20f), 0, Ui.dp(c, 8f), 0) }
 		val status = Ui.text(c, "", 12.5f, Ui.MUTED)
@@ -4499,7 +4499,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			chAct("Extract chapter…") { showChapterPicker(d) }
 			chAct("Notebook…") { showPageTargetPopup("notebook", d.uri, pagesOfChapter) }
 			if (compactPanel) chBox.addView(chBtns, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
-			else chBox.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(chBtns) })
+			else chBox.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(chBtns) })
 			box.addView(chBox)
 		}
 		box.addView(Ui.text(c, if (isNotebookDoc) "Notebook pages: tick to extract, delete or paste; long-press a tile and drag to reorder. The book it belongs to stays untouched."
@@ -4507,7 +4507,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 		// Action row (rebuilt by refreshHead as the selection/clipboard changes).
 		val actions = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 10f)) }
-		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; fadingEdgeLength = Ui.dp(c, 24f); addView(actions) })
+		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(actions) })
 
 		val grid = GridView(c).apply {
 			numColumns = GridView.AUTO_FIT
