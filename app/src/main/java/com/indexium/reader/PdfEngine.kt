@@ -1986,7 +1986,7 @@ class PdfEngine(private val ctx: Context) {
 			var nd: PDFDocument? = null
 			try {
 				nd = PDFDocument()
-				for (i in pages) nd.graftPage(nd.countPages(), p, i)
+				PageOps.copyPages(p, pages, nd)
 				val tmp = File(ctx.cacheDir, "export-" + System.currentTimeMillis() + ".pdf")
 				nd.save(tmp.absolutePath, "garbage=1,compress=yes")
 				ctx.contentResolver.openOutputStream(out, "wt").use { os ->
@@ -2018,7 +2018,7 @@ class PdfEngine(private val ctx: Context) {
 				val n = opened.doc.countPages()
 				if (pages.any { it < 0 || it >= n }) throw IOException("Those pages are no longer in that PDF")
 				nd = PDFDocument()
-				for (i in pages) nd.graftPage(nd.countPages(), sp, i)
+				PageOps.copyPages(sp, pages, nd)
 				val tmp = File(ctx.cacheDir, "export-" + System.currentTimeMillis() + ".pdf")
 				nd.save(tmp.absolutePath, "garbage=1,compress=yes")
 				ctx.contentResolver.openOutputStream(out, "wt").use { os ->
@@ -2289,7 +2289,7 @@ class PdfEngine(private val ctx: Context) {
 		throw err ?: IOException("could not reopen the saved file")
 	}
 
-	/** The open file as a stream MuPDF can read, write, seek and truncate. */
+	/** The open file as a stream for MuPDF's incremental save. It only ever grows, see [truncate]. */
 	private class FdStream(private val fd: FileDescriptor) : SeekableInputOutputStream {
 		private var pos = 0L
 
@@ -2311,7 +2311,12 @@ class PdfEngine(private val ctx: Context) {
 			}
 		}
 
-		override fun truncate() { Os.ftruncate(fd, pos) }
+		/**
+		 * MuPDF cuts the file back to the length it had when it was opened, then writes the newest
+		 * changes there. From the second quick save on, that would delete what the earlier ones added.
+		 * So nothing is cut and writing goes on at the end: MuPDF asks for the position afterwards.
+		 */
+		override fun truncate() { pos = Os.fstat(fd).st_size }
 
 		override fun seek(offset: Long, whence: Int): Long {
 			pos = when (whence) {

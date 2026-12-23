@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import com.artifex.mupdf.fitz.Document
 import com.artifex.mupdf.fitz.PDFDocument
+import com.artifex.mupdf.fitz.PDFGraftMap
+import com.artifex.mupdf.fitz.PDFObject
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -98,6 +100,63 @@ object PageOps {
 		if (pages.any { it < 0 || it >= n }) throw IOException("Those pages are no longer in that PDF (it has $n pages)")
 	}
 
+	/** Adds copies of [pages] of [from] to the end of [to], with their notes. */
+	internal fun copyPages(from: PDFDocument, pages: List<Int>, to: PDFDocument) {
+		// One map for all pages, so fonts and pictures they share are copied once.
+		val map = to.newPDFGraftMap()
+		try {
+			for (i in pages) {
+				map.graftPage(to.countPages(), from, i)
+				copyNotes(from.findPage(i), to, to.findPage(to.countPages() - 1), map)
+			}
+		} finally { map.destroy() }
+	}
+
+	/** MuPDF copies a page without its notes and links, because those can point at other pages. */
+	private fun copyNotes(page: PDFObject, to: PDFDocument, copy: PDFObject, map: PDFGraftMap) {
+		val annots = page.get("Annots")
+		if (annots == null || !annots.isArray) return
+		// The old object number, the old note and its copy.
+		val made = ArrayList<Triple<Int, PDFObject, PDFObject>>()
+		for (k in 0 until annots.size()) {
+			val a = annots.get(k)
+			// Form fields belong to the whole document, and links inside it would lead nowhere.
+			val type = a.get("Subtype")?.takeIf { it.isName }?.asName()
+			if (!a.isDictionary || type == null || type == "Widget" || type == "Popup") continue
+			if (type == "Link" && a.get("A")?.get("URI")?.isString != true) continue
+			val d = to.newDictionary()
+			for (key in a) {
+				val v = a.get(key)
+				if (v != null && !v.isNull && key.asName() !in NOT_COPIED) d.put(key, map.graftObject(v))
+			}
+			d.put("P", copy)
+			// Not addObject: it hands back the dictionary without its number, and frees it twice.
+			val new = to.createObject()
+			new.writeObject(d)
+			made.add(Triple(if (a.isIndirect) a.asIndirect() else 0, a, new))
+		}
+		if (made.isEmpty()) return
+		val list = to.newArray()
+		for ((_, old, new) in made) {
+			// A reply points at the note it answers.
+			val parent = old.get("IRT")
+			if (parent != null && parent.isIndirect) made.firstOrNull { it.first == parent.asIndirect() }?.let { new.put("IRT", it.third) }
+			// A text box that belongs to a picture knows it by number, and the copy has another one.
+			new.get("MgnObj")?.takeIf { it.isString }?.asString()?.let { o ->
+				val moved = GROUP.replace(o) { m -> "\"g\":" + (made.firstOrNull { it.first != 0 && it.first.toString() == m.groupValues[1] }?.third?.asIndirect() ?: 0) }
+				if (moved != o) new.put("MgnObj", to.newString(moved))
+			}
+			list.push(new)
+		}
+		copy.put("Annots", list)
+	}
+
+	/** The group in a note's own details. Quotes inside its text are escaped, so this can't match there. */
+	private val GROUP = Regex("\"g\":(\\d+)")
+
+	/** What ties a note to the rest of its document. */
+	private val NOT_COPIED = setOf("P", "Parent", "Popup", "IRT", "StructParent", "Dest", "AA")
+
 	/** Saves [doc] to a temp file beside [out], verifies it, and atomically renames it onto [out]. */
 	private fun publish(doc: PDFDocument, out: File) {
 		val tmp = File(out.parentFile, "." + out.name + ".tmp")
@@ -122,7 +181,7 @@ object PageOps {
 				val sp = asPdf(opened.doc) ?: throw IOException("Only PDF files can have their pages copied")
 				val nd = PDFDocument()
 				try {
-					for (i in pages) nd.graftPage(nd.countPages(), sp, i)
+					copyPages(sp, pages, nd)
 					publish(nd, out)
 				} finally { nd.destroy() }
 				val n = pageCountOf(out)
@@ -151,7 +210,7 @@ object PageOps {
 				val sp = asPdf(opened.doc) ?: throw IOException("Only PDF files can have their pages copied")
 				td = Document.openDocument(target.absolutePath)
 				val tp = asPdf(td) ?: throw IOException("That file is not a PDF")
-				for (i in pages) tp.graftPage(tp.countPages(), sp, i)
+				copyPages(sp, pages, tp)
 				publish(tp, target)
 			} finally {
 				try { td?.destroy() } catch (_: Throwable) { }
@@ -181,7 +240,7 @@ object PageOps {
 					try {
 						checkPages(opened.doc, pages)
 						val sp = asPdf(opened.doc) ?: throw IOException("Only PDF files can have their pages copied")
-						for (i in pages) nd.graftPage(nd.countPages(), sp, i)
+						copyPages(sp, pages, nd)
 						total += pages.size
 					} finally { opened.close() }
 				}
