@@ -228,7 +228,6 @@ class LibraryActivity : Activity() {
 		tabScroll = HorizontalScrollView(c).apply {
 			isHorizontalScrollBarEnabled = false
 			isHorizontalFadingEdgeEnabled = true
-			
 			addView(tabs)
 		}
 		bar.addView(tabScroll, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
