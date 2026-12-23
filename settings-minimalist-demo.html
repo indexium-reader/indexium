@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Margin/Indexium — Settings minimalist plan (demo)</title>
+<style>
+:root{--ground:#E9E6DF;--panel:#F7F5F0;--ink:#1C1B19;--muted:#6B6862;--line:#D9D5CC;--accent:#0F766E;--accent-soft:rgba(15,118,110,.13)}
+*{box-sizing:border-box}html,body{margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:radial-gradient(1200px 700px at 30% -10%,#f4f1ea 0%,#e6e2d8 55%,#d9d4c7 100%);color:var(--ink);min-height:100vh}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.demo-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 20px;max-width:1100px;margin:0 auto}
+.demo-bar h1{font-family:Georgia,"Times New Roman",serif;font-size:22px;margin:0;font-weight:600}
+.demo-bar p{margin:2px 0 0;color:var(--muted);font-size:13px;max-width:640px;line-height:1.5}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.controls>button{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:13px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.controls>button:hover{border-color:var(--accent);color:var(--accent)}
+.seg{display:flex;background:#e7e3d9;border-radius:12px;padding:3px;gap:3px}
+.seg button{padding:7px 12px;border-radius:9px;font-size:12.5px;font-weight:600}
+.seg button.on{background:#fff;color:var(--accent);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.layout{display:flex;gap:18px;align-items:flex-start;justify-content:center;padding:6px 16px 30px;flex-wrap:wrap}
+.device{background:#221f1b;border-radius:28px;padding:10px;box-shadow:0 30px 80px rgba(28,27,25,.45);width:min(390px,97vw)}
+.screen{background:var(--ground);border-radius:20px;overflow:hidden;display:flex;flex-direction:column;height:min(720px,88vh);min-height:540px;position:relative}
+.topbar{display:flex;align-items:center;min-height:56px;padding:0 12px 0 4px;flex:none}
+.icobtn{width:44px;height:44px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center}
+.icobtn:hover{background:rgba(0,0,0,.06)}
+.icobtn svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.seriftitle{font-family:Georgia,"Times New Roman",serif;font-size:24px;font-weight:600;padding-left:8px}
+.body{flex:1;overflow-y:auto;padding:2px 20px 28px}
+.body::-webkit-scrollbar{width:8px}.body::-webkit-scrollbar-thumb{background:#c9c4b8;border-radius:4px}
+.sec-head{font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--accent);padding:22px 0 10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 16px;margin-bottom:6px}
+.lab{font-size:14px;padding:8px 0 6px}
+.hint{font-size:12.5px;color:var(--muted);line-height:1.5;padding:0 0 10px}
+.segctl{display:flex;background:var(--ground);border-radius:10px;padding:3px;gap:3px;margin:2px 0 8px}
+.segctl button{flex:1;padding:8px 4px;border-radius:8px;font-size:13px;font-weight:600;color:var(--muted)}
+.segctl button.on{background:#fff;color:var(--ink);border:1px solid var(--line);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.swrow{display:flex;align-items:center;min-height:48px;width:100%;text-align:left;gap:10px}
+.swrow .swlab{flex:1;font-size:15px;line-height:1.35}
+.switch{flex:none;width:52px;height:32px;border-radius:16px;background:#cfcbc2;position:relative}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .15s}
+.switch.on{background:var(--accent)}.switch.on::after{left:23px}
+.trow{display:flex;align-items:center;min-height:50px;width:100%;text-align:left;gap:12px;border-radius:10px}
+.trow:hover{background:rgba(0,0,0,.04)}
+.trow .tlab{font-size:15px;flex:1}
+.navrow{display:flex;align-items:center;min-height:54px;width:100%;text-align:left;gap:10px}
+.navrow .nl{font-size:16px;flex:none}
+.navrow .ns{flex:1;text-align:right;font-size:13px;color:var(--muted)}
+.navrow .chev{color:var(--muted);font-size:19px}
+.divider{height:1px;background:var(--line);margin:0 -16px}
+.foot-note{font-size:12.5px;color:var(--muted);padding:16px 2px 0;line-height:1.5}
+.tip{background:var(--accent-soft);border:1px solid rgba(15,118,110,.35);border-radius:14px;padding:14px 16px}
+.ident{display:flex;align-items:center;gap:12px;padding:10px 0 4px}
+.ident .appicon{width:44px;height:44px;border-radius:11px;background:#221f1b;color:#F7F5F0;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-size:20px;flex:none}
+.ident .nm{font-size:17px;font-weight:600}
+.ident .vs{font-size:12.5px;color:var(--muted)}
+.countline{font-size:12.5px;color:var(--muted);padding:10px 2px 0}
+.countline b{color:var(--accent)}
+.toast{position:absolute;left:50%;bottom:26px;transform:translate(-50%,12px);opacity:0;pointer-events:none;background:rgba(28,27,25,.93);color:#fff;font-size:13px;padding:10px 16px;border-radius:999px;transition:opacity .2s,transform .2s;max-width:88%;text-align:center;z-index:50}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.legend{width:320px;max-width:94vw;background:rgba(247,245,240,.94);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 10px 30px rgba(28,27,25,.12);position:sticky;top:14px}
+.legend h3{margin:2px 0 10px;font-family:Georgia,serif;font-size:17px}
+.legend .row{display:flex;gap:10px;font-size:13px;line-height:1.55;padding:7px 0;border-top:1px solid var(--line)}
+.legend .row:first-of-type{border-top:none}
+.legend p{font-size:12.5px;color:var(--muted);line-height:1.55;margin:10px 0 0}
+.tag{font-size:9px;font-weight:800;letter-spacing:.06em;border-radius:4px;padding:2px 6px;background:var(--accent);color:#fff;height:fit-content;flex:none;margin-top:2px}
+@media (max-width:900px){.legend{position:static;width:min(390px,97vw)}}
+</style>
+</head>
+<body>
+<header class="demo-bar">
+  <div>
+    <h1>Settings — minimalist plan</h1>
+    <p>Today: 10 sections, 32 controls, ~13 hint paragraphs on one scroll. Proposed: theme + 5 rows on Home; every control one tap deeper, same settings, shorter words. Full plan: <code>SETTINGS_MINIMALIST_PLAN.md</code>.</p>
+  </div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="View">
+      <button type="button" data-mode="current" class="on">Current</button><button type="button" data-mode="mini">Minimalist ✦</button>
+    </div>
+    <button type="button" id="ctlReset">Reset</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section aria-label="Settings demo">
+    <div class="device">
+      <div class="screen">
+        <div class="topbar">
+          <button class="icobtn" type="button" id="btnBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 4.5L8 12l6.5 7.5"/></svg></button>
+          <div class="seriftitle" id="screenTitle">Settings</div>
+        </div>
+        <div class="body" id="screenBody"></div>
+        <div class="toast" id="toast" role="status"></div>
+      </div>
+    </div>
+  </section>
+
+  <aside class="legend" aria-label="Legend">
+    <h3>Try it</h3>
+    <div class="row"><span class="tag">TRY</span><span>Switch to <b>Minimalist</b>, tap a row → subpage. Back returns Home, title follows.</span></div>
+    <div class="row"><span class="tag">TRY</span><span>In <b>Tools</b>, turn off <i>Floating capture button</i> — the “Reset position” row disappears (D5).</span></div>
+    <div class="row"><span class="tag">TRY</span><span>Change layout/paper in a subpage, go back — the Home summary updates (D1).</span></div>
+    <div class="row"><span class="tag">TRY</span><span>Open <b>About</b>: identity line + <b>byline sentence</b> + 4 rows — the byline is the page's only paragraph, moved up from Developer. Diagnostics is one row (Copy/Clear already inside its dialog); Website/Releases rows are gone; “Copy version info” moved into the Feedback dialog.</span></div>
+    <p id="countLine">Current: <b>10 sections · 32 controls · ~13 hints</b> — scroll the screen; it doesn't end. Proposed Home: <b>1 segment + 5 rows + 1 footnote</b>, no scroll.</p>
+    <p>Demo only: switches/segments move local demo state, nothing is saved. Controls shown are today's, renamed per plan §3.2.</p>
+  </aside>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+function toast(m){ const t=$("#toast"); t.textContent=m; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2400); }
+const el = (tag, cls, text) => { const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; };
+
+/* ---- minimalist subpage data (today's controls, plan §3.2 labels) ---- */
+let themeSel = 2; // System
+const SUB = {
+  reading: { title:"Reading", controls:[
+    {t:"seg", lab:"Page slider", opts:["Horizontal","Vertical"], sel:0},
+    {t:"seg", lab:"Tool dock", opts:["Bottom","Left edge"], sel:0},
+    {t:"seg", lab:"Default layout", opts:["Scroll","Single page","Two pages"], sel:0},
+    {t:"seg", lab:"Default page colour", opts:["Day","Sepia","Night","Black"], sel:0},
+    {t:"sw", lab:"Hide bars while scrolling", on:true},
+    {t:"sw", lab:"Keep the screen on while reading", on:true},
+  ]},
+  notebooks: { title:"Notebooks", controls:[
+    {t:"seg", lab:"Opening mode", opts:["Floating popup","Docked below"], sel:0, hidetab:false},
+    {t:"sw", lab:"Tap page hides floating notebook", on:true},
+    {t:"sw", lab:"Direct typing on blank pages", on:true},
+    {t:"seg", lab:"Paper for new notebook pages", opts:["Plain","Lined"], sel:1},
+    {t:"seg", lab:"A book's first notebook is suggested as", opts:["One for the book","One for its subject"], sel:0},
+    {t:"row", lab:"Synced copies folder — not chosen…", act:"Demo: the real folder picker would open"},
+  ]},
+  tools: { title:"Tools", controls:[
+    {t:"row", lab:"Customize Tools", act:"Demo: the Customize Tools dialog opens (unchanged)"},
+    {t:"sw", lab:"Floating capture button", on:true, id:"floatCap"},
+    {t:"row", lab:"Reset capture button position", act:"Capture button position reset", onlyIf:"floatCap"},
+  ]},
+  library: { title:"Library", controls:[
+    {t:"sw", lab:"Scan for new PDFs on open", on:false},
+    {t:"sw", lab:"Sort PDFs by subject automatically", on:false, hint:"Off: Subjects stays empty."},
+    {t:"seg", lab:"Initial preview batch (pages)", opts:["30","60","100"], sel:0},
+    {t:"sw", lab:"Save automatically", on:true, id:"autoSave", hint:"Off: saved on tab switch or close."},
+    {t:"divider"},
+    {t:"sw", lab:"Larger text on folder and subject rows", on:false},
+    {t:"sw", lab:"PDFs as a list instead of tiles", on:false},
+  ]},
+  about: { title:"About", controls:[
+    {t:"ident"},
+    {t:"hint", text:"An independent, free & open-source project (AGPL-3.0), built by a user, enthusiast and educator — for readers, students and teachers everywhere."},
+    {t:"row", lab:"Feedback", act:"Demo: feedback dialog (Copy version info is a button inside it)"},
+    {t:"row", lab:"Licence (GNU AGPL 3.0)", act:"Demo: licence dialog"},
+    {t:"row", lab:"Source code", act:"Demo: browser would open"},
+    {t:"row", lab:"Diagnostics", act:"Demo: log dialog — Copy/Clear are already buttons inside it"},
+  ]},
+};
+const segSel = (sub, lab) => { const c = SUB[sub].controls.find(x=>x.lab===lab); return c ? c.opts[c.sel] : ""; };
+const swOn = (sub, id) => { const c = SUB[sub].controls.find(x=>x.id===id); return !!(c && c.on); };
+function summary(id){
+  if(id==="reading") return segSel("reading","Default layout") + " · " + segSel("reading","Default page colour");
+  if(id==="notebooks") return segSel("notebooks","Opening mode") + " · " + segSel("notebooks","Paper for new notebook pages");
+  if(id==="tools") return "5 / 6 tools";
+  if(id==="library") return "Auto-save " + (swOn("library","autoSave") ? "on" : "off");
+  if(id==="about") return "v1.0.1";
+  return "";
+}
+
+let mode = "current", page = null; // page: null=home, else subpage id
+
+function segControl(c, onPick){
+  const wrap = el("div");
+  wrap.appendChild(el("div","lab", c.lab));
+  const row = el("div","segctl");
+  c.opts.forEach((o,i)=>{
+    const b = el("button", i===c.sel ? "on" : "", o); b.type="button";
+    b.addEventListener("click", ()=>{ c.sel=i; if(onPick) onPick(); render(); });
+    row.appendChild(b);
+  });
+  wrap.appendChild(row);
+  if(c.hint) wrap.appendChild(el("div","hint", c.hint));
+  return wrap;
+}
+function swControl(c){
+  const b = el("button","swrow"); b.type="button";
+  b.appendChild(el("span","swlab", c.lab));
+  const s = el("span","switch" + (c.on ? " on" : "")); b.appendChild(s);
+  b.setAttribute("role","switch"); b.setAttribute("aria-checked", String(c.on));
+  b.addEventListener("click", ()=>{ c.on=!c.on; render(); });
+  return b;
+}
+function rowControl(c){
+  const b = el("button","trow"); b.type="button";
+  b.appendChild(el("span","tlab", c.lab));
+  b.appendChild(el("span","chev","›"));
+  b.addEventListener("click", ()=>toast(c.act || "Demo"));
+  return b;
+}
+
+function renderHome(){
+  const body = $("#screenBody"); body.innerHTML=""; body.scrollTop=0;
+  $("#screenTitle").textContent = "Settings";
+  const card = el("div","card");
+  const th = el("div","lab","Theme"); card.appendChild(th);
+  const tseg = el("div","segctl");
+  ["Light","Dark","System"].forEach((o,i)=>{
+    const b = el("button", i===themeSel ? "on" : "", o); b.type="button";
+    b.addEventListener("click", ()=>{ themeSel=i; toast("Demo: theme applies and the screen recreates"); render(); });
+    tseg.appendChild(b);
+  });
+  card.appendChild(tseg); body.appendChild(card);
+  const home = el("div","card");
+  ["reading","notebooks","tools","library","about"].forEach((id,idx)=>{
+    if(idx>0) home.appendChild(el("div","divider"));
+    const r = el("button","navrow"); r.type="button";
+    r.appendChild(el("span","nl", SUB[id].title));
+    r.appendChild(el("span","ns", summary(id)));
+    r.appendChild(el("span","chev","›"));
+    r.addEventListener("click", ()=>{ page=id; render(); });
+    home.appendChild(r);
+  });
+  body.appendChild(home);
+  body.appendChild(el("div","foot-note","Annotation colours are set on the reader's tool strip."));
+}
+
+function renderSub(id){
+  const body = $("#screenBody"); body.innerHTML=""; body.scrollTop=0;
+  $("#screenTitle").textContent = SUB[id].title;
+  const card = el("div","card");
+  SUB[id].controls.forEach(c=>{
+    if(c.t==="divider"){ card.appendChild(el("div","divider")); return; }
+    if(c.onlyIf === "floatCap" && !swOn("tools","floatCap")) return;
+    if(c.t==="seg") card.appendChild(segControl(c));
+    else if(c.t==="sw"){ card.appendChild(swControl(c)); if(c.hint) card.appendChild(el("div","hint", c.hint)); }
+    else if(c.t==="hint") card.appendChild(el("div","hint", c.text));
+    else if(c.t==="ident"){
+      const d = el("div","ident");
+      d.appendChild(el("div","appicon","I"));
+      const tx = el("div"); tx.appendChild(el("div","nm","Indexium")); tx.appendChild(el("div","vs","Version 1.0.1 · by Faisol Kabir"));
+      d.appendChild(tx); card.appendChild(d);
+    }
+    else card.appendChild(rowControl(c));
+  });
+  body.appendChild(card);
+}
+
+/* ---- current view: today's long scroll, condensed but complete ---- */
+const CURRENT = [
+  ["APPEARANCE", [
+    {t:"seg", lab:"App theme", opts:["Light","Dark","System"], sel:2},
+    {t:"hint", text:"System follows the device's light/dark setting. This recolours the app's chrome only — the default page colour in Reading is a separate setting for PDF pages."},
+  ]],
+  ["ANNOTATION TOOLS", [
+    {t:"tip", title:"Colours are edited in the reader", text:"Tap a colour dot twice in the tool strip — or hold any dot — to change its colour right there."},
+  ]],
+  ["READING", [
+    {t:"seg", lab:"Page slider", opts:["Horizontal (bottom)","Vertical (right edge)"], sel:0},
+    {t:"seg", lab:"Tool dock position", opts:["Bottom","Left edge"], sel:0},
+    {t:"seg", lab:"Layout for PDFs opened for the first time (the layout button at the top changes the open PDF: layout, page colour)", opts:["Scroll","Single page","Two pages"], sel:0},
+    {t:"seg", lab:"Default page colour for PDFs opened for the first time", opts:["Day","Sepia","Night","Black"], sel:0},
+    {t:"sw", lab:"Hide bars while scrolling", on:true},
+    {t:"sw", lab:"Keep the screen on while reading", on:true},
+  ]],
+  ["NOTEBOOKS", [
+    {t:"seg", lab:"Default notebook opening mode", opts:["Floating popup","Docked below"], sel:0},
+    {t:"sw", lab:"Hide floating Notebook when touching main PDF", on:true},
+    {t:"hint", text:"A docked notebook shows a ⌄ hide button; a floating one hides when the main PDF is touched."},
+    {t:"sw", lab:"Direct typing on blank pages", on:true},
+    {t:"seg", lab:"Copied text into notebook", opts:["Plain lines","Cards"], sel:0},
+    {t:"hint", text:"Plain lines land like typed notes with a tiny ↩ page line under them; Cards are the tinted excerpt cards with the full pill label. Copies already in notebooks never change."},
+    {t:"seg", lab:"Paper for new notebook pages", opts:["Plain","Lined","Dotted","Squared"], sel:1},
+    {t:"seg", lab:"A book's first notebook is suggested as", opts:["One for the book","One for its subject"], sel:0},
+    {t:"row", lab:"Choose SD card / shared folder…"},
+  ]],
+  ["TOOLS", [
+    {t:"hint", text:"Bottom bar: 5 / 6 tools · Long-press text: 6 / 7 · Empty space: 6 / 8. Also the long-press menus on text and on an empty place."},
+    {t:"row", lab:"Customize Tools"},
+    {t:"sw", lab:"Floating capture button", on:true},
+    {t:"row", lab:"Reset capture button position"},
+  ]],
+  ["LIBRARY, STORAGE & PERFORMANCE", [
+    {t:"sw", lab:"Find new PDFs when Indexium opens (Library → ↻ does it any time)", on:false},
+    {t:"sw", lab:"Sort PDFs by subject automatically", on:false},
+    {t:"hint", text:"Off: the Subjects tab stays empty until you turn this on (or tap Turn on there). Indexium reads each PDF once, in the background."},
+    {t:"seg", lab:"Initial preview batch (pages)", opts:["30","60","100"], sel:0},
+    {t:"sw", lab:"Save automatically", on:true},
+    {t:"hint", text:"On: PDFs up to 80 MB are saved a few seconds after each change. Larger PDFs, and all PDFs when this is off, are saved when you switch tabs, close a PDF or leave the app."},
+  ]],
+  ["LIBRARY DISPLAY", [
+    {t:"sw", lab:"Larger text on folder and subject rows", on:false},
+    {t:"sw", lab:"PDFs as a list instead of tiles", on:false},
+    {t:"hint", text:"Same toggles as in Library (A− / A+ and Tiles / List)."},
+  ]],
+  ["DIAGNOSTICS", [
+    {t:"hint", text:"Recent app activity, PDF opening failures, tool activation errors and fatal crash stack traces. The log stays on this device."},
+    {t:"row", lab:"View app activity & crash log"},
+    {t:"row", lab:"Copy full diagnostic log"},
+    {t:"row", lab:"Clear diagnostic log"},
+  ]],
+  ["DEVELOPER", [
+    {t:"hint", text:"Indexium Reader project by Faisol Kabir — Built by a user, enthusiast and educator — an independent, free & open-source project (AGPL-3.0), for readers, students and teachers everywhere."},
+    {t:"row", lab:"Source code"},
+    {t:"row", lab:"Website"},
+    {t:"row", lab:"Releases"},
+    {t:"row", lab:"Copy version & device info"},
+  ]],
+  ["ABOUT", [
+    {t:"hint", text:"Indexium 1.0.1 — built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code."},
+    {t:"row", lab:"Licence (GNU AGPL 3.0)"},
+    {t:"row", lab:"Feedback"},
+  ]],
+];
+function fakeControl(c){
+  if(c.t==="hint") return el("div","hint", c.text);
+  if(c.t==="tip"){ const d=el("div","tip"); d.appendChild(el("div","lab", c.title)); d.appendChild(el("div","hint", c.text)); return d; }
+  if(c.t==="seg"){ const w=el("div"); w.appendChild(el("div","lab", c.lab));
+    const r=el("div","segctl"); c.opts.forEach((o,i)=>r.appendChild(el("button", i===c.sel?"on":"", o)));
+    w.appendChild(r); return w; }
+  if(c.t==="sw"){ const w=el("div","swrow"); w.appendChild(el("span","swlab", c.lab));
+    w.appendChild(el("span","switch" + (c.on?" on":""))); return w; }
+  const b=el("button","trow"); b.type="button"; b.appendChild(el("span","tlab", c.lab)); b.appendChild(el("span","chev","›"));
+  b.addEventListener("click", ()=>toast("Current view — in the real app this opens now"));
+  return b;
+}
+function renderCurrent(){
+  const body = $("#screenBody"); body.innerHTML="";
+  $("#screenTitle").textContent = "Settings";
+  CURRENT.forEach(([head, items])=>{
+    body.appendChild(el("div","sec-head", head));
+    const card = el("div","card");
+    items.forEach(it=>card.appendChild(fakeControl(it)));
+    body.appendChild(card);
+  });
+  body.appendChild(el("div","countline","That's the whole scroll. In Minimalist: ".concat("")));
+  const b = el("button","trow"); b.type="button";
+  b.appendChild(el("span","tlab","→ See the minimalist version")); b.appendChild(el("span","chev","›"));
+  b.style.color = "var(--accent)";
+  b.addEventListener("click", ()=>setMode("mini"));
+  body.appendChild(b);
+}
+
+function render(){
+  if(mode==="current") renderCurrent();
+  else if(page) renderSub(page);
+  else renderHome();
+}
+function setMode(m){
+  mode = m; page = null;
+  document.querySelectorAll("[data-mode]").forEach(b=>b.classList.toggle("on", b.dataset.mode===m));
+  $("#countLine").innerHTML = m==="current"
+    ? 'Current: <b>10 sections · 32 controls · ~13 hints</b> — scroll the screen; it doesn\'t end. Proposed Home: <b>1 segment + 5 rows + 1 footnote</b>, no scroll.'
+    : 'Minimalist Home: <b>theme + 5 rows + 1 footnote</b>. Tap a row — Reading 6, Notebooks 6 (copies always Plain lines; paper Plain/Lined only), Tools 3, Library 6 controls; About is identity + byline sentence + 4 rows. Back = Home.';
+  render();
+}
+document.querySelectorAll("[data-mode]").forEach(b=>b.addEventListener("click", ()=>setMode(b.dataset.mode)));
+$("#ctlReset").addEventListener("click", ()=>location.reload());
+$("#btnBack").addEventListener("click", ()=>{
+  if(mode==="mini" && page){ page=null; render(); }
+  else toast("Demo only — in the app this exits Settings");
+});
+render();
+</script>
+</body>
+</html>

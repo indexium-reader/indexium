@@ -161,6 +161,9 @@ class PdfEngine(private val ctx: Context) {
 	@Volatile private var uri: Uri? = null
 	@Volatile private var openedInPlace = false
 
+	/** Original display name of the opened file (set by the reader; differs from the working-copy path). */
+	var displayName: String? = null
+
 	private val logLines = ArrayList<String>()
 	private val t0 = SystemClock.elapsedRealtime()
 
@@ -521,6 +524,15 @@ class PdfEngine(private val ctx: Context) {
 				val ol: Array<Outline>? = d.loadOutline()
 				if (ol != null) flatten(d, ol, 0, out)
 			} catch (t: Throwable) { log("outline failed: $t") }
+			// Some PDFs ship an "outline" that is just the file name repeated per page (R7):
+			// show those as "Page N" instead of the same long name on every row.
+			val bases = ArrayList<String>()
+			displayName?.let { bases.add(Files.prettyName(it)) }
+			try { val u0 = uri; if (u0 != null) bases.add(Files.prettyName(Files.meta(ctx, u0).name)) } catch (_: Throwable) { }
+			if (bases.isNotEmpty()) for (i in out.indices) {
+				val t = out[i].title.trim()
+				if (out[i].page >= 0 && bases.any { b -> b.isNotEmpty() && (t == b || t.startsWith(b)) }) out[i] = OItem("Page " + (out[i].page + 1), out[i].page, out[i].depth)
+			}
 			ui { onDone(out) }
 		}
 	}

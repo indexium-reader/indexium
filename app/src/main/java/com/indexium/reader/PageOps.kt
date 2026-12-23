@@ -11,7 +11,7 @@ import java.io.IOException
 
 /**
  * Copy-out page operations: graft pages from a source PDF into a Indexium-owned
- * file (a notebook or a collection), or into a brand-new file. Sources are
+ * notebook file, or into a brand-new file. Sources are
  * only ever opened for reading — a book on the tablet is never written by
  * these operations, and there is deliberately no code path here that deletes
  * or moves pages in a source document.
@@ -118,8 +118,8 @@ object PageOps {
 	}
 
 	/**
-	 * Appends copies of [pages] of [src] to the end of [target] (a notebook or
-	 * collection file). [target] must be closed — no live engine may hold it.
+	 * Appends copies of [pages] of [src] to the end of [target] (a notebook
+	 * file). [target] must be closed — no live engine may hold it.
 	 * Returns the new page count; on any failure the target file is untouched.
 	 */
 	fun appendPages(ctx: Context, target: File, src: Uri, pages: List<Int>): Int {
@@ -145,73 +145,35 @@ object PageOps {
 			return after
 		}
 	}
-}
 
-/**
- * Collections: Indexium-owned PDFs made of pages copied out of books, kept the
- * way notebooks are (filesDir/collections, recorded relative paths, numbered
- * file names). A collection's own page count is cached on its Store record.
- */
-object Collections {
-
-	fun dir(ctx: Context) = File(ctx.filesDir, "collections").apply { mkdirs() }
-
-	private fun safe(s: String) = s.replace(Regex("[^\\p{L}\\p{N} ._()-]"), "_").trim().trim('.').take(100).ifBlank { "My collection" }
-
-	private fun numberedName(folder: File, title: String, exclude: File? = null): String {
-		val clean = safe(title.removeSuffix(".pdf"))
-		val used = folder.listFiles().orEmpty().filter { it.isFile && it != exclude }.map { it.name }.toSet()
-		var n = 1
-		while ("collection$n ($clean).pdf" in used) n++
-		return "collection$n ($clean).pdf"
+	/**
+	 * Rebuilds [target] from ordered page [segments] (source uri → pages in order),
+	 * atomically replacing it on success and leaving it untouched on any failure.
+	 * Used to delete, insert into, and reorder a notebook's own pages — [target]
+	 * must be closed (no live engine holds it) and may also appear as a segment source.
+	 */
+	fun rebuild(ctx: Context, target: File, segments: List<Pair<Uri, List<Int>>>): Int {
+		synchronized(lock) {
+			if (!target.isFile || target.length() <= 0L) throw IOException("That file is missing or empty")
+			val nd = PDFDocument()
+			var total = 0
+			try {
+				for ((uri, pages) in segments) {
+					if (pages.isEmpty()) continue
+					val opened = open(ctx, uri)
+					try {
+						checkPages(opened.doc, pages)
+						val sp = asPdf(opened.doc) ?: throw IOException("Only PDF files can have their pages copied")
+						for (i in pages) nd.graftPage(nd.countPages(), sp, i)
+						total += pages.size
+					} finally { opened.close() }
+				}
+				if (total <= 0) throw IOException("No pages were selected")
+				publish(nd, target)
+			} finally { nd.destroy() }
+			val n = pageCountOf(target)
+			if (n != total) throw IOException("The rebuilt PDF did not come out right — the file was left as it was")
+			return n
+		}
 	}
-
-	/** The collection's working file, allocating its numbered name on first use (Notebooks.file pattern). */
-	@Synchronized fun file(ctx: Context, id: String): File {
-		val col = Store.collections(ctx).firstOrNull { it.id == id } ?: return File(dir(ctx), "$id.pdf")
-		val base = dir(ctx)
-		val recorded = col.path.takeIf { it.isNotBlank() }?.let { File(base, it) }
-		if (recorded != null && recorded.isFile && recorded.length() > 0L) return recorded
-		if (recorded != null && col.path.isNotBlank() && recorded.parentFile == base) return recorded
-		val dest = File(base, numberedName(base, col.name, recorded))
-		col.path = dest.relativeTo(base).path
-		Store.putCollection(ctx, col)
-		return dest
-	}
-
-	/** First use creates the file from [pages] of [src]; later uses append. Returns the total page count. */
-	fun addPages(ctx: Context, id: String, src: Uri, pages: List<Int>): Int {
-		val out = file(ctx, id)
-		return if (out.isFile && out.length() > 0L && PageOps.pageCountOf(out) > 0) PageOps.appendPages(ctx, out, src, pages)
-		else PageOps.extractToFile(ctx, src, pages, out)
-	}
-
-	/** Renames the collection's file (and record) without changing its stable id (Notebooks.rename pattern). */
-	@Synchronized fun rename(ctx: Context, id: String, newName: String) {
-		val col = Store.collections(ctx).firstOrNull { it.id == id } ?: throw IOException("Collection record missing")
-		val src = file(ctx, id)
-		if (!src.isFile || src.length() <= 0L) throw IOException("Collection file is missing or empty")
-		val clean = safe(newName)
-		val dest = File(src.parentFile, numberedName(src.parentFile, clean, src))
-		if (dest.exists()) throw IOException("A collection with that name already exists")
-		val tmp = File(src.parentFile, ".$id.rename")
-		src.copyTo(tmp, true)
-		if (tmp.length() != src.length() || !tmp.renameTo(dest)) { tmp.delete(); throw IOException("Could not safely rename the collection") }
-		if (!src.delete()) { dest.delete(); throw IOException("Could not replace the old collection filename") }
-		col.name = clean
-		col.path = dest.relativeTo(dir(ctx)).path
-		Store.putCollection(ctx, col)
-	}
-
-	/** "My collection", "My collection 2", … — the first unused name. */
-	fun uniqueName(ctx: Context): String {
-		val taken = Store.collections(ctx).map { it.name }.toSet()
-		if ("My collection" !in taken) return "My collection"
-		var n = 2
-		while ("My collection $n" in taken) n++
-		return "My collection $n"
-	}
-
-	/** A short, unused id. */
-	fun newId(): String = "col" + System.currentTimeMillis().toString(36)
 }

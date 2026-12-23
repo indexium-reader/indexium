@@ -146,9 +146,11 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("saveDoc(d, force = true, compact = true)",pl)
         self.assertIn("Notebooks.changePages(applicationContext, nb.id",pl)
     def test_notebook_plain_copies(self):
-        # Copied text lands as plain lines by default (tiny source line, tighter
-        # stacking); Cards restore the excerpt card + full pill. Old pieces are
-        # untouched: EXCERPT drawing is preserved verbatim in Art.
+        # Copied text always lands as plain lines (tiny source line, tighter
+        # stacking); the Cards choice was removed (SETTINGS_MINIMALIST_PLAN D7),
+        # so the reader has no plain/cards branch left. The stored pref key is
+        # retained but ignored. Old pieces are untouched: EXCERPT drawing is
+        # preserved verbatim in Art.
         st=self.text("Store.kt")
         self.assertIn('getBoolean("notebookPlainCopies", true)',st)
         self.assertIn("fun setNotebookPlainCopies",st)
@@ -158,13 +160,15 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("notebookForBook(b)?.id == nb.id",s)
         self.assertIn('"↩ p."',s)
         self.assertIn("substringBefore(' ')",s)
-        self.assertIn("Files.prettyName(b.name).take(22)",s)
-        # Landing: plain design vs excerpt card, for text and pictures alike.
+        self.assertNotIn("Image ·",s)
+        self.assertNotIn("notebookPlainCopies",r)
+        # Landing: always the plain design, for text and pictures alike.
         p=r[r.index("private fun putInNotebook"):r.index("private fun loadMarks")]
-        self.assertIn("design = if (plain) Art.PLAIN_SRC else Art.EXCERPT",p)
-        self.assertIn("if (plain) Art.PLAIN_SRC else 0",p)
+        self.assertIn("design = Art.PLAIN_SRC",p)
+        self.assertIn("ex, Art.PLAIN_SRC)",p)
+        self.assertNotIn("Art.EXCERPT",p)
         # Tighter stacking gap for plain copies, on both delivery paths.
-        self.assertIn("private fun sendGap()",r)
+        self.assertIn("private fun sendGap() = 6f",r)
         self.assertIn("nextPlaceFor(e, anchor, est, sendGap())",r)
         self.assertIn("nextPlace(est, sendGap())",r)
         # Drawing: plain source = muted text in the chip rect (no pill); excerpt pill preserved.
@@ -181,11 +185,11 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("Art.PLAIN_SRC",ap)
         self.assertIn("Art.CHIP_H + 2f",ap)
         self.assertIn("o.design == Art.PLAIN_SRC) 0f else 0.9f",e)
-        # Settings: the one new row in the shared notebook card.
+        # Settings: no copied-text choice anymore (always plain lines).
         sa=self.text("SettingsActivity.kt")
-        self.assertIn('"Copied text into notebook"',sa)
-        self.assertIn('arrayOf("Plain lines", "Cards")',sa)
-        self.assertIn("Store.setNotebookPlainCopies(c, it == 0)",sa)
+        self.assertNotIn('"Copied text into notebook"',sa)
+        self.assertNotIn('arrayOf("Plain lines", "Cards")',sa)
+        self.assertNotIn("Store.setNotebookPlainCopies(c, it == 0)",sa)
     def test_underline_look(self):
         # Underlines get Indexium's own appearance (MuPDF's height/16 rule has no
         # width setting): user-chosen defaults 1.41 pt thick at 10 pt text
@@ -429,7 +433,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("panel.translationZ = Ui.dpf(this, 12f)",panel)
         self.assertIn("if (notesOpen()) { hideNotebook(); return }",r)
         self.assertIn("PLACE_BOTTOM",r)
-        self.assertIn('"Dock below"',r)
+        self.assertIn("ic_place_below",r)  # placement is a header icon now, not menu text
         st=self.text("Store.kt")
         self.assertIn("fun notebookPlacement",st)
         self.assertIn("fun dockBottomHeight",st)
@@ -437,7 +441,11 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn("Layout…",menu)
         self.assertNotIn("Contents / Notes panel",menu)
         self.assertNotIn("Choose SD card",menu)
-        self.assertIn("widthPixels >= Ui.dp(this, 480f)",menu)
+        self.assertIn("widthPixels >= Ui.dp(this, 480f)",r)  # placement cycle/picker skip dock-right on phones
+        self.assertIn('"Paste pages…"',menu)
+        self.assertIn('"Pages…"',menu)
+        self.assertNotIn('"Dock below"',menu)
+        self.assertNotIn('"Float over book"',menu)
         s=self.text("SettingsActivity.kt")
         self.assertIn("private fun notebookCard()",s)
         self.assertIn("ACTION_OPEN_DOCUMENT_TREE",s)
@@ -448,8 +456,10 @@ class StabilityChecks(unittest.TestCase):
         # opens the picker with instant apply. Settings carries no colour editing,
         # colour sets or colour names anymore (user decision, ANNOTATION_COLORS_PLAN §0).
         s=self.text("SettingsActivity.kt")
-        self.assertEqual(s.count("private fun annotationToolsSection()"),1)
-        self.assertIn("Colours are edited in the reader",s)
+        # Minimalist Settings: no annotation-tools card — one muted footnote on Home.
+        self.assertEqual(s.count("private fun annotationToolsSection()"),0)
+        self.assertIn("Annotation colours are set on the reader's tool strip.",s)
+        self.assertNotIn("Colours are edited in the reader",s)
         self.assertNotIn("Save as favourite",s)
         self.assertNotIn("Colour sets",s)
         self.assertNotIn("private fun setChip(",s)
@@ -465,24 +475,27 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("if (applyOnSwatch) { finish(chosen); dlg?.dismiss() }",sh)
 
     def test_settings_single_build_and_tools_save(self):
-        # One fixed section order for every entry point (About last); opening from a
-        # notebook scrolls to Notebooks instead of using a second copy of the screen.
+        # Minimalist Settings (SETTINGS_MINIMALIST_PLAN): Home menu + subpages in
+        # one Activity; opening from a notebook opens the Notebooks subpage
+        # directly instead of scrolling/flashing a buried card.
         s=self.text("SettingsActivity.kt")
         self.assertEqual(s.count("private fun build()"),1)
-        order=[s.index("body.addView(annotationToolsSection())"),s.index("body.addView(readingSection())"),
-               s.index('header("NOTEBOOKS")'),s.index("body.addView(toolsSection())"),
-               s.index("body.addView(librarySection())"),s.index("body.addView(libraryDisplaySection())"),
-               s.index("body.addView(aboutSection())")]
-        self.assertEqual(order,sorted(order))
-        self.assertIn("smoothScrollTo",s)
-        self.assertIn("notebookScrolled",s)
-        self.assertIn("Default page colour for PDFs opened for the first time",s)
+        self.assertIn("private fun showHome()",s)
+        self.assertIn("private fun showSection(",s)
+        self.assertIn('showSection("notebooks")',s)
+        self.assertNotIn("smoothScrollTo",s)
+        self.assertNotIn("notebookScrolled",s)
+        self.assertNotIn("scrollToNotebooks",s)
+        self.assertNotIn("restoreScrollY",s)
+        self.assertIn('"Page colour for new PDFs"',s)
         self.assertIn("Store.setDefaultColour(c, it)",s)
         self.assertIn("Store.largeFolderText(c)",s)
-        self.assertIn("Long-press text:",s)
-        # Reading is one card under the standard header (no loose controls).
+        self.assertNotIn("Long-press text:",s)
+        # Reading is one card (no loose controls, no section header).
         r=s[s.index("private fun readingSection()"):s.index("private fun toolsSection()")]
-        self.assertIn('header("READING")',r)
+        self.assertNotIn('header("',r)
+        self.assertIn('arrayOf("Horizontal (bottom)", "Vertical (right edge)")',r)
+        self.assertIn('"Layout for new PDFs"',r)
         # Side-margin annotation markers were removed entirely.
         self.assertNotIn("Annotation margin markers",r)
         self.assertNotIn("Store.setMarginMarkers(c, it)",r)
@@ -497,6 +510,67 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Cancel"',t)
         # Dead arranger removed.
         self.assertNotIn("fun arrange(",self.text("Sheets.kt"))
+
+    def test_settings_minimalist_home(self):
+        # SETTINGS_MINIMALIST_PLAN: Home = theme segment + 5 nav rows + footnote;
+        # every section control from the old single scroll survives on exactly
+        # one subpage (D7/D8 cuts excepted); no section headers anywhere.
+        s=self.text("SettingsActivity.kt")
+        self.assertIn("private fun navRow(",s)
+        for dest in ("reading","notebooks","tools","library","about"):
+            self.assertIn('showSection("%s")'%dest,s)
+        self.assertIn('arrayOf("Light", "Dark", "System")',s)  # theme stays inline on Home
+        self.assertIn("Annotation colours are set on the reader's tool strip.",s)
+        self.assertNotIn('header("',s)
+        self.assertNotIn("annotationToolsSection",s)
+        self.assertNotIn("appearanceSection",s)
+        self.assertNotIn("diagnosticsSection",s)
+        self.assertNotIn("developerSection",s)
+        self.assertNotIn("libraryDisplaySection",s)
+        # Every preserved setter still present in Settings.
+        for setter in ("Store.setThemeMode(c, it)","Store.setSliderVertical(c, it == 1)","Store.setToolDockPos(c, it)",
+                       "Store.setDefaultLayout(c, it)","Store.setDefaultColour(c, it)","Store.setHideBars(c, it)",
+                       "Store.setKeepScreenOn(c, it)","Store.setNotebookAutoHide(c, it)","Store.setDirectTyping(c, it)",
+                       "Store.setPaper(c, it)","Store.setSubjectNotebooks(c, it == 1)","Store.setAutoScan(c, it)",
+                       "Store.setSubjectsOn(c, it)","Store.setInitialRenderBatch(c, batches[it])","Store.setAutoSave(c, it)",
+                       "Store.setLargeFolderText(c, it)","Store.setLibraryList(c, it)","Store.setFloatingCapture(c, it)"):
+            self.assertIn(setter,s)
+        # Tools: reset-capture row only while floating capture is on.
+        t=s[s.index("private fun toolsSection()"):s.index("private fun librarySection()")]
+        self.assertIn("if (Store.floatingCapture(c))",t)
+        self.assertIn('"Reset capture button position"',t)
+        # D8: paper is Plain/Lined only; a stored dotted/squared reads as lined.
+        self.assertIn('val PAPERS = listOf("Plain", "Lined")',self.text("Notebooks.kt"))
+        self.assertIn('getInt("paper", 1).coerceIn(0, 1)',self.text("Store.kt"))
+        # Back behaviour: subpage -> Home, Home -> finish.
+        self.assertIn("if (section != null) showHome() else finish()",s)
+        self.assertIn("override fun onBackPressed()",s)
+
+    def test_settings_balance(self):
+        # SETTINGS_BALANCE_PLAN: minimalist navigation kept, information restored.
+        s=self.text("SettingsActivity.kt")
+        # Home rows are icon-led (label over summary).
+        self.assertIn("private fun navRow(label: String, summary: String, icon: Int",s)
+        for ic in ("ic_outline","ic_notebook","ic_settings","ic_library","ic_launcher"):
+            self.assertIn(ic,s)
+        self.assertIn('"Scan on" else "Scan off"',s)
+        # Restored labels/hints (§3.2).
+        self.assertIn('"App theme"',s)
+        self.assertIn("System follows your device light/dark setting.",s)
+        self.assertIn('arrayOf("Horizontal (bottom)", "Vertical (right edge)")',s)
+        self.assertIn('"Tool dock position"',s)
+        self.assertIn('"Layout for new PDFs"',s)
+        self.assertIn('"Page colour for new PDFs"',s)
+        self.assertIn('"Hide floating Notebook when touching main PDF"',s)
+        self.assertIn("A docked notebook always shows its",s)
+        self.assertIn("Pages prepared when a PDF first opens.",s)
+        self.assertIn('"Library display"',s)
+        # Tools overview counts line inside the Tools subpage.
+        t=s[s.index("private fun toolsSection()"):s.index("private fun librarySection()")]
+        self.assertIn("Long-press text: ",t)
+        self.assertIn("Empty space: ",t)
+        # Still no section headers / single scroll.
+        self.assertNotIn('header("',s)
 
     def test_annotation_colours_phase2(self):
         st=self.text("Store.kt")
@@ -622,21 +696,22 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"highlighter"',st[st.index("val BAR_DEFAULT"):st.index("\n",st.index("val BAR_DEFAULT"))])
 
     def test_pages_editor_copy_out_only(self):
-        # Pages editor + Collections: selection copy-out (Extract / Copy / paste into
-        # Notebook or Collection). No Cut, no voice, and no code path in the editor
-        # writes to the source PDF or pastes into any existing book.
+        # Pages editor: selection copy-out (Extract / Copy / paste into Notebook).
+        # Collections were omitted (ambiguous next to notebooks), so no code path
+        # for them remains. No Cut, no voice, and no code path in the editor
+        # writes to any book or pastes into an existing book; the notebook-scoped
+        # Delete/Paste/Drag rewrite the notebook's own file only (mutateNotebook).
         po=self.text("PageOps.kt")
         self.assertIn("object PageOps",po)
-        self.assertIn("object Collections",po)
+        self.assertNotIn("object Collections",po)
         self.assertIn("Notebooks.verifyPdf(tmp)",po)
         self.assertIn("android.system.Os.rename(tmp.absolutePath, out.absolutePath)",po)
-        self.assertIn('File(ctx.filesDir, "collections")',po)
+        self.assertNotIn('File(ctx.filesDir, "collections")',po)
         self.assertNotIn("deletePage(",po)
         st=self.text("Store.kt")
-        self.assertIn("class Collection(",st)
-        self.assertIn('getString("collections", "[]")',st)
-        self.assertIn("fun putCollection(",st)
-        self.assertIn('"/collections/"',st)  # collections are not Library books
+        self.assertNotIn("class Collection(",st)
+        self.assertNotIn("putCollection",st)
+        self.assertIn('"/notebook-pdfs/"',st)  # notebook working copies are not Library books (Notebooks.dir)
         self.assertIn('"pages"',st[st.index("val BAR_ITEMS"):st.index("\n",st.index("val BAR_ITEMS"))])
         self.assertIn('"pages" -> "Pages"',st)
         self.assertIn('"pages" -> R.drawable.ic_pages',st)
@@ -647,17 +722,25 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("pageSelection",r)
         self.assertIn("exportPagesFromUri",r)
         self.assertIn("Notebooks.appendSourcePages(",r)
-        self.assertIn("Collections.addPages(",r)
+        self.assertNotIn("Collections.addPages(",r)
+        self.assertNotIn("To collection",r)
+        # Chapter extraction lives in Pages: Contents long-press only hands the
+        # chapter to the Pages selection, and Pages' Extract opens the contents picker.
+        self.assertIn("Select chapter pages in Pages",r)
+        self.assertIn("fun showChapterPicker",r)
         self.assertIn('"pages" -> { pagesSelecting = true; openPanel(P_PAGES) }',r)
-        self.assertNotIn("deletePage(",r)
+        self.assertIn("fun mutateNotebook",r)
+        self.assertIn("fun deleteSelectedPages",r)
+        self.assertIn("A notebook keeps at least one page",r)
+        self.assertIn("fun rebuild(",po)
         self.assertNotIn('"listen"',r)
         e=self.text("PdfEngine.kt")
         self.assertIn("fun exportPagesFromUri(",e)
         l=self.text("LibraryActivity.kt")
-        self.assertIn("T_COLLECTIONS = 6",l)
-        self.assertIn("T_COLLECTIONS)",l[l.index("private val TAB_ORDER"):l.index("\n",l.index("private val TAB_ORDER"))])
-        self.assertIn("private fun showCollections()",l)
-        self.assertIn("REQ_COLLECTION_SHARE = 14",l)
+        self.assertNotIn("T_COLLECTIONS",l)
+        self.assertIn("T_NOTEBOOKS",l[l.index("private val TAB_ORDER"):l.index("\n",l.index("private val TAB_ORDER"))])
+        self.assertNotIn("showCollections",l)
+        self.assertNotIn("REQ_COLLECTION_SHARE",l)
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
         self.assertNotIn("INTERNET",man)
 
@@ -677,43 +760,53 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn("android.permission.INTERNET",man)
 
     def test_about_and_developer_sections(self):
-        # Settings › Developer (project: byline + source/website/releases +
-        # copy-diagnostics) sits directly above About (app: identity,
-        # version, licence, feedback — still last). No repeats between the
-        # two sections: each fact/link lives in exactly one of them.
+        # Balanced About (SETTINGS_BALANCE_PLAN §3.3): identity line, the
+        # rearranged byline sentence, then Feedback / Licence / Source code /
+        # Website / Releases / Copy version & device info / Diagnostics.
+        # The legal text still lives only in the licence dialog.
         s=self.text("SettingsActivity.kt")
-        # Order: Developer immediately before About in build().
-        self.assertLess(s.index("body.addView(developerSection())"),s.index("body.addView(aboutSection())"))
-        self.assertIn('header("DEVELOPER")',s)
-        self.assertIn('header("ABOUT")',s)
-        # Decided byline (D1), verbatim.
-        self.assertIn('"Indexium Reader project by Faisol Kabir"',s)
-        self.assertIn("Built by a user, enthusiast and educator",s)
-        # Project links (org URLs only) + clipboard diagnostics.
+        self.assertNotIn("private fun developerSection()",s)
+        self.assertNotIn('header("DEVELOPER")',s)
+        self.assertNotIn('header("ABOUT")',s)
+        # Rearranged byline (what -> builder -> audience), verbatim wording.
+        self.assertIn("An independent, free & open-source project (AGPL-3.0), built by a user, enthusiast and educator — for readers, students and teachers everywhere.",s)
+        self.assertIn("by Faisol Kabir",s)
+        self.assertNotIn('"Indexium Reader project by Faisol Kabir"',s)
+        # Source/website/releases/licence URLs all present (balance restored
+        # the Website + Releases rows and the visible copy-version row).
         for u in ("https://github.com/indexium-reader/indexium\"",
                   "https://indexium-reader.github.io/indexium/\"",
                   "https://github.com/indexium-reader/indexium/releases",
                   "https://github.com/indexium-reader/indexium/blob/main/COPYING"):
             self.assertIn(u,s)
+        self.assertIn('"Website"',s)
+        self.assertIn('"Releases"',s)
         self.assertIn('"Copy version & device info"',s)
+        self.assertNotIn('"Copy version info"',s)
         self.assertIn("copyDiagnostics()",s)
         self.assertIn("ClipboardManager",s)
         self.assertIn("openBrowser(",s)
-        # About keeps its verbatim legal sentence and gains versionCode display.
-        self.assertIn("built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.",s)
+        # No repeats: the legal/MuPDF text lives only in the licence dialog;
+        # About carries versionCode display but not the old legal sentence.
+        self.assertIn("Built on MuPDF 1.28.5",s)
+        self.assertNotIn("built on MuPDF. Licence: GNU AGPL 3.0. If you give this app to anyone, you must also give them its full source code.",s)
         self.assertIn("longVersionCode",s)
         self.assertIn('"Licence (GNU AGPL 3.0)"',s)
-        # No repeats: the "Source code" row label occurs exactly once (in
-        # Developer), and the Developer builder states no MuPDF/AGPL credit
-        # (those facts live only in About + its licence dialog).
         self.assertEqual(s.count('"Source code"'),1)
-        dev=s[s.index("private fun developerSection()"):s.index("private fun aboutSection()")]
-        self.assertIn('"Source code"',dev)
-        self.assertNotIn("MuPDF",dev)
-        self.assertNotIn('"Feedback"',dev)
         about=s[s.index("private fun aboutSection()"):s.index("private fun versionNameCode()")]
         self.assertIn('"Feedback"',about)
-        self.assertNotIn('"Source code"',about)
+        self.assertIn('"Source code"',about)
+        self.assertIn('"Website"',about)
+        self.assertIn('"Releases"',about)
+        self.assertIn('"Copy version & device info"',about)
+        self.assertIn('"Diagnostics"',about)
+        self.assertIn("ic_view",about)
+        self.assertIn("by Faisol Kabir",about)
+        # About is shown larger: 48dp icon, 21sp name, 17sp rows (aboutRow).
+        self.assertIn("Ui.dp(c, 48f), Ui.dp(c, 48f)",about)
+        self.assertIn('Ui.text(c, "Indexium", 21f',about)
+        self.assertIn("private fun aboutRow(",s)
+        self.assertIn("textSize = 17f",s)
         # Still offline: no INTERNET permission was added for any link.
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
         self.assertNotIn("android.permission.INTERNET",man)
@@ -769,7 +862,10 @@ class StabilityChecks(unittest.TestCase):
         # Existing page-colour pref untouched.
         self.assertIn('prefs(ctx).getInt("colour", DAY)',st)
         s=self.text("SettingsActivity.kt")
-        self.assertIn('"APPEARANCE"',s)
+        # Minimalist Settings: no APPEARANCE header — the theme segment is
+        # inline on Home under a plain "Theme" label.
+        self.assertNotIn('"APPEARANCE"',s)
+        self.assertIn('"App theme"',s)
         self.assertIn('arrayOf("Light", "Dark", "System")',s)
         self.assertIn("Store.setThemeMode(c, it)",s)
         self.assertIn("recreate()",s)
@@ -789,6 +885,65 @@ class StabilityChecks(unittest.TestCase):
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
         seg=man[man.index('android:name=".ReaderActivity"'):man.index("/activity>",man.index('android:name=".ReaderActivity"'))]
         self.assertIn("uiMode",seg)
+
+    def test_pdf_missing_recovery_pen_guard_and_diagnostics(self):
+        # A stale URI must not throw in openTab before startOpen can render
+        # the recoverable "file missing / permission denied" state.
+        reader=self.text("ReaderActivity.kt")
+        open_tab=reader[reader.index("private fun openTab("):reader.index("private fun activate(",reader.index("private fun openTab("))]
+        self.assertIn("val meta = try",open_tab)
+        self.assertIn("PDF METADATA UNAVAILABLE",open_tab)
+        start_open=reader[reader.index("private fun startOpen("):reader.index("private fun onOpened(",reader.index("private fun startOpen("))]
+        self.assertIn("FileNotFoundException",start_open)
+        self.assertIn("openFileDescriptor",start_open)
+        self.assertIn("PDF OPEN FAILED before MuPDF",start_open)
+
+        # Pen activation must not request annotation data from a missing/closed
+        # engine or from a page range that has not been laid out yet.
+        pages=self.text("PageScrollView.kt")
+        set_tool=pages[pages.index("fun setTool("):pages.index("fun setPageColour(",pages.index("fun setTool("))]
+        self.assertIn("activeEngine != null && !activeEngine.closed && n > 0",set_tool)
+        self.assertIn("b in a until n",set_tool)
+        self.assertIn("activeEngine.annots(i)",set_tool)
+        self.assertIn("PEN ACTIVATION COMPLETE",reader)
+        self.assertIn("catch (e: Throwable)",reader)
+
+        # Diagnostics are local, persistent, bounded, and visible from Settings.
+        diag=self.text("AppDiagnostics.kt")
+        self.assertIn("getHistoricalProcessExitReasons",diag)  # includes native crashes / ANRs on Android 11+
+        self.assertIn("FATAL on thread",diag)
+        self.assertIn("MAX_BYTES",diag)
+        self.assertIn("APP OPEN:",diag)
+        settings=self.text("SettingsActivity.kt")
+        # Minimalist Settings: one Diagnostics row in About opens the log
+        # dialog, which carries its own Copy/Clear (no separate rows/header).
+        self.assertNotIn("DIAGNOSTICS",settings)
+        self.assertIn('"Diagnostics"',settings)
+        self.assertIn("showDiagnosticLog()",settings)
+        dlg=settings[settings.index("private fun showDiagnosticLog()"):settings.index("private fun copyFullDiagnosticLog()")]
+        self.assertIn('"Copy"',dlg)
+        self.assertIn('"Clear"',dlg)
+        self.assertIn("Clear diagnostic log?",dlg)
+
+    def test_library_shows_size_not_percent(self):
+        # Library meta lines show the PDF file size, not a % progress number
+        # (user decision: % is vague). The thin progress bar stays.
+        lib=self.text("LibraryActivity.kt")
+        self.assertIn("private fun sizeText(b: Book)",lib)
+        self.assertIn('String.format("%.1f MB", b.size / 1048576.0)',lib)
+        self.assertNotIn("Math.round(b.progress * 100)",lib)
+        self.assertNotIn("Math.round(known.progress * 100)",lib)
+        self.assertGreaterEqual(lib.count("sizeText(b)"),3)
+        self.assertIn("ProgressLine(c, b.progress)",lib)
+
+    def test_tools_available_tiles_fixed_size(self):
+        # Available-tools tiles are a fixed 96x88dp wrapped by available width,
+        # not a stretched square grid (giant tiles on tablets).
+        t=self.text("Tools.kt")
+        self.assertIn("Ui.dp(c, 96f), Ui.dp(c, 88f)",t)
+        self.assertIn("availDp",t)
+        self.assertNotIn("super.onMeasure(w, w)",t)
+        self.assertNotIn("screenWidthDp >= 600) 4 else 3",t)
 
     def test_drawables_exist(self):
         res=D.parents[3]/"res"

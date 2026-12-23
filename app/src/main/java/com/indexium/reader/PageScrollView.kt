@@ -466,8 +466,23 @@ class PageScrollView(ctx: Context) : View(ctx) {
 		toolColour = colour
 		penWidth = width
 		if (t != Tool.NONE) clearSelection()
-		if (t == Tool.ERASER || t == Tool.PEN || t == Tool.HPEN || t == Tool.SHAPE || t == Tool.HIGHLIGHTER) { val (a, b) = visibleRange(); for (i in a..b) if (!annotAsked.contains(i)) engine?.let { e -> annotAsked.add(i); e.annots(i) { ls -> if (engine === e) annots[i] = ls } } }
-		if (t == Tool.HIGHLIGHTER || t == Tool.SELECT) { val (a, b) = visibleRange(); for (i in a..b) needText(i) }
+
+		// Tool selection can be restored while a tab is being switched or its
+		// page geometry is not ready yet. Do not request MuPDF annotations until
+		// a live engine and a valid visible page range are available.
+		val activeEngine = engine
+		if (activeEngine != null && !activeEngine.closed && n > 0) {
+			val (a, b) = visibleRange()
+			if (a in 0 until n && b in a until n) {
+				if (t == Tool.ERASER || t == Tool.PEN || t == Tool.HPEN || t == Tool.SHAPE || t == Tool.HIGHLIGHTER) {
+					for (i in a..b) if (!annotAsked.contains(i)) {
+						annotAsked.add(i)
+						activeEngine.annots(i) { ls -> if (engine === activeEngine) annots[i] = ls }
+					}
+				}
+				if (t == Tool.HIGHLIGHTER || t == Tool.SELECT) for (i in a..b) needText(i)
+			}
+		}
 		invalidate()
 	}
 
@@ -684,6 +699,9 @@ class PageScrollView(ctx: Context) : View(ctx) {
 
 	override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
 		super.onSizeChanged(w, h, oldw, oldh)
+		// Fit-width state (zoom == 1) re-fits cleanly at the new width; a manual pinch zoom is kept
+		// (relayout preserves the page/anchor and clamp() keeps both page edges reachable by pan).
+		if (oldw > 0 && w != oldw && zoom <= 1.02f) zoom = 1f
 		relayout()
 	}
 
@@ -2167,10 +2185,12 @@ class PageScrollView(ctx: Context) : View(ctx) {
 	 *  of them and strokes look angular. The index matters when a rejected palm
 	 *  is also down: pointer 0 may be the palm, not the pen. */
 	private fun forEachSample(ev: MotionEvent, pointerIndex: Int = 0, f: (Float, Float, Float, Float) -> Unit) {
+		if (pointerIndex !in 0 until ev.pointerCount) return
+		// MotionEvent historical getters take (pointerIndex, historyIndex): pointer first.
 		for (i in 0 until ev.historySize) f(
-			ev.getHistoricalX(i, pointerIndex), ev.getHistoricalY(i, pointerIndex),
-			ev.getHistoricalAxisValue(MotionEvent.AXIS_PRESSURE, i, pointerIndex),
-			ev.getHistoricalAxisValue(MotionEvent.AXIS_TILT, i, pointerIndex)
+			ev.getHistoricalX(pointerIndex, i), ev.getHistoricalY(pointerIndex, i),
+			ev.getHistoricalAxisValue(MotionEvent.AXIS_PRESSURE, pointerIndex, i),
+			ev.getHistoricalAxisValue(MotionEvent.AXIS_TILT, pointerIndex, i)
 		)
 		f(
 			ev.getX(pointerIndex), ev.getY(pointerIndex),

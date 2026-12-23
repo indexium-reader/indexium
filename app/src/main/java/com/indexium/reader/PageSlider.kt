@@ -32,6 +32,9 @@ class PageSlider(ctx: Context) : View(ctx) {
 	var vertical = false
 		set(v) { field = v; requestLayout(); invalidate() }
 
+	/** Optional chapter title for a page, shown in the drag bubble when available (U4). */
+	var chapterLabel: ((Int) -> String?)? = null
+
 	private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.LINE; strokeCap = Paint.Cap.ROUND }
 	private val done = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.ACCENT; strokeCap = Paint.Cap.ROUND }
 	private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Ui.MARK }
@@ -101,7 +104,8 @@ class PageSlider(ctx: Context) : View(ctx) {
 		c.drawCircle(cx, y, tr + Ui.dpf(context, 2f), thumbRing)
 		c.drawCircle(cx, y, tr, thumb)
 		if (dragging) {
-			val label = (page + 1).toString() + " / " + count
+			val ch = chapterLabel?.invoke(page)?.takeIf { it.isNotBlank() }
+			val label = if (ch != null) "Page " + (page + 1) + " · " + ch else (page + 1).toString() + " / " + count
 			val tw = bubbleText.measureText(label) + Ui.dpf(context, 20f)
 			val bh = Ui.dpf(context, 28f)
 			val by = y.coerceIn(bh / 2, height - bh / 2)
@@ -148,7 +152,8 @@ class PageSlider(ctx: Context) : View(ctx) {
 		c.drawCircle(x, cy, tr + Ui.dpf(context, 2f), thumbRing)
 		c.drawCircle(x, cy, tr, thumb)
 		if (dragging) {
-			val label = (page + 1).toString() + " / " + count
+			val ch = chapterLabel?.invoke(page)?.takeIf { it.isNotBlank() }
+			val label = if (ch != null) "Page " + (page + 1) + " · " + ch else (page + 1).toString() + " / " + count
 			val tw = bubbleText.measureText(label) + Ui.dpf(context, 20f)
 			val bh = Ui.dpf(context, 28f)
 			val bx = x.coerceIn(tw / 2, width - tw / 2)

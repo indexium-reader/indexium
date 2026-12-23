@@ -12,11 +12,13 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -61,8 +63,29 @@ object Sheets {
 			background = Ui.round(Ui.PANEL, Ui.dpf(a, 18f))
 			setPadding(Ui.dp(a, 20f), Ui.dp(a, 10f), Ui.dp(a, 20f), Ui.dp(a, 24f))
 		}
-		box.addView(View(a).apply { background = Ui.round(Ui.LINE, Ui.dpf(a, 2f)) },
-			LinearLayout.LayoutParams(Ui.dp(a, 36f), Ui.dp(a, 4f)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = Ui.dp(a, 12f) })
+		// Drag handle with a roomy touch area: swipe down past ~72dp dismisses the sheet (U5).
+		val handleWrap = FrameLayout(a).apply {
+			layoutParams = LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(a, 22f)).apply { bottomMargin = Ui.dp(a, 10f) }
+			addView(View(a).apply { background = Ui.round(Ui.LINE, Ui.dpf(a, 2f)) },
+				FrameLayout.LayoutParams(Ui.dp(a, 36f), Ui.dp(a, 4f), Gravity.CENTER))
+			var dy0 = 0f; var dragged = false
+			setOnTouchListener { _, ev ->
+				when (ev.actionMasked) {
+					MotionEvent.ACTION_DOWN -> { dy0 = ev.rawY; dragged = false; true }
+					MotionEvent.ACTION_MOVE -> {
+						val dy = ev.rawY - dy0
+						if (dy > Ui.dpf(a, 6f)) { dragged = true; box.translationY = dy }
+						dragged
+					}
+					MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+						if (dragged && ev.rawY - dy0 > Ui.dp(a, 72f)) d.dismiss() else box.translationY = 0f
+						dragged = false; true
+					}
+					else -> dragged
+				}
+			}
+		}
+		box.addView(handleWrap)
 		box.addView(Ui.text(a, title, 17f, Ui.INK, Ui.SERIF).apply { setPadding(0, 0, 0, Ui.dp(a, 12f)) })
 		box.addView(content)
 		d.setContentView(box)

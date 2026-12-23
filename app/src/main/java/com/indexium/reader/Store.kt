@@ -58,6 +58,48 @@ object Files {
 		try { ctx.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Throwable) { }
 	}
 
+	/**
+	 * A private, writable working copy of a VIEW-intent file (N1): incoming VIEW grants are
+	 * read-only and temporary, so annotations could neither be saved into the original nor
+	 * survive the grant expiring. The copy lives in filesDir/work (not cache, which the system
+	 * may purge), is reused across reopens without touching the provider again, and is only
+	 * re-copied when the original's size/modified changed. Returns null when no copy is possible
+	 * (caller then falls back to opening the original uri as before).
+	 */
+	fun workingCopy(ctx: Context, uri: Uri): Uri? {
+		if (uri.scheme != "content") return null
+		val dir = File(ctx.filesDir, "work").apply { mkdirs() }
+		val hash = Integer.toHexString(uri.toString().hashCode())
+		val existing = dir.listFiles()?.filter { it.name.startsWith("doc-$hash-") }?.maxByOrNull { it.lastModified() }
+		val meta = try { meta(ctx, uri) } catch (_: Throwable) { null }
+		if (existing != null) {
+			if (meta == null || meta.size < 0) return Uri.fromFile(existing)
+			if (existing.name.startsWith("doc-$hash-${meta.size}-${meta.modified}")) return Uri.fromFile(existing)
+		}
+		if (meta == null) return existing?.let { Uri.fromFile(it) }
+		val ext = meta.name.substringAfterLast('.', "pdf").lowercase().take(5)
+		val out = File(dir, "doc-$hash-${meta.size}-${meta.modified}.$ext")
+		try {
+			ctx.contentResolver.openInputStream(uri).use { inp ->
+				if (inp == null) return existing?.let { Uri.fromFile(it) }
+				java.io.FileOutputStream(out).use { os -> inp.copyTo(os, 256 * 1024) }
+			}
+		} catch (_: Throwable) { return existing?.let { Uri.fromFile(it) } }
+		dir.listFiles()?.forEach { if (it.name.startsWith("doc-$hash-") && it.absolutePath != out.absolutePath) it.delete() }
+		return Uri.fromFile(out)
+	}
+
+	/** The working copy for [uri] if one already exists (and still matches the original), without creating one. */
+	fun existingWorkingCopy(ctx: Context, uri: Uri): Uri? {
+		if (uri.scheme != "content") return null
+		val dir = File(ctx.filesDir, "work")
+		val hash = Integer.toHexString(uri.toString().hashCode())
+		val existing = dir.listFiles()?.filter { it.name.startsWith("doc-$hash-") }?.maxByOrNull { it.lastModified() } ?: return null
+		val meta = try { meta(ctx, uri) } catch (_: Throwable) { null }
+		if (meta == null || meta.size < 0) return Uri.fromFile(existing)
+		return if (existing.name.startsWith("doc-$hash-${meta.size}-${meta.modified}")) Uri.fromFile(existing) else null
+	}
+
 	/** A PDF is known by "name|size", the same key the old Indexium used for links between PDFs. */
 	fun key(m: Meta) = m.name + "|" + m.size
 
@@ -138,7 +180,12 @@ object Store {
 		val list = ArrayList<Book>()
 		try {
 			val a = JSONArray(prefs(ctx).getString("books", "[]"))
-			for (i in 0 until a.length()) list.add(Book.from(a.getJSONObject(i)))
+			// Self-heal: notebook working copies (files/notebook-pdfs/…) once leaked into the
+			// books list through a stale put() guard; they belong to the Notebooks tab only.
+			for (i in 0 until a.length()) {
+				val b = Book.from(a.getJSONObject(i))
+				if (!b.uri.contains("/notebook-pdfs/")) list.add(b)
+			}
 		} catch (_: Throwable) { }
 		books = list
 		return list
@@ -229,8 +276,8 @@ object Store {
 	}
 
 	fun put(ctx: Context, b: Book) {
-		if (b.uri.contains("/notebooks/")) return // a notebook is not a book of the Library
-		if (b.uri.contains("/collections/")) return // a collection is not a book of the Library either
+		if (b.uri.contains("/notebook-pdfs/")) return // a notebook is not a book of the Library (Notebooks.dir)
+		if (b.uri.contains("/notebooks/")) return // legacy notebook folder, kept for old copies
 		val list = books(ctx)
 		val i = list.indexOfFirst { it.key == b.key }
 		if (i >= 0) list[i] = b else list.add(b)
@@ -338,6 +385,24 @@ object Store {
 
 	fun keepScreenOn(ctx: Context) = prefs(ctx).getBoolean("screenOn", true)
 	fun setKeepScreenOn(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("screenOn", v).apply()
+
+	/** Volume keys turn pages in the reader (off by default: they keep adjusting volume). */
+	fun volumeTurn(ctx: Context) = prefs(ctx).getBoolean("volumeTurn", false)
+	fun setVolumeTurn(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("volumeTurn", v).apply()
+
+	/** Page colour for new PDFs follows the app theme (Dark → Night pages, else Day). */
+	fun followThemeColour(ctx: Context) = prefs(ctx).getBoolean("followTheme", false)
+	fun setFollowThemeColour(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("followTheme", v).apply()
+
+	/** Remember each book's orientation (portrait/landscape) and restore it on open. */
+	fun orientPerBook(ctx: Context) = prefs(ctx).getBoolean("orientPerBook", false)
+	fun setOrientPerBook(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("orientPerBook", v).apply()
+	fun bookOrientation(ctx: Context, key: String) = prefs(ctx).getInt("orient_$key", 0)
+	fun setBookOrientation(ctx: Context, key: String, v: Int) = prefs(ctx).edit().putInt("orient_$key", v).apply()
+
+	/** First-run welcome wizard has been shown. */
+	fun wizardSeen(ctx: Context) = prefs(ctx).getBoolean("wizardSeen", false)
+	fun setWizardSeen(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("wizardSeen", v).apply()
 
 	/* ---------- open tabs in the reader ---------- */
 
@@ -749,37 +814,6 @@ object Store {
 		setNotebooks(ctx, l)
 	}
 
-	/* ---------- collections ---------- */
-
-	/**
-	 * A collection: pages copied out of books into Indexium's own PDF (see PageOps.Collections).
-	 * The source books are never written by collection actions; [pages] is the copied page count,
-	 * kept so Library rows never have to open the file.
-	 */
-	class Collection(val id: String, var name: String, var page: Int = 0, var path: String = "", var pages: Int = 0)
-
-	fun collections(ctx: Context): MutableList<Collection> {
-		val out = ArrayList<Collection>()
-		try {
-			val a = JSONArray(prefs(ctx).getString("collections", "[]"))
-			for (i in 0 until a.length()) { val o = a.getJSONObject(i); out.add(Collection(o.getString("id"), o.getString("n"), o.optInt("p"), o.optString("path"), o.optInt("pc"))) }
-		} catch (_: Throwable) { }
-		return out
-	}
-
-	fun setCollections(ctx: Context, l: List<Collection>) {
-		val a = JSONArray()
-		for (x in l) a.put(JSONObject().put("id", x.id).put("n", x.name).put("p", x.page).put("path", x.path).put("pc", x.pages))
-		prefs(ctx).edit().putString("collections", a.toString()).apply()
-	}
-
-	fun putCollection(ctx: Context, col: Collection) {
-		val l = collections(ctx)
-		val i = l.indexOfFirst { it.id == col.id }
-		if (i >= 0) { if (col.path.isBlank()) col.path = l[i].path; l[i] = col } else l.add(col)
-		setCollections(ctx, l)
-	}
-
 	/** The notebook a book's notes go to (by the book's name, which stays when the PDF is saved). */
 	fun notebookFor(ctx: Context, bookName: String): String? = prefs(ctx).getString("nbFor:" + bookName, null)
 	fun setNotebookFor(ctx: Context, bookName: String, id: String) = prefs(ctx).edit().putString("nbFor:" + bookName, id).apply()
@@ -788,8 +822,8 @@ object Store {
 	fun notebookStorageAsked(ctx: Context) = prefs(ctx).getBoolean("nbStorageAsked", false)
 	fun setNotebookStorageAsked(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("nbStorageAsked", v).apply()
 
-	/** Notebook paper: 0 plain, 1 lined, 2 dotted, 3 squared. */
-	fun paper(ctx: Context) = prefs(ctx).getInt("paper", 1)
+	/** Notebook paper: 0 plain, 1 lined. (Dotted/squared retired — a stored 2/3 reads as lined.) */
+	fun paper(ctx: Context) = prefs(ctx).getInt("paper", 1).coerceIn(0, 1)
 	fun setPaper(ctx: Context, v: Int) = prefs(ctx).edit().putInt("paper", v).apply()
 
 	/** New notebooks: false = one for the book, true = one for its subject. */

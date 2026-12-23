@@ -1,6 +1,7 @@
 package com.indexium.reader
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -24,6 +25,7 @@ import android.widget.BaseAdapter
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -42,10 +44,9 @@ class LibraryActivity : Activity() {
 		private const val REQ_OPEN = 11
 		private const val REQ_FOLDER = 12
 		private const val REQ_PERM = 13
-		private const val REQ_COLLECTION_SHARE = 14
-		/* Tab numbers (kept so the saved tab still works): shown as Recent · All · Favourites · Folders · Subjects · Notebooks · Collections. */
-		private const val T_RECENT = 0; private const val T_FAV = 1; private const val T_FOLDERS = 2; private const val T_ALL = 3; private const val T_SUBJECTS = 4; private const val T_NOTEBOOKS = 5; private const val T_COLLECTIONS = 6
-		private val TAB_ORDER = listOf(T_RECENT, T_ALL, T_FAV, T_FOLDERS, T_SUBJECTS, T_NOTEBOOKS, T_COLLECTIONS)
+		/* Tab numbers (kept so the saved tab still works): shown as Recent · All · Favourites · Folders · Subjects · Notebooks. */
+		private const val T_RECENT = 0; private const val T_FAV = 1; private const val T_FOLDERS = 2; private const val T_ALL = 3; private const val T_SUBJECTS = 4; private const val T_NOTEBOOKS = 5
+		private val TAB_ORDER = listOf(T_RECENT, T_ALL, T_FAV, T_FOLDERS, T_SUBJECTS, T_NOTEBOOKS)
 	}
 
 	/** An open folder or subject group (Folders / Subjects tabs). */
@@ -69,6 +70,7 @@ class LibraryActivity : Activity() {
 	private lateinit var search: EditText
 	private lateinit var cont: LinearLayout
 	private lateinit var tabViews: List<TextView>
+	private lateinit var tabScroll: HorizontalScrollView
 	private lateinit var body: FrameLayout
 	private var tab = 0
 	private var filter = ""
@@ -88,14 +90,45 @@ class LibraryActivity : Activity() {
 
 	override fun onCreate(saved: Bundle?) {
 		super.onCreate(saved)
+		AppDiagnostics.launch(this, "Library")
 		appliedDark = Ui.applyTheme(this)
 		if (appliedDark) setTheme(R.style.IndexiumThemeDark)
 		if (intent?.getBooleanExtra(EXTRA_EXIT, false) == true) { finishAndRemoveTask(); return }
 		Thread { ShareProvider.sweep(applicationContext) }.start()
 		tab = Store.libraryTab(this).let { if (it in TAB_ORDER) it else T_RECENT }
 		buildUi()
+		if (saved == null && intent?.getBooleanExtra(EXTRA_PICK, false) != true) maybeShowWizard()
 		if (saved == null && intent?.getBooleanExtra(EXTRA_PICK, false) == true) pickPdf()
 		else if (saved == null && Store.autoScan(this) && hasStorage()) updateLibrary(quiet = true)
+	}
+
+	/** First-run welcome (U10): theme, scan and subject sorting, explained in plain language. */
+	private fun maybeShowWizard() {
+		if (Store.wizardSeen(this)) return
+		val c = this
+		var theme = Store.themeMode(c)
+		var scan = Store.autoScan(c)
+		var subjects = Store.subjectsOn(c)
+		val themeBefore = theme
+		val box = LinearLayout(c).apply {
+			orientation = LinearLayout.VERTICAL
+			setPadding(Ui.dp(c, 20f), Ui.dp(c, 16f), Ui.dp(c, 20f), Ui.dp(c, 8f))
+		}
+		box.addView(Ui.text(c, "How should pages look?", 15f, Ui.INK, Ui.SANS_MEDIUM).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
+		box.addView(Sheets.segment(c, arrayOf("Light", "Dark", "System"), theme) { theme = it })
+		box.addView(Sheets.switchRow(c, "Scan for new PDFs on open", scan) { scan = it })
+		box.addView(Ui.text(c, "On: new PDFs on this tablet appear in your library automatically. Off: only files you open yourself show up.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), Ui.dp(c, 10f)) })
+		box.addView(Sheets.switchRow(c, "Sort PDFs by subject automatically", subjects) { subjects = it })
+		box.addView(Ui.text(c, "On: books are filed into Subjects (Surgery, Medicine…) from the subject written inside each PDF. Off: Subjects stays empty.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), Ui.dp(c, 16f)) })
+		lateinit var dlg: AlertDialog
+		box.addView(Ui.button(c, "Start reading", true) {
+			Store.setThemeMode(c, theme); Store.setAutoScan(c, scan); Store.setSubjectsOn(c, subjects); Store.setWizardSeen(c, true)
+			dlg.dismiss()
+			if (theme != themeBefore) recreate()
+			if (scan && hasStorage()) updateLibrary(quiet = true)
+		}, Ui.lp(Ui.MATCH, Ui.WRAP))
+		dlg = AlertDialog.Builder(c, Ui.dialogStyle(c)).setTitle("Welcome to Indexium").setView(box).setCancelable(false).create()
+		dlg.show()
 	}
 
 	override fun onNewIntent(i: Intent?) {
@@ -147,7 +180,16 @@ class LibraryActivity : Activity() {
 		val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 20f), Ui.dp(c, 18f), Ui.dp(c, 20f), 0) }
 
 		val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-		head.addView(Ui.text(c, "Library", 32f, Ui.INK, Ui.SERIF), Ui.lp(0, Ui.WRAP, 1f))
+		head.addView(Ui.text(c, "Library", 32f, Ui.INK, Ui.SERIF).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }, Ui.lp(0, Ui.WRAP, 1f))
+		// View options live in the header utility zone (beside refresh/settings), not in the tab row:
+		// at phone width the tab row needs its full width for the six tabs.
+		fun viewOption(label: () -> String, flip: () -> Unit) = Ui.text(c, label(), 14f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
+			gravity = Gravity.CENTER; minWidth = Ui.dp(c, 44f); minHeight = Ui.dp(c, 44f); setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), 0)
+			background = Ui.ripple(null, Ui.dpf(c, 8f)); isClickable = true
+			setOnClickListener { flip(); text = label(); showBody() }
+		}
+		head.addView(viewOption({ if (Store.largeFolderText(c)) "A−" else "A+" }) { Store.setLargeFolderText(c, !Store.largeFolderText(c)) })
+		head.addView(viewOption({ if (Store.libraryList(c)) "Tiles" else "List" }) { Store.setLibraryList(c, !Store.libraryList(c)) })
 		head.addView(Ui.icon(c, R.drawable.ic_refresh) { updateLibrary(false) }.apply { contentDescription = "Update library" })
 		head.addView(Ui.icon(c, R.drawable.ic_settings) { startActivity(Intent(c, SettingsActivity::class.java)) })
 		col.addView(head)
@@ -172,7 +214,7 @@ class LibraryActivity : Activity() {
 		col.addView(cont, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { topMargin = Ui.dp(c, 16f) })
 
 		val tabs = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
-		val names = mapOf(T_RECENT to "Recent", T_ALL to "All", T_FAV to "Favourites", T_FOLDERS to "Folders", T_SUBJECTS to "Subjects", T_NOTEBOOKS to "Notebooks", T_COLLECTIONS to "Collections")
+		val names = mapOf(T_RECENT to "Recent", T_ALL to "All", T_FAV to "Favourites", T_FOLDERS to "Folders", T_SUBJECTS to "Subjects", T_NOTEBOOKS to "Notebooks")
 		tabViews = TAB_ORDER.map { i ->
 			Ui.text(c, names[i] ?: "", 15f, Ui.MUTED, Ui.SANS_MEDIUM).apply {
 				setPadding(0, Ui.dp(c, 14f), Ui.dp(c, 22f), Ui.dp(c, 10f))
@@ -181,16 +223,14 @@ class LibraryActivity : Activity() {
 			}
 		}
 		for (t in tabViews) tabs.addView(t)
-		// Front-page view options: text size (A− / A+) and list or tiles.
+		// Tabs only, full width (view options are in the header now). The end-fade hints the row scrolls.
 		val bar = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-		bar.addView(android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(tabs) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-		fun option(label: () -> String, flip: () -> Unit) = Ui.text(c, label(), 14f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
-			gravity = Gravity.CENTER; minWidth = Ui.dp(c, 48f); minHeight = Ui.dp(c, 40f); setPadding(Ui.dp(c, 8f), 0, Ui.dp(c, 8f), 0)
-			background = Ui.ripple(null, Ui.dpf(c, 8f)); isClickable = true
-			setOnClickListener { flip(); text = label(); showBody() }
+		tabScroll = HorizontalScrollView(c).apply {
+			isHorizontalScrollBarEnabled = false
+			isHorizontalFadingEdgeEnabled = true
+			addView(tabs)
 		}
-		bar.addView(option({ if (Store.largeFolderText(c)) "A−" else "A+" }) { Store.setLargeFolderText(c, !Store.largeFolderText(c)) })
-		bar.addView(option({ if (Store.libraryList(c)) "Tiles" else "List" }) { Store.setLibraryList(c, !Store.libraryList(c)) })
+		bar.addView(tabScroll, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
 		col.addView(bar, Ui.lp(Ui.MATCH, Ui.WRAP))
 		col.addView(Ui.line(c))
 
@@ -251,7 +291,8 @@ class LibraryActivity : Activity() {
 		val txt = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 		txt.addView(Ui.text(c, "Continue reading", 12f, Ui.ACCENT, Ui.SANS_MEDIUM))
 		txt.addView(Ui.text(c, Files.prettyName(b.name), 16.5f, Ui.INK, Ui.SERIF).apply { maxLines = 2; setPadding(0, Ui.dp(c, 5f), 0, Ui.dp(c, 5f)) })
-		var meta = if (b.pages > 0) "Page " + (b.page + 1) + " of " + b.pages + " · " + Math.round(b.progress * 100) + "%" else "Not opened yet"
+		var meta = if (b.pages > 0) "Page " + (b.page + 1) + " of " + b.pages else "Not opened yet"
+		val sz = sizeText(b); if (sz.isNotEmpty()) meta += " · " + sz
 		if (b.notes > 0) meta += " · " + b.notes + (if (b.notes == 1) " note" else " notes")
 		txt.addView(Ui.text(c, meta, 12.5f, Ui.MUTED))
 		txt.addView(ProgressLine(c, b.progress), LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(c, 3f)).apply { topMargin = Ui.dp(c, 9f) })
@@ -267,6 +308,11 @@ class LibraryActivity : Activity() {
 			t.setTextColor(if (on) Ui.ACCENT else Ui.MUTED)
 			t.paintFlags = if (on) t.paintFlags or Paint.UNDERLINE_TEXT_FLAG else t.paintFlags and Paint.UNDERLINE_TEXT_FLAG.inv()
 		}
+		// Keep the selected tab visible even when it starts off-screen (e.g. a restored Subjects tab on a phone).
+		if (::tabScroll.isInitialized) {
+			val sel = tabViews.getOrNull(TAB_ORDER.indexOf(tab)) ?: return
+			tabScroll.post { tabScroll.scrollTo(maxOf(0, sel.left - Ui.dp(this, 12f)), 0) }
+		}
 		body.removeAllViews()
 		val all = Store.books(this).toList()
 		val g = group
@@ -274,7 +320,6 @@ class LibraryActivity : Activity() {
 			tab == T_RECENT -> showGrid(Store.recent(this).filter { it.opened > 0 }, "Your PDFs will show here. Tap Open PDF to start, or ↻ to find the PDFs on this tablet.")
 			tab == T_FAV -> showGrid(Store.recent(this).filter { it.fav }, "No favourites yet. Long-press a PDF and choose Add to Favourites.")
 			tab == T_NOTEBOOKS -> showNotebooks()
-			tab == T_COLLECTIONS -> showCollections()
 			tab == T_ALL -> showGrid(all.sortedBy { Files.prettyName(it.name).lowercase() }, "No PDFs yet. Tap ↻ to find the PDFs on this tablet.")
 			tab == T_FOLDERS && folder != null -> showFolders()
 			filter.isNotEmpty() && (tab == T_FOLDERS || tab == T_SUBJECTS) && g == null -> showGrid(all.sortedBy { it.name.lowercase() }, "")
@@ -299,8 +344,11 @@ class LibraryActivity : Activity() {
 		}
 		val c = this
 		val asList = Store.libraryList(c)
+		// Explicit column count from the screen width (2 columns at phone widths, more on tablets);
+		// AUTO_FIT left GridView.numColumns unset, which also broke bookCard's cover-height calc.
+		val cols = ((resources.displayMetrics.widthPixels / resources.displayMetrics.density - 40f) / 158f).toInt().coerceIn(1, 4)
 		val grid = GridView(c).apply {
-			numColumns = if (asList) 1 else GridView.AUTO_FIT
+			numColumns = if (asList) 1 else cols
 			columnWidth = Ui.dp(c, 140f)
 			stretchMode = GridView.STRETCH_COLUMN_WIDTH
 			horizontalSpacing = Ui.dp(c, 14f)
@@ -326,7 +374,15 @@ class LibraryActivity : Activity() {
 		if (Store.largeFolderText(c)) ((v as LinearLayout).getChildAt(1) as? TextView)?.apply { textSize = 19f; v.minimumHeight = Ui.dp(c, 60f) }
 	}
 
-	/** A PDF in list view: small cover, name, progress and notes. */
+	/** File size for a book meta line ("12.4 MB"); "" when unknown. Percent progress is not shown — it reads vague next to a concrete size/page count. */
+	private fun sizeText(b: Book): String = when {
+		b.size <= 0L -> ""
+		b.size < 1024L -> b.size.toString() + " B"
+		b.size < 1024L * 1024L -> String.format("%.1f KB", b.size / 1024.0)
+		else -> String.format("%.1f MB", b.size / 1048576.0)
+	}
+
+	/** A PDF in list view: small cover, name, size and notes. */
 	private fun bookLine(b: Book, cv: View?): View {
 		val c = this
 		val line = (cv as? LinearLayout) ?: LinearLayout(c).apply {
@@ -336,7 +392,7 @@ class LibraryActivity : Activity() {
 				LinearLayout.LayoutParams(Ui.dp(c, 44f), Ui.dp(c, 58f)).apply { rightMargin = Ui.dp(c, 14f) })
 			addView(LinearLayout(c).apply {
 				orientation = LinearLayout.VERTICAL
-				addView(Ui.text(c, "", if (Store.largeFolderText(c)) 17f else 15f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2 })
+				addView(Ui.text(c, "", if (Store.largeFolderText(c)) 17f else 15f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
 				addView(Ui.text(c, "", 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 3f), 0, 0) })
 			}, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
 			layoutParams = AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP)
@@ -344,7 +400,7 @@ class LibraryActivity : Activity() {
 		val texts = line.getChildAt(1) as LinearLayout
 		(texts.getChildAt(0) as TextView).text = (if (b.fav) "★ " else "") + Files.prettyName(b.name)
 		var meta = when { b.isMissing -> "File missing"; b.isFinished -> "Finished"; b.isNew -> "New"; else -> "" }
-		if (b.pages > 0) meta += (if (meta.isEmpty()) "" else " · ") + Math.round(b.progress * 100) + "%"
+		val sz = sizeText(b); if (sz.isNotEmpty()) meta += (if (meta.isEmpty()) "" else " · ") + sz
 		if (b.notes > 0) meta += (if (meta.isEmpty()) "" else " · ") + b.notes + (if (b.notes == 1) " note" else " notes")
 		(texts.getChildAt(1) as TextView).text = meta
 		loadThumb(b.key, line.getChildAt(0) as ImageView)
@@ -365,7 +421,7 @@ class LibraryActivity : Activity() {
 			frame.addView(Ui.text(c, "", 11f, Color.WHITE, Ui.SANS_MEDIUM).apply { setPadding(Ui.dp(c, 7f), Ui.dp(c, 2f), Ui.dp(c, 7f), Ui.dp(c, 3f)); visibility = View.GONE },
 				FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.TOP or Gravity.START).apply { setMargins(Ui.dp(c, 6f), Ui.dp(c, 6f), 0, 0) })
 			addView(frame, LinearLayout.LayoutParams(Ui.MATCH, if (w > 0) (w * 1.32f).toInt() else Ui.dp(c, 185f)))
-			addView(Ui.text(c, "", 13.5f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2; setPadding(0, Ui.dp(c, 8f), 0, 0) })
+			addView(Ui.text(c, "", 13.5f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, Ui.dp(c, 8f), 0, 0) })
 			addView(Ui.text(c, "", 11.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 3f), 0, 0) })
 			layoutParams = AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP)
 		}
@@ -381,7 +437,7 @@ class LibraryActivity : Activity() {
 			else -> badge.visibility = View.GONE
 		}
 		(card.getChildAt(1) as TextView).text = Files.prettyName(b.name)
-		var meta = if (b.pages > 0) Math.round(b.progress * 100).toString() + "%" else ""
+		var meta = sizeText(b)
 		if (b.notes > 0) meta += (if (meta.isEmpty()) "" else " · ") + b.notes + (if (b.notes == 1) " note" else " notes")
 		(card.getChildAt(2) as TextView).text = meta
 		loadThumb(b.key, img)
@@ -488,7 +544,7 @@ class LibraryActivity : Activity() {
 			else {
 				val sizeMb = if (e.size > 0) String.format(" · %.1f MB", e.size / 1048576.0) else ""
 				val known = Store.find(c, e.name + "|" + e.size)
-				val tag = when { known == null || known.isNew -> " · New"; known.isFinished -> " · Finished"; known.pages > 0 -> " · " + Math.round(known.progress * 100) + "%"; else -> "" }
+				val tag = when { known == null || known.isNew -> " · New"; known.isFinished -> " · Finished"; else -> "" }
 				rows.add(row(c, R.drawable.ic_doc, Files.prettyName(e.name) + sizeMb + tag) {
 					val u = DocumentsContract.buildDocumentUriUsingTree(Uri.parse(f.uri), e.docId)
 					openUri(u)
@@ -633,124 +689,6 @@ class LibraryActivity : Activity() {
 		val f = try { Notebooks.file(this, nb.id) } catch (t: Throwable) { Toast.makeText(this, "Could not locate this notebook: ${t.message}", Toast.LENGTH_SHORT).show(); return }
 		if (!f.isFile || f.length() <= 0L) { Toast.makeText(this, "This notebook file is missing or empty.", Toast.LENGTH_SHORT).show(); return }
 		startActivity(Intent(this, ReaderActivity::class.java).setData(Uri.fromFile(f)))
-	}
-
-	/* ---------- Collections (pages kept from your books) ---------- */
-
-	/** The collection's file as a transient Book (for its cover + opening); null when the file is gone. Collections never enter the Library books list. */
-	private fun collectionBook(col: Store.Collection): Book? {
-		val f = try { Collections.file(this, col.id) } catch (_: Throwable) { return null }
-		if (!f.isFile || f.length() <= 0L) return null
-		return Book(f.name + "|" + f.length(), Uri.fromFile(f).toString(), f.name, f.length(), pages = col.pages)
-	}
-
-	private fun collectionRow(col: Store.Collection): View {
-		val c = this
-		val b = collectionBook(col)
-		val line = LinearLayout(c).apply {
-			orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-			setPadding(Ui.dp(c, 4f), Ui.dp(c, 4f), Ui.dp(c, 4f), Ui.dp(c, 4f))
-			isClickable = true
-			setOnClickListener { if (b != null) openCollection(col) }
-			setOnLongClickListener { collectionMenu(it, col); true }
-		}
-		line.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = Ui.round(Ui.CARD, Ui.dpf(c, 4f), 1, Ui.LINE); setPadding(1, 1, 1, 1) },
-			LinearLayout.LayoutParams(Ui.dp(c, 44f), Ui.dp(c, 58f)).apply { rightMargin = Ui.dp(c, 14f) })
-		val texts = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		texts.addView(Ui.text(c, col.name, 15f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2 })
-		texts.addView(Ui.text(c, col.pages.toString() + (if (col.pages == 1) " page" else " pages") + " · pages copied from your PDFs", 12f, Ui.MUTED))
-		line.addView(texts, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-		if (b != null) {
-			loadThumb(b.key, line.getChildAt(0) as ImageView)
-			prepare(b)
-		} else line.getChildAt(0).background = Ui.round(Ui.CARD, Ui.dpf(c, 4f), 1, Ui.LINE)
-		return line
-	}
-
-	/** All collections (Indexium-owned PDFs of pages copied out of books), name-sorted. */
-	private fun showCollections() {
-		val c = this
-		val rows = ArrayList<View>()
-		val cols = Store.collections(c).filter { filter.isEmpty() || it.name.contains(filter, true) }.sortedBy { it.name.lowercase() }
-		for (col in cols) rows.add(collectionRow(col))
-		if (cols.isEmpty()) rows.add(empty("No collections yet. Open a PDF, tap Pages, select pages, then Collection…"))
-		val lv = ListView(c).apply { divider = null; selector = Ui.ripple(null); setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 90f)); clipToPadding = false }
-		lv.adapter = viewsAdapter(rows)
-		body.addView(lv)
-	}
-
-	/** Opens the collection as a regular PDF tab; the Pages editor then works on the collection's own copy. */
-	private fun openCollection(col: Store.Collection) {
-		val f = try { Collections.file(this, col.id) } catch (t: Throwable) { Toast.makeText(this, "Could not locate this collection: ${t.message}", Toast.LENGTH_SHORT).show(); return }
-		if (!f.isFile || f.length() <= 0L) { Toast.makeText(this, "This collection file is missing or empty.", Toast.LENGTH_SHORT).show(); return }
-		startActivity(Intent(this, ReaderActivity::class.java).setData(Uri.fromFile(f)))
-	}
-
-	private fun collectionMenu(anchor: View, col: Store.Collection) {
-		val m = PopupMenu(Ui.popupContext(this), anchor)
-		m.menu.add(0, 1, 0, "Open")
-		m.menu.add(0, 2, 0, "Rename…")
-		m.menu.add(0, 3, 0, "Share a copy…")
-		m.menu.add(0, 4, 0, "Delete collection")
-		m.setOnMenuItemClickListener { item ->
-			when (item.itemId) {
-				1 -> openCollection(col)
-				2 -> renameCollectionDialog(col)
-				3 -> shareCollection(col)
-				4 -> deleteCollection(col)
-			}
-			true
-		}
-		m.show()
-	}
-
-	private fun renameCollectionDialog(col: Store.Collection) {
-		val c = this
-		val e = Ui.styleEditText(EditText(c)).apply { hint = "Collection name"; setText(col.name); setSingleLine() }
-		val pad = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 20f), Ui.dp(c, 8f), Ui.dp(c, 20f), 0); addView(e) }
-		android.app.AlertDialog.Builder(c, Ui.dialogStyle(c))
-			.setTitle("Rename collection")
-			.setView(pad)
-			.setPositiveButton("Rename") { _, _ ->
-				val nm = e.text.toString().trim()
-				if (nm.isEmpty() || nm == col.name) return@setPositiveButton
-				try {
-					Collections.rename(c, col.id, nm)
-					showBody()
-				} catch (t: Throwable) {
-					Toast.makeText(c, "Could not rename it: " + (t.message ?: t), Toast.LENGTH_SHORT).show()
-				}
-			}
-			.setNegativeButton("Cancel", null)
-			.show()
-	}
-
-	/** Deletes Indexium's collection copy (record + file). Books the pages came from are never involved. */
-	private fun deleteCollection(col: Store.Collection) {
-		val c = this
-		android.app.AlertDialog.Builder(c, Ui.dialogStyle(c))
-			.setTitle("Delete collection?")
-			.setMessage("“" + col.name + "” (" + col.pages + (if (col.pages == 1) " page" else " pages") + ") will be deleted from Indexium. The books its pages came from are not changed.")
-			.setPositiveButton("Delete") { _, _ ->
-				val b = collectionBook(col)
-				try { Collections.file(c, col.id).delete() } catch (_: Throwable) { }
-				Store.setCollections(c, Store.collections(c).filter { it.id != col.id })
-				if (b != null) Store.thumb(c, b.key).delete()
-				showBody()
-			}
-			.setNegativeButton("Cancel", null)
-			.show()
-	}
-
-	private var pendingCollectionShare: String? = null
-
-	/** Copies the collection PDF to a file the user picks (shared storage), leaving Indexium's copy in place. */
-	private fun shareCollection(col: Store.Collection) {
-		val f = try { Collections.file(this, col.id) } catch (t: Throwable) { Toast.makeText(this, "Could not locate this collection: ${t.message}", Toast.LENGTH_SHORT).show(); return }
-		if (!f.isFile || f.length() <= 0L) { Toast.makeText(this, "This collection file is missing or empty.", Toast.LENGTH_SHORT).show(); return }
-		pendingCollectionShare = col.id
-		val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, f.name)
-		try { startActivityForResult(i, REQ_COLLECTION_SHARE) } catch (t: Throwable) { pendingCollectionShare = null; Toast.makeText(this, "No app can save files here", Toast.LENGTH_SHORT).show() }
 	}
 
 	private fun subjectMenu(anchor: View, name: String) {
@@ -1130,29 +1068,26 @@ class LibraryActivity : Activity() {
 				Store.setLibraryTab(this, 2)
 				enterFolder(f)
 			}
-			REQ_COLLECTION_SHARE -> {
-				val id = pendingCollectionShare
-				pendingCollectionShare = null
-				if (id == null) return
-				val f = try { Collections.file(this, id) } catch (_: Throwable) { null }
-				if (f == null || !f.isFile || f.length() <= 0L) { Toast.makeText(this, "This collection file is missing or empty.", Toast.LENGTH_SHORT).show(); return }
-				val app = applicationContext
-				Toast.makeText(this, "Copying collection…", Toast.LENGTH_SHORT).show()
-				io.execute {
-					val err = try { Notebooks.writeVerified(app, f, u); null } catch (t: Throwable) { t.message ?: t.toString() }
-					main.post { Toast.makeText(this, if (err == null) "Collection copy saved" else "Could not save: $err", Toast.LENGTH_SHORT).show() }
-				}
-			}
 		}
 	}
 
 	private fun openBook(b: Book) {
-		if (b.isMissing) { Toast.makeText(this, "This PDF is no longer at its place on the tablet. Long-press it to remove it.", Toast.LENGTH_LONG).show(); return }
+		if (b.isMissing) {
+			AppDiagnostics.log(this, "LIBRARY OPEN BLOCKED: missing PDF reference")
+			Toast.makeText(this, "This PDF is no longer at its place on the tablet. Long-press it to remove it.", Toast.LENGTH_LONG).show()
+			return
+		}
 		openUri(Uri.parse(b.uri))
 	}
 
 	private fun openUri(u: Uri) {
-		startActivity(Intent(this, ReaderActivity::class.java).setData(u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+		AppDiagnostics.log(this, "LIBRARY NAVIGATION: opening a PDF in Reader")
+		try {
+			startActivity(Intent(this, ReaderActivity::class.java).setData(u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+		} catch (e: Exception) {
+			AppDiagnostics.log(this, "LIBRARY OPEN FAILED: ${e.javaClass.simpleName}: ${e.message}")
+			Toast.makeText(this, "Could not open this PDF. Check its location and access permission.", Toast.LENGTH_LONG).show()
+		}
 	}
 
 	/* ---------- thumbnails ---------- */

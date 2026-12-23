@@ -104,7 +104,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		var book: Book? = Store.findByUri(this@ReaderActivity, uri.toString())
 		var engine: PdfEngine? = null
 		var opened = false
-		/** Opened via an incoming VIEW intent and not already in the Library: read-only guest (no persistable grants, not saved as a tab). */
+		/** Opened via an incoming VIEW intent and not already in the Library: recorded in Recent like any open, but not saved as a tab (its grant may not persist). */
 		var fromView = false
 		var error: String? = null
 		var parked: PageScrollView.Parked? = null
@@ -131,8 +131,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		var notebookId: String? = null
 		/** Set when this tab's file is a notebook opened as a regular tab (Library / "Open in main tab"). */
 		var notebookTabId: String? = null
-		/** Set when this tab's file is a collection (pages copied out of books into Indexium's own PDF). */
-		var collectionTabId: String? = null
 
 		init {
 			try {
@@ -145,19 +143,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 					if (nb != null) {
 						notebookTabId = nb.id
 						if (book == null) book = Book(f.name + "|" + f.length(), uri.toString(), nb.name, f.length(), page = nb.page)
-					}
-				}
-			} catch (_: Throwable) { }
-			try {
-				val cpath = uri.path
-				val cdir = Collections.dir(this@ReaderActivity).path
-				if (uri.scheme == "file" && cpath != null && cpath.startsWith(cdir + java.io.File.separator)) {
-					val f = java.io.File(cpath)
-					val col = Store.collections(this@ReaderActivity).firstOrNull { it.path.isNotBlank() && java.io.File(cdir, it.path) == f }
-						?: Store.collections(this@ReaderActivity).firstOrNull { it.path.isBlank() && try { Collections.file(this@ReaderActivity, it.id) == f } catch (_: Throwable) { false } }
-					if (col != null) {
-						collectionTabId = col.id
-						if (book == null) book = Book(f.name + "|" + f.length(), uri.toString(), col.name, f.length(), page = col.page)
 					}
 				}
 			} catch (_: Throwable) { }
@@ -218,6 +203,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private lateinit var nbChipName: TextView
 	/** Pane-header hide button — docked mode only (a floating notebook hides on PDF touch). */
 	private lateinit var nbHideBtn: View
+	/** Pane-header placement icon: tap cycles float/right/below, long-press picks. */
+	private lateinit var nbPlaceBtn: ImageView
 	/** Title-bar button shown when the current tab is a notebook opened as a regular tab. */
 	private lateinit var nbOriginalBtn: View
 	private lateinit var nbPageLabel: TextView
@@ -262,6 +249,15 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private var lastSideTab = P_CONTENTS
 	private var searchBox: EditText? = null
 	private var searchStatus: TextView? = null
+	private var searchSpin: android.widget.ProgressBar? = null
+	private val searchDebounce = Runnable { val d = cur; val q = searchBox?.text?.toString(); if (d != null && q != null && q.trim() != d.query) runSearch(q, false) }
+	private var lastAddedDoc: Doc? = null
+	private var lastAddedPage = 0
+	private var lastAddedId = 0
+	private var saveBanner: LinearLayout? = null
+	private var saveBannerText: TextView? = null
+	private var saveBannerDoc: Doc? = null
+	private var nbBubble: TextView? = null
 	private var hitsAdapter: BaseAdapter? = null
 	private var notesFilter = 0
 	private var tagList: List<Store.Tag> = emptyList()
@@ -270,10 +266,13 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	/* Pages editor (copy-out only): a page selection plus a session clipboard of
 	 * page references. No action here writes to the book being viewed — pages
-	 * are copied out to a new PDF, a notebook, or a collection. */
+	 * are copied out to a new PDF or a notebook. */
 	private var pagesSelecting = false
 	private val pageSelection = ArrayList<Int>()
 	private var pagesSelUri: Uri? = null
+	/** Display order of the Pages grid (identity; only a notebook drag-reorder permutes it, then the file is rebuilt to match). */
+	private var pagesOrderUri: Uri? = null
+	private val pagesOrder = ArrayList<Int>()
 	private var pagesGridAdapter: BaseAdapter? = null
 	private var pagesHeadRefresh: (() -> Unit)? = null
 	private class PageClipboard(val uri: Uri, val name: String, val size: Long, val pages: List<Int>)
@@ -331,6 +330,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	override fun onCreate(saved: Bundle?) {
 		super.onCreate(saved)
+		AppDiagnostics.launch(this, "Reader")
 		appliedDark = Ui.applyTheme(this)
 		if (appliedDark) setTheme(R.style.IndexiumThemeDark)
 		colours = Store.colours(this)
@@ -465,12 +465,12 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			isClickable = true
 			setOnClickListener { goToDialog() }
 		}
-		titleView = Ui.text(c, "", 16f, Ui.INK, Ui.SANS_MEDIUM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.MIDDLE }
-		subView = Ui.text(c, "", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 3f), 0, 0); setSingleLine() }
+		titleView = Ui.text(c, "", 16f, Ui.INK, Ui.SANS_MEDIUM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
+		subView = Ui.text(c, "", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 3f), 0, 0); setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
 		titles.addView(titleView)
 		titles.addView(subView)
 		top.addView(titles, Ui.lp(0, Ui.WRAP, 1f))
-		nbOriginalBtn = Ui.text(c, "Original PDF", 13f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
+		nbOriginalBtn = Ui.text(c, if (c.resources.displayMetrics.widthPixels < Ui.dp(c, 480f)) "⇄" else "Original PDF", 13f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
 			gravity = Gravity.CENTER
 			setPadding(Ui.dp(c, 12f), Ui.dp(c, 8f), Ui.dp(c, 12f), Ui.dp(c, 8f))
 			background = Ui.ripple(Ui.round(Ui.ACCENT_SOFT, Ui.dpf(c, 18f)), Ui.dpf(c, 18f))
@@ -504,6 +504,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		bottomBar = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.PANEL) }
 		bottomBar.addView(Ui.line(c))
 		slider = PageSlider(c)
+		slider.chapterLabel = { p -> cur?.outline?.lastOrNull { it.page in 0..p }?.title }
 		slider.listener = this
 		bottomBar.addView(slider, Ui.lp(Ui.MATCH, Ui.dp(c, sliderRowDp())))
 		toolStrip = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; visibility = View.GONE; minimumHeight = Ui.dp(c, 48f) }
@@ -533,7 +534,22 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		for (t in panelTabs) ptabs.addView(t)
 		ptabs.addView(View(c), Ui.lp(0, 1, 1f))
 		ptabs.addView(Ui.icon(c, R.drawable.ic_close) { closePanel() })
-		panel.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(ptabs) }, Ui.lp(Ui.MATCH, Ui.WRAP))
+		// Swipe-down handle (U5): drag the panel sheet down to dismiss it.
+		val panelHandle = FrameLayout(c).apply {
+			setPadding(0, Ui.dp(c, 6f), 0, Ui.dp(c, 4f))
+			addView(View(c).apply { background = Ui.round(Ui.LINE, Ui.dpf(c, 2f)) }, FrameLayout.LayoutParams(Ui.dp(c, 36f), Ui.dp(c, 4f), Gravity.CENTER))
+			var dy0 = 0f
+			setOnTouchListener { _, ev ->
+				when (ev.actionMasked) {
+					android.view.MotionEvent.ACTION_DOWN -> { dy0 = ev.rawY; true }
+					android.view.MotionEvent.ACTION_MOVE -> ev.rawY - dy0 > Ui.dp(c, 70f)
+					android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { if (ev.rawY - dy0 > Ui.dp(c, 70f)) closePanel(); true }
+					else -> true
+				}
+			}
+		}
+		panel.addView(panelHandle, 0, Ui.lp(Ui.MATCH, Ui.WRAP))
+		panel.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(ptabs) }, Ui.lp(Ui.MATCH, Ui.WRAP))
 		panel.addView(Ui.line(c))
 		panelBody = FrameLayout(c)
 		panel.addView(panelBody, Ui.lp(Ui.MATCH, 0, 1f))
@@ -601,8 +617,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			visibility = View.GONE
 			isClickable = true
 			addView(editorTitle)
-			addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(editorTools) }, Ui.lp(Ui.MATCH, Ui.WRAP))
 			addView(editorExtra, Ui.lp(Ui.MATCH, Ui.WRAP))
+			addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(editorTools) }, Ui.lp(Ui.MATCH, Ui.WRAP))
 			addView(editorText, Ui.lp(Ui.MATCH, Ui.WRAP))
 			addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(editorPics); setPadding(0, Ui.dp(c, 8f), 0, 0) }, Ui.lp(Ui.MATCH, Ui.WRAP))
 			addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(editorLinks); setPadding(0, Ui.dp(c, 6f), 0, 0) }, Ui.lp(Ui.MATCH, Ui.WRAP))
@@ -632,6 +648,27 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		root.addView(undoBar, FrameLayout.LayoutParams(Ui.WRAP, Ui.dp(c, 44f), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
 
+		// Non-modal save-failure banner (U1): Retry / Save a copy / Later, above the bottom bar.
+		fun bannerAct(label: String, colour: Int, run: () -> Unit): View = Ui.text(c, label, 13f, colour, Ui.SANS_MEDIUM).apply {
+			setPadding(Ui.dp(c, 10f), Ui.dp(c, 10f), Ui.dp(c, 10f), Ui.dp(c, 10f))
+			background = Ui.ripple(null, Ui.dpf(c, 14f)); isClickable = true
+			setOnClickListener { run() }
+		}
+		val bannerView = LinearLayout(c).apply {
+			orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+			background = Ui.round(Ui.DARK_BAR, Ui.dpf(c, 18f)); elevation = Ui.dpf(c, 4f)
+			setPadding(Ui.dp(c, 16f), Ui.dp(c, 8f), Ui.dp(c, 8f), Ui.dp(c, 8f))
+			visibility = View.GONE
+			val txt = Ui.text(c, "", 12.5f, Color.WHITE).apply { maxLines = 3 }
+			saveBannerText = txt
+			addView(txt, Ui.lp(0, Ui.WRAP, 1f))
+			addView(bannerAct("Retry", 0xFF7FD8CF.toInt()) { val d = saveBannerDoc; hideSaveBanner(); if (d != null) saveDoc(d, force = true) })
+			addView(bannerAct("Save a copy", Color.WHITE) { val d = saveBannerDoc; hideSaveBanner(); if (d != null && d === cur) saveCopy() })
+			addView(bannerAct("Later", 0xFFB9B2A4.toInt()) { hideSaveBanner() })
+		}
+		saveBanner = bannerView
+		root.addView(bannerView, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { leftMargin = Ui.dp(c, 12f); rightMargin = Ui.dp(c, 12f); bottomMargin = Ui.dp(c, 8f) })
+
 		setContentView(root)
 		window.statusBarColor = Ui.PANEL
 	}
@@ -647,8 +684,9 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun panelWidth(): Int {
 		val w = resources.displayMetrics.widthPixels
-		// Phones (portrait especially) get a narrower panel so most of the page stays visible.
-		return if (w < Ui.dp(this, 480f)) minOf(Ui.dp(this, 300f), (w * 0.8f).toInt())
+		// Phones (<480dp) get a full-screen panel sheet over the page (page/scroll preserved underneath);
+		// larger screens keep the side panel beside the pages.
+		return if (w < Ui.dp(this, 480f)) w
 		else minOf(Ui.dp(this, 380f), (w * 0.92f).toInt())
 	}
 	private fun panelOccupiedWidth() = if (::panel.isInitialized && panel.visibility == View.VISIBLE) panel.layoutParams.width else 0
@@ -656,12 +694,22 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	/* ---------- tabs ---------- */
 
 	private fun openTab(u: Uri, fromView: Boolean = false) {
+		AppDiagnostics.log(this, "Reader navigation: open tab requested")
 		val existing = docs.firstOrNull { it.uri == u }
 		if (existing != null) { activate(existing); return }
-		val meta = Files.meta(this, u)
-		val key = Files.key(meta)
-		val same = docs.firstOrNull { it.book?.key == key }
-		if (same != null) { activate(same); return }
+		// A stale Recent/Library URI must not crash the Reader before startOpen()
+		// can display the recoverable missing-file message.
+		val meta = try {
+			Files.meta(this, u)
+		} catch (t: Throwable) {
+			AppDiagnostics.log(this, "PDF METADATA UNAVAILABLE: ${t.javaClass.simpleName}: ${t.message}")
+			null
+		}
+		if (meta != null) {
+			val key = Files.key(meta)
+			val same = docs.firstOrNull { it.book?.key == key }
+			if (same != null) { activate(same); return }
+		}
 		if (docs.size >= MAX_TABS) {
 			val old = docs.filter { it !== cur }.minByOrNull { it.lastUsed }
 			if (old != null) closeTab(old, switch = false)
@@ -679,6 +727,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (cur === d && d.engine != null) return
 		closePopup()
 		hideSelBar()
+		hideSaveBanner()
 		closeEditor(true)
 		val old = cur
 		if (old != null && old !== d) {
@@ -729,7 +778,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (i < 0) return
 		focusPane(false)
 		d.book?.let { b -> if (d === cur && d.opened) b.page = pages.page; Store.put(this, b) }
-		persistCollectionPages()
 		if (d === cur) { pages.clearAll(); cur = null; hideSelBar(); closeEditor(false) }
 		shutDoc(d)
 		docs.removeAt(i)
@@ -740,15 +788,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun closeAllTabs() {
 		for (d in docs.toList()) closeTab(d, switch = false)
-	}
-
-	/** Keeps each open collection tab's reading page on its record (collections are not Library books, so Store.put skips them). */
-	private fun persistCollectionPages() {
-		for (x in docs) {
-			val id = x.collectionTabId ?: continue
-			val pg = x.book?.page ?: continue
-			Store.collections(this).firstOrNull { it.id == id }?.let { if (it.page != pg) { it.page = pg; Store.putCollection(this, it) } }
-		}
 	}
 
 	private var exiting = false
@@ -762,7 +801,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val d = cur
 		if (d != null && d.opened) d.book?.page = pages.page
 		for (x in docs) x.book?.let { Store.put(this, it) }
-		persistCollectionPages()
 		saveTabs()
 		val dirty = docs.filter { it.engine != null && it.unsaved }
 		if (dirty.isEmpty()) { exitNow(); return }
@@ -885,18 +923,52 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	/* ---------- opening a tab's PDF ---------- */
 
 	private fun startOpen(d: Doc) {
-		val u = d.uri
-		if (!d.fromView) Files.keepAccess(this, u)
-		val meta = Files.meta(this, u)
-		val key = Files.key(meta)
-		val b = Store.find(this, key) ?: Store.findByUri(this, u.toString()) ?: Book(key, u.toString(), meta.name, meta.size)
-		b.key = key; b.uri = u.toString(); b.name = meta.name; b.size = meta.size
-		if (!d.fromView) b.opened = System.currentTimeMillis()
-		if (!d.fromView) Store.put(this, b)
+		val origUri = d.uri
+		// VIEW guests (N1): open a private writable working copy instead of the read-only,
+		// temporary VIEW grant, so annotations save and the tab stays openable after the grant expires.
+		val workUri = if (origUri.scheme == "content") try {
+			if (d.fromView) Files.workingCopy(this, origUri) else Files.existingWorkingCopy(this, origUri)
+		} catch (_: Throwable) { null } else null
+		val u = workUri ?: origUri
+		AppDiagnostics.log(this, "PDF OPEN REQUEST: ${d.title} (scheme=${u.scheme ?: "unknown"})")
+		val meta = try {
+			// Best-effort persistable grant for every open, VIEW guests included (no-op if the provider won't allow it).
+			Files.keepAccess(this, origUri)
+			when (u.scheme) {
+				"file" -> {
+					val file = java.io.File(u.path ?: "")
+					if (!file.isFile) throw java.io.FileNotFoundException("The PDF file no longer exists.")
+					if (!file.canRead()) throw SecurityException("Android does not allow Indexium to read this file.")
+				}
+				"content" -> {
+					val descriptor = contentResolver.openFileDescriptor(u, "r")
+					if (descriptor == null) throw java.io.FileNotFoundException("Android can no longer access this PDF. Reopen it from its original location.")
+					descriptor.close()
+				}
+			}
+			Files.meta(this, u)
+		} catch (t: Exception) {
+			d.error = t.message ?: "The PDF is missing or access was denied."
+			AppDiagnostics.log(this, "PDF OPEN FAILED before MuPDF: ${d.title}: ${t.javaClass.simpleName}: ${t.message}")
+			if (d === cur) showLoading(d)
+			return
+		}
+		// Identity (key/name/uri) always refers to the ORIGINAL file, even when the engine opens the working copy.
+		val idMeta = if (workUri != null) (try { Files.meta(this, origUri) } catch (_: Throwable) { null }) ?: meta else meta
+		val key = d.book?.key ?: Files.key(idMeta)
+		val b = Store.find(this, key) ?: Store.findByUri(this, origUri.toString()) ?: Book(key, origUri.toString(), idMeta.name, idMeta.size)
+		b.key = key
+		if (workUri == null) { b.uri = u.toString(); b.name = meta.name; b.size = meta.size }
+		else if (d.book == null) { b.name = idMeta.name; b.size = idMeta.size }
+		// Record every open (VIEW guests too) so it appears in Recent / the "+" recents menu;
+		// guest tabs stay out of the saved-tab list (saveTabs excludes fromView docs).
+		b.opened = System.currentTimeMillis()
+		Store.put(this, b)
 		d.book = b
 		d.error = null
 		val e = PdfEngine(applicationContext)
 		d.engine = e
+		e.displayName = idMeta.name
 		e.log("file: " + meta.name + ", " + (if (meta.size >= 0) (meta.size / 1024).toString() + " KB" else "size unknown"))
 		showLoading(d)
 		renderTabs()
@@ -911,9 +983,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		if (!r.ok) {
 			d.error = r.error ?: "unknown error"
+			AppDiagnostics.log(this, "PDF OPEN FAILED in MuPDF: ${d.title}: ${d.error}")
 			if (d === cur) showLoading(d)
 			return
 		}
+		AppDiagnostics.log(this, "PDF OPENED: ${d.title} (${r.pages} pages)")
 		d.opened = true
 		val b = d.book ?: return
 		b.pages = r.pages
@@ -942,6 +1016,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val b = d.book ?: return
 		titleView.text = d.title
 		pages.setPageColour(colourOf(d))
+		applyBookOrientation(d)
 		applyColourToBars()
 		slider.count = e.pageCount
 		slider.page = b.page
@@ -960,7 +1035,20 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		updateSub()
 	}
 
-	private fun colourOf(d: Doc?) = d?.book?.colour?.takeIf { it >= 0 } ?: Store.defaultColour(this)
+	private fun colourOf(d: Doc?) = d?.book?.colour?.takeIf { it >= 0 }
+		?: if (Store.followThemeColour(this)) (if (Ui.isDark(this)) Store.NIGHT else Store.DAY) else Store.defaultColour(this)
+
+	private fun orientKey(d: Doc) = d.book?.key ?: d.uri.toString()
+
+	/** Restores this book's remembered orientation when per-book orientation is on (U11). */
+	private fun applyBookOrientation(d: Doc) {
+		if (!Store.orientPerBook(this)) return
+		requestedOrientation = when (Store.bookOrientation(this, orientKey(d))) {
+			android.content.res.Configuration.ORIENTATION_PORTRAIT -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+			android.content.res.Configuration.ORIENTATION_LANDSCAPE -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+			else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+		}
+	}
 
 	/** A damaged PDF (MuPDF repaired it while opening): never rewrite the user's file on a mere open —
 	 *  offer to save a repaired copy instead (repairedNotice), which needs an explicit yes. */
@@ -978,7 +1066,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	}
 
 	private fun saveCopy() {
-		val name = Files.prettyName(cur?.book?.name ?: "Document") + " (copy).pdf"
+		val d = cur
+		val name = Files.prettyName(d?.book?.name ?: d?.title ?: "Document") + (if (d?.noteCounts?.any { it > 0 } == true) " (annotated).pdf" else " (copy).pdf")
 		val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/pdf").putExtra(Intent.EXTRA_TITLE, name)
 		try { startActivityForResult(i, REQ_SAVE_COPY) } catch (t: Throwable) { toast("No app can save files here") }
 	}
@@ -1122,7 +1211,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		fun finish(err: String?) {
 			d.saving = false; d.saveAgain = false; d.compactSaveAgain = false
 			val waiters = d.saveWaiters.toList(); d.saveWaiters.clear()
-			if (err == null) { d.savedOnce = true; d.saveProblemShown = false }
+			if (err == null) { d.savedOnce = true; d.saveProblemShown = false; if (saveBannerDoc === d) hideSaveBanner() }
 			if (!destroying) {
 				if (err != null && !d.saveProblemShown) {
 					d.saveProblemShown = true
@@ -1164,7 +1253,19 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		drain()
 	}
 
+	private fun hideSaveBanner() { saveBanner?.visibility = View.GONE }
+
 	private fun saveProblem(d: Doc, err: String) {
+		// Non-modal banner (U1): annotating keeps flowing; Retry / Save a copy / Later at the bottom.
+		// The full error stays in More → Open log.
+		val b = saveBanner; val t = saveBannerText
+		if (b != null && t != null) {
+			saveBannerDoc = d
+			t.text = "Couldn't save into “" + d.title + "”. Your notes are safe here — retry, or save a copy."
+			b.visibility = View.VISIBLE
+			b.translationY = -(if (barsShown) bottomBar.height.toFloat() else 0f) - Ui.dpf(this, 10f)
+			return
+		}
 		AlertDialog.Builder(this, Ui.dialogStyle(this))
 			.setTitle("Can't save into “" + d.title + "”")
 			.setMessage("Android didn't let Indexium write to this file ($err).\n\nIf you opened it with an older version of Indexium, open it again with Open PDF (that gives permission to save). Or save your notes in a copy.")
@@ -1484,6 +1585,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		view?.pageEdited(page, list)
 		d.thumbRevision++; d.pageThumbs.remove(page)
 		markDirty(d)
+		if (newId != 0) { lastAddedDoc = d; lastAddedPage = page; lastAddedId = newId }
 		d.notes = null
 		if (d === cur && panel.visibility == View.VISIBLE && panelTab in setOf(P_NOTES, P_PAGES)) showPanelTab(panelTab)
 		d.engine?.notesOnPage(page) { c ->
@@ -1516,6 +1618,23 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		undoBar.visibility = View.GONE
 		pages.clearSelection()
 		e.undo(redo) { ok ->
+			if (!ok && !redo && lastAddedDoc === d && lastAddedId != 0) {
+				// The engine undo stack is cleared by the autosave attempt that follows each edit,
+				// so a later Undo (e.g. from More) finds nothing. Fall back to deleting the
+				// annotation we last added — the same path the snackbar Undo takes while it lasts.
+				val pg = lastAddedPage; val aid = lastAddedId; lastAddedDoc = null; lastAddedId = 0
+				e.deleteAnnots(pg, listOf(aid)) { list2, _ ->
+					if (list2 == null) { toast("Nothing to undo"); return@deleteAnnots }
+					if (d === cur) pages.refreshAll()
+					d.thumbRevision++; d.pageThumbs.evictAll()
+					markDirty(d)
+					d.notes = null
+					rescanNotes(d)
+					if (d === cur && panel.visibility == View.VISIBLE && panelTab == P_NOTES) showPanelTab(P_NOTES)
+					showUndo("Undone", true)
+				}
+				return@undo
+			}
 			if (!ok) { toast(if (redo) "Nothing to redo" else "Nothing to undo"); return@undo }
 			if (d === cur) pages.refreshAll()
 			d.thumbRevision++; d.pageThumbs.evictAll()
@@ -1539,15 +1658,23 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun setTool(t: Tool, keep: Boolean = false) {
 		if (!keep && t != Tool.NONE && cur?.engine?.isPdf != true) { toast("Notes can only be added to PDF files"); return }
-		tool = t
-		pages.clearSelection()
-		pages.shapeKind = Store.shapeKind(this)
-		pages.eraserPartial = Store.eraserPartial(this)
-		pages.setTool(t, colourFor(toolKey(t)), toolWidth(t))
-		pages.placeKind = placeKind
-		markDock()
-		fillToolStrip()
-		if (t != Tool.NONE) showBars(true)
+		if (t == Tool.PEN) AppDiagnostics.log(this, "PEN ACTIVATION START: document=${cur?.title ?: "none"}, opened=${cur?.opened == true}, engineReady=${cur?.engine?.isPdf == true}")
+		try {
+			tool = t
+			pages.clearSelection()
+			pages.shapeKind = Store.shapeKind(this)
+			pages.eraserPartial = Store.eraserPartial(this)
+			pages.setTool(t, colourFor(toolKey(t)), toolWidth(t))
+			pages.placeKind = placeKind
+			markDock()
+			fillToolStrip()
+			if (t != Tool.NONE) showBars(true)
+			if (t == Tool.PEN) AppDiagnostics.log(this, "PEN ACTIVATION COMPLETE")
+		} catch (e: Throwable) {
+			AppDiagnostics.log(this, "TOOL ACTIVATION FAILED: ${t.name}: ${e.javaClass.simpleName}: ${e.message}")
+			tool = Tool.NONE
+			toast(if (t == Tool.PEN) "Pen could not be activated. Diagnostic log saved." else "Tool could not be activated. Diagnostic log saved.")
+		}
 	}
 
 	/* ---------- the bottom bar (arranged in Settings) ---------- */
@@ -1662,7 +1789,17 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	/** Runs a bar / More item. Things that go somewhere on the page wait for a tap there. */
 	private fun runItem(id: String, anchor: View?) {
 		when (id) {
-			"contents" -> togglePanel(lastSideTab)
+			"contents" -> {
+				// Contents always opens the original book — even while the floating notebook is focused.
+				when {
+					notesActive -> { focusPane(false); togglePanel(P_CONTENTS) }
+					cur?.notebookTabId != null -> {
+						openOriginalForNotebookTab()
+						main.postDelayed({ if (!isDestroyed && !isFinishing) togglePanel(P_CONTENTS) }, 400)
+					}
+					else -> togglePanel(lastSideTab)
+				}
+			}
 			"highlighter" -> setTool(if (tool == Tool.HIGHLIGHTER) Tool.NONE else Tool.HIGHLIGHTER)
 			"pen" -> setTool(if (penFamily(tool)) Tool.NONE else Tool.PEN)
 			"note" -> setTool(if (tool == Tool.NOTE) Tool.NONE else Tool.NOTE)
@@ -1895,10 +2032,31 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				}
 				row.addView(sep())
 				if ("undo" !in dockIds) row.addView(stripIcon(R.drawable.ic_undo, false) { undo(false) })
+				if ("undo" !in dockIds) row.addView(stripIcon(R.drawable.ic_undo, false) { undo(true) }.apply { scaleX = -1f; contentDescription = "Redo" })
 			}
 		}
-		row.addView(stripIcon(R.drawable.ic_close, false) { setTool(Tool.NONE) })
-		toolStrip.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(row) }, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP))
+		val closeBtn = stripIcon(R.drawable.ic_close, false) { setTool(Tool.NONE) }
+		// Compact (phone) strips: prompt moves above the row and the close button is pinned outside the
+		// scrollable row, so the colour dots (incl. Custom +) and the ✕ are always visible/reachable.
+		if (resources.displayMetrics.widthPixels < Ui.dp(c, 480f)) {
+			var prompt: View? = null
+			if ((tool == Tool.NOTE || tool == Tool.PLACE || tool == Tool.SELECT) && row.childCount > 0) {
+				prompt = row.getChildAt(0); row.removeView(prompt)
+			}
+			val content = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+			if (prompt != null) {
+				prompt.setPadding(Ui.dp(c, 8f), Ui.dp(c, 2f), Ui.dp(c, 8f), Ui.dp(c, 2f))
+				content.addView(prompt, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+			}
+			val mid = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+			mid.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(row) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+			mid.addView(closeBtn, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = Ui.dp(c, 8f) })
+			content.addView(mid, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+			toolStrip.addView(content, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+		} else {
+			row.addView(closeBtn)
+			toolStrip.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(row) }, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP))
+		}
 	}
 
 	private fun styleChip(st: Store.PenStyle, all: MutableList<Store.PenStyle>): View {
@@ -3460,6 +3618,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			editorTools.addView(toolText("⇤", false) { curEdit().indentBullet(false) }.apply { textSize = 20f })
 			editorTools.addView(toolText("⇥", false) { curEdit().indentBullet(true) }.apply { textSize = 20f })
 		}
+		if (kind == Obj.TEXTBOX) editorTools.addView(toolText("✓ Done", true) { closeEditor(true) })
 		editorTools.addView(sep())
 		if (kind != Obj.TYPEWRITER) {
 			editorTools.addView(stripIcon(R.drawable.ic_image, false) { pictureSource(editorTools) { bm -> edNewPics.add(bm); fillEditorAttach(); inlineChanged() } })
@@ -4043,7 +4202,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			true
 		}
 		val box = LinearLayout(cx).apply { orientation = LinearLayout.VERTICAL }
-		box.addView(Ui.text(cx, "Long-press a chapter to extract it, copy it, or add it to a collection.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(cx, 20f), Ui.dp(cx, 12f), Ui.dp(cx, 20f), Ui.dp(cx, 4f)) })
+		box.addView(Ui.text(cx, "Long-press a chapter to select its pages in Pages, then extract them there.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(cx, 20f), Ui.dp(cx, 12f), Ui.dp(cx, 20f), Ui.dp(cx, 4f)) })
 		box.addView(lv, Ui.lp(Ui.MATCH, 0, 1f))
 		panelBody.addView(box)
 		val pos = vis.indexOf(here)
@@ -4112,7 +4271,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		tagList = Store.tags(c)
 		val used = d.notes?.mapNotNull { it.annot.obj?.tag?.takeIf { t -> t.isNotEmpty() } }?.toSet() ?: emptySet()
 		for ((k, tg) in tagList.withIndex()) if (tg.name in used || notesFilter == 100 + k) chips.addView(chip(tg.name, tg.colour, 100 + k))
-		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
+		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(chips) })
 		// Actions.
 		val acts = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.dp(c, 20f), 0, Ui.dp(c, 8f), 0) }
 		val status = Ui.text(c, "", 12.5f, Ui.MUTED)
@@ -4227,9 +4386,9 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	/**
 	 * The Pages panel: thumbnails to jump around, plus a copy-out editor.
-	 * In select mode, taps tick pages (range and chapter shortcuts included)
-	 * and the action row offers Extract / Copy / Notebook / Collection.
-	 * Nothing here writes to the PDF being viewed.
+	 * In select mode, taps tick pages (range and current-chapter presets included)
+	 * and the action row offers Extract / Copy / Notebook.
+	 * Nothing here writes to a book; on a notebook, Delete/Paste/Drag rewrite the notebook file only.
 	 */
 	private fun showPages(d: Doc) {
 		val e = d.engine ?: return
@@ -4237,22 +4396,32 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val n = e.pageCount
 		if (pagesSelUri != d.uri) { pageSelection.clear(); pagesSelecting = false; pagesSelUri = d.uri }
 		pageSelection.removeAll { it < 0 || it >= n }
+		if (pagesOrderUri != d.uri || pagesOrder.size != n) { pagesOrder.clear(); for (i in 0 until n) pagesOrder.add(i); pagesOrderUri = d.uri }
+		val isNotebookDoc = d === noteDoc || d.notebookId != null || d.notebookTabId != null
 		val thumbW = Ui.dp(c, 96f)
 		val previewView = if (d === noteDoc) notePages else mainPages
 		val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 
-		// Header row: select toggle, range entry, selection count (latter two refreshed in place).
-		val headCount = Ui.text(c, "", 12.5f, Ui.ACCENT, Ui.SANS_MEDIUM)
+		// Header: one merged selection toolbar — Browse|Select segment + count pill,
+		// and (in Select mode) a labelled From→To strip with a single apply path.
+		val headCount = Ui.text(c, "", 12.5f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
+			background = Ui.round(Ui.ACCENT_SOFT, Ui.dpf(c, 12f))
+			setPadding(Ui.dp(c, 10f), Ui.dp(c, 4f), Ui.dp(c, 10f), Ui.dp(c, 4f))
+			visibility = View.GONE
+		}
 		val head = LinearLayout(c).apply {
 			orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
 			setPadding(Ui.dp(c, 12f), Ui.dp(c, 10f), Ui.dp(c, 12f), Ui.dp(c, 4f))
 		}
-		head.addView(Ui.button(c, if (pagesSelecting) "Done" else "Select", pagesSelecting) {
-			pagesSelecting = !pagesSelecting
+		val seg = Sheets.segment(c, arrayOf("Browse", "Select"), if (pagesSelecting) 1 else 0) { i ->
+			pagesSelecting = i == 1
 			if (!pagesSelecting) pageSelection.clear()
 			showPanelTab(P_PAGES)
-		})
-		head.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
+		}
+		head.addView(seg, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.dp(c, 8f) })
+		head.addView(headCount)
+		box.addView(head)
+
 		fun numBox(v: Int): EditText = EditText(c).apply {
 			setText(v.toString())
 			inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -4262,22 +4431,37 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			background = Ui.round(Ui.CARD, Ui.dpf(c, 8f), Ui.dp(c, 1f), Ui.LINE)
 			layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 56f), Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
 		}
-		val rangeFrom = numBox(pages.page + 1)
-		val rangeTo = numBox(minOf(n, pages.page + 4))
-		head.addView(rangeFrom); head.addView(rangeTo)
-		head.addView(Ui.button(c, "Select range", false) {
-			var a = (rangeFrom.text.toString().toIntOrNull() ?: 1).coerceIn(1, n)
-			var b = (rangeTo.text.toString().toIntOrNull() ?: a).coerceIn(1, n)
+		/** The one range-apply path (✓ button and keyboard Go): 1-based display positions → actual pages. */
+		fun applyRange(a1: Int, b1: Int) {
+			var a = a1.coerceIn(1, n); var b = b1.coerceIn(1, n)
 			if (b < a) { val t = a; a = b; b = t }
 			pageSelection.clear()
-			for (p in a - 1..b - 1) pageSelection.add(p)
+			for (p in a - 1..b - 1) pageSelection.add(pagesOrder.getOrElse(p) { p })
 			pagesSelecting = true
 			pagesGridAdapter?.notifyDataSetChanged()
 			pagesHeadRefresh?.invoke()
-		})
-		head.addView(View(c), Ui.lp(0, 1, 1f))
-		head.addView(headCount)
-		box.addView(head)
+		}
+		if (pagesSelecting) {
+			val rangeFrom = numBox(pages.page + 1)
+			val rangeTo = numBox(minOf(n, pages.page + 4))
+			fun applyTyped() = applyRange(rangeFrom.text.toString().toIntOrNull() ?: 1, rangeTo.text.toString().toIntOrNull() ?: 1)
+			listOf(rangeFrom, rangeTo).forEach { et -> et.setOnEditorActionListener { _, _, _ -> applyTyped(); true } }
+			fun cap(s: String) = Ui.text(c, s, 10.5f, Ui.MUTED, Ui.SANS_MEDIUM).apply { setPadding(Ui.dp(c, 2f), 0, Ui.dp(c, 2f), 0) }
+			val strip = LinearLayout(c).apply {
+				orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+				setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 2f))
+			}
+			strip.addView(cap("From")); strip.addView(rangeFrom)
+			strip.addView(Ui.text(c, "→", 13f, Ui.MUTED))
+			strip.addView(cap("To")); strip.addView(rangeTo)
+			strip.addView(Ui.button(c, "✓", true) { applyTyped() }.apply { contentDescription = "Apply range" })
+			strip.addView(Ui.button(c, "Clear", false) {
+				pageSelection.clear()
+				pagesGridAdapter?.notifyDataSetChanged()
+				pagesHeadRefresh?.invoke()
+			}.apply { contentDescription = "Clear selection" })
+			box.addView(strip)
+		}
 
 		// Chapter shortcut (from the contents outline), loaded like the Notes tab loads it.
 		if (d.outline == null) {
@@ -4297,30 +4481,34 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 2f))
 			}
 			chBox.addView(Ui.text(c, title + " · pp. " + (first + 1) + "–" + (last + 1), 12.5f, Ui.MUTED, Ui.SANS_MEDIUM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-			val chBtns = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 4f), 0, 0) }
+			// Compact (phone sheet): buttons stack full-width so "Extract chapter…" can never clip off the panel edge.
+			val compactPanel = resources.displayMetrics.widthPixels < Ui.dp(c, 480f)
+			val chBtns = LinearLayout(c).apply { orientation = if (compactPanel) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 4f), 0, 0) }
 			fun chAct(label: String, click: () -> Unit) {
 				chBtns.addView(Ui.button(c, label, false) { click() }.apply {
 					setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0)
-					layoutParams = LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
+					layoutParams = if (compactPanel) LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) }
+					else LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
 				})
 			}
-			chAct("Select chapter") {
+			// Preset only: selects the CURRENT chapter (range above). Extracting any chapter is the picker below.
+			chAct("◎ Select current chapter") {
 				pageSelection.clear(); pageSelection.addAll(pagesOfChapter)
-				pagesSelecting = true
-				pagesGridAdapter?.notifyDataSetChanged()
-				pagesHeadRefresh?.invoke()
+				if (!pagesSelecting) { pagesSelecting = true; showPanelTab(P_PAGES) }
+				else { pagesGridAdapter?.notifyDataSetChanged(); pagesHeadRefresh?.invoke() }
 			}
-			chAct("Extract chapter") { launchPageExport(d.uri, pagesOfChapter) }
+			chAct("Extract chapter…") { showChapterPicker(d) }
 			chAct("Notebook…") { showPageTargetPopup("notebook", d.uri, pagesOfChapter) }
-			chAct("Collection…") { showPageTargetPopup("collection", d.uri, pagesOfChapter) }
-			chBox.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(chBtns) })
+			if (compactPanel) chBox.addView(chBtns, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+			else chBox.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(chBtns) })
 			box.addView(chBox)
 		}
-		box.addView(Ui.text(c, "Original PDF stays untouched — actions copy pages out. Long-press a tile for one page, or a chapter in Contents for the whole chapter.", 11.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 6f)) })
+		box.addView(Ui.text(c, if (isNotebookDoc) "Notebook pages: tick to extract, delete or paste; long-press a tile and drag to reorder. The book it belongs to stays untouched."
+			else "Original PDF stays untouched — actions copy pages out. Long-press a tile for one page; long-press a chapter in Contents to select its pages here.", 11.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 6f)) })
 
 		// Action row (rebuilt by refreshHead as the selection/clipboard changes).
 		val actions = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 10f)) }
-		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(actions) })
+		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(actions) })
 
 		val grid = GridView(c).apply {
 			numColumns = GridView.AUTO_FIT
@@ -4334,8 +4522,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		val asked = HashSet<Int>()
 		val ad = object : BaseAdapter() {
-			override fun getCount() = n
-			override fun getItem(p: Int) = p
+			override fun getCount() = pagesOrder.size
+			override fun getItem(p: Int) = pagesOrder[p]
 			override fun getItemId(p: Int) = p.toLong()
 			override fun getView(p: Int, cv: View?, parent: ViewGroup?): View {
 				val cell = (cv as? LinearLayout) ?: LinearLayout(c).apply {
@@ -4353,29 +4541,31 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 					addView(Ui.text(c, "", 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 4f), 0, 0) })
 					layoutParams = AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP)
 				}
+				val page = pagesOrder[p]
+				cell.translationX = 0f; cell.translationY = 0f; cell.elevation = 0f
 				val f = cell.getChildAt(0) as FrameLayout
 				val img = f.getChildAt(0) as ImageView
-				val here = p == pages.page
-				val sel = pageSelection.contains(p)
+				val here = page == pages.page
+				val sel = pageSelection.contains(page)
 				f.background = Ui.round(Ui.CARD, Ui.dpf(c, 4f), Ui.dp(c, if (sel || here) 2f else 1f), if (sel || here) Ui.ACCENT else Ui.LINE)
-				f.getChildAt(1).visibility = if (p < d.noteCounts.size && d.noteCounts[p] > 0) View.VISIBLE else View.GONE
+				f.getChildAt(1).visibility = if (page < d.noteCounts.size && d.noteCounts[page] > 0) View.VISIBLE else View.GONE
 				val chk = f.getChildAt(2) as TextView
 				chk.visibility = if (pagesSelecting) View.VISIBLE else View.GONE
 				chk.text = if (sel) "✓" else ""
 				val lbl = cell.getChildAt(1) as TextView
 				lbl.text = (p + 1).toString()
 				lbl.setTextColor(if (here || sel) Ui.ACCENT else Ui.MUTED)
-				img.tag = p
-				val bm = d.pageThumbs.get(p) ?: previewView.copyPreview(p, thumbW)?.also { d.pageThumbs.put(p, it) }
+				img.tag = page
+				val bm = d.pageThumbs.get(page) ?: previewView.copyPreview(page, thumbW)?.also { d.pageThumbs.put(page, it) }
 				img.setImageBitmap(bm)
-				if (bm == null && asked.add(p)) {
+				if (bm == null && asked.add(page)) {
 					val revision = d.thumbRevision
-					e.post(e.RenderJob(p, thumbW, null, PdfEngine.P_PREFETCH) { _, b ->
-						asked.remove(p)
+					e.post(e.RenderJob(page, thumbW, null, PdfEngine.P_PREFETCH) { _, b ->
+						asked.remove(page)
 						if (b == null) return@RenderJob
 						if (d.engine !== e || revision != d.thumbRevision) { b.recycle(); return@RenderJob }
-						d.pageThumbs.put(p, b)
-						if (img.tag == p) img.setImageBitmap(b)
+						d.pageThumbs.put(page, b)
+						if (img.tag == page) img.setImageBitmap(b)
 					})
 				}
 				return cell
@@ -4384,7 +4574,9 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		grid.adapter = ad
 		pagesGridAdapter = ad
 		fun refreshHead() {
-			headCount.text = if (pageSelection.isNotEmpty()) pageSelection.size.toString() + " selected" else ""
+			val nc = pageSelection.size
+			headCount.text = if (nc > 0) nc.toString() + " selected" else ""
+			headCount.visibility = if (nc > 0) View.VISIBLE else View.GONE
 			actions.removeAllViews()
 			fun act(label: String, click: () -> Unit) {
 				actions.addView(Ui.button(c, label, false) { click() }.apply {
@@ -4397,22 +4589,68 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				act("Extract…") { launchPageExport(d.uri, sel) }
 				act("Copy") { copyPages(d.uri, sel) }
 				act("Notebook…") { showPageTargetPopup("notebook", d.uri, sel) }
-				act("Collection…") { showPageTargetPopup("collection", d.uri, sel) }
+				if (isNotebookDoc) actions.addView(Ui.button(c, "Delete…", false) { deleteSelectedPages(d) }.apply {
+					setTextColor(0xFFC0392B.toInt())
+					setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0)
+					layoutParams = LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
+				})
 			}
 			pageClipboard?.let { clip ->
-				act("Paste…") { showPageTargetPopup("paste", clip.uri, clip.pages) }
+				if (isNotebookDoc) act("Paste…") { pasteIntoNotebookFromPages(d, clip) }
+				else act("Paste…") { showPageTargetPopup("paste", clip.uri, clip.pages) }
 			}
 		}
 		pagesHeadRefresh = { refreshHead() }
 		grid.setOnItemClickListener { _, _, p, _ ->
+			val page = pagesOrder[p]
 			if (pagesSelecting) {
-				val i = pageSelection.indexOf(p)
-				if (i >= 0) pageSelection.removeAt(i) else pageSelection.add(p)
+				val i = pageSelection.indexOf(page)
+				if (i >= 0) pageSelection.removeAt(i) else pageSelection.add(page)
 				ad.notifyDataSetChanged()
 				refreshHead()
-			} else jumpTo(p)
+			} else jumpTo(page)
 		}
-		grid.setOnItemLongClickListener { v, _, p, _ -> pageMenu(v, d, p); true }
+		// Notebook drag-reorder: long-press a tile, drag it, drop rebuilds the notebook file in the new order.
+		var dragPos = -1; var dragTarget = -1; var dragX0 = 0f; var dragY0 = 0f; var downX = 0f; var downY = 0f; var dragView: View? = null
+		fun endDrag(commit: Boolean) {
+			val from = dragPos; val to = dragTarget
+			dragView?.translationX = 0f; dragView?.translationY = 0f; dragView?.elevation = 0f
+			dragView = null; dragPos = -1; dragTarget = -1
+			ad.notifyDataSetChanged()
+			if (!commit || from < 0 || to < 0 || to == from) return
+			val nb = notebookRecordFor(d) ?: return
+			val newOrder = pagesOrder.toMutableList().apply { val pg = removeAt(from); add(to, pg) }
+			mutateNotebook(nb, { f -> PageOps.rebuild(applicationContext, f, listOf(Uri.fromFile(f) to newOrder)) }, {
+				toast("Pages reordered")
+				val remapped = pageSelection.map { newOrder.indexOf(it) }.filter { it >= 0 }
+				pageSelection.clear(); pageSelection.addAll(remapped)
+				pagesOrder.clear(); for (i in newOrder.indices) pagesOrder.add(i)
+				d.thumbRevision++; d.outline = null; d.notes = null; d.noteCounts = IntArray(0)
+				if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) else pagesHeadRefresh?.invoke()
+			})
+		}
+		grid.setOnTouchListener { _, ev ->
+			when (ev.actionMasked) {
+				MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y }
+				MotionEvent.ACTION_MOVE -> if (dragPos >= 0) {
+					dragView?.translationX = ev.x - dragX0
+					dragView?.translationY = ev.y - dragY0
+					val tp = grid.pointToPosition(ev.x.toInt(), ev.y.toInt())
+					if (tp != android.widget.AdapterView.INVALID_POSITION) dragTarget = tp.coerceIn(0, pagesOrder.size - 1)
+					return@setOnTouchListener true
+				}
+				MotionEvent.ACTION_UP -> if (dragPos >= 0) { endDrag(true); return@setOnTouchListener true }
+				MotionEvent.ACTION_CANCEL -> if (dragPos >= 0) { endDrag(false); return@setOnTouchListener true }
+			}
+			false
+		}
+		grid.setOnItemLongClickListener { v, _, p, _ ->
+			if (isNotebookDoc) {
+				dragPos = p; dragTarget = p; dragX0 = downX; dragY0 = downY; dragView = v
+				v.elevation = Ui.dpf(c, 8f)
+				true
+			} else { pageMenu(v, d, pagesOrder[p]); true }
+		}
 		box.addView(grid, Ui.lp(Ui.MATCH, 0, 1f))
 		panelBody.addView(box)
 		refreshHead()
@@ -4458,8 +4696,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	}
 
 	/**
-	 * Chapter actions from Contents (long-press a chapter): extract, copy, or
-	 * send the whole chapter — straight away, no page selection needed first.
+	 * Chapter prompt from Contents (long-press a chapter): extraction lives in
+	 * Pages, so this only hands the chapter's pages to the Pages selection.
 	 */
 	private fun chapterMenu(anchor: View, d: Doc, idx: Int) {
 		val items = d.outline ?: return
@@ -4470,41 +4708,77 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val pagesOfChapter = (first..last).toList()
 		val m = PopupMenu(Ui.popupContext(this), anchor)
 		m.menu.add(0, 0, 0, title.ifBlank { "Chapter" } + " · pp. " + (first + 1) + "–" + (last + 1)).isEnabled = false
-		m.menu.add(0, 1, 0, "Extract chapter…")
-		m.menu.add(0, 2, 0, "Copy chapter pages")
-		m.menu.add(0, 3, 0, "To notebook…")
-		m.menu.add(0, 4, 0, "To collection…")
-		m.menu.add(0, 5, 0, "Select chapter pages")
-		m.setOnMenuItemClickListener { item ->
-			when (item.itemId) {
-				1 -> launchPageExport(d.uri, pagesOfChapter)
-				2 -> copyPages(d.uri, pagesOfChapter)
-				3 -> showPageTargetPopup("notebook", d.uri, pagesOfChapter)
-				4 -> showPageTargetPopup("collection", d.uri, pagesOfChapter)
-				5 -> {
-					pageSelection.clear(); pageSelection.addAll(pagesOfChapter)
-					pagesSelecting = true; pagesSelUri = d.uri
-					openPanel(P_PAGES)
-				}
-			}
+		m.menu.add(0, 1, 0, "Select chapter pages in Pages")
+		m.setOnMenuItemClickListener {
+			pageSelection.clear(); pageSelection.addAll(pagesOfChapter)
+			pagesSelecting = true; pagesSelUri = d.uri
+			openPanel(P_PAGES)
 			true
 		}
 		m.show()
 	}
 
-	/** One page's actions (long-press a tile): extract, copy, or send whole to a notebook/collection. */
+	/**
+	 * "Extract chapter" from Pages: opens the contents in a window so the
+	 * chapter is picked there first, then its pages are extracted.
+	 */
+	private fun showChapterPicker(d: Doc) {
+		val c = this
+		val e = d.engine ?: return
+		val n = e.pageCount
+		fun show(items: List<PdfEngine.OItem>) {
+			val rows = items.indices.mapNotNull { i -> chapterRangeAt(items, i, n)?.let { r -> Triple(items[i], r, (r.second..r.third).toList()) } }
+			if (rows.isEmpty()) { toast("This PDF has no contents list."); return }
+			val lv = ListView(c).apply { divider = null; selector = Ui.ripple(null) }
+			lv.adapter = object : BaseAdapter() {
+				override fun getCount() = rows.size
+				override fun getItem(p: Int) = rows[p]
+				override fun getItemId(p: Int) = p.toLong()
+				override fun getView(p: Int, cv: View?, parent: ViewGroup?): View {
+					val (it, r) = rows[p]
+					return LinearLayout(c).apply {
+						orientation = LinearLayout.VERTICAL
+						minimumHeight = Ui.dp(c, 48f)
+						setPadding(Ui.dp(c, 12f + 16f * minOf(it.depth, 5)), Ui.dp(c, 8f), Ui.dp(c, 12f), Ui.dp(c, 8f))
+						addView(Ui.text(c, it.title.ifBlank { "Chapter" }, 14.5f, Ui.INK, if (it.depth == 0) Ui.SANS_MEDIUM else Ui.SANS))
+						addView(Ui.text(c, "pp. " + (r.second + 1) + "–" + (r.third + 1), 12f, Ui.MUTED))
+					}
+				}
+			}
+			val dlg = AlertDialog.Builder(c, Ui.dialogStyle(c))
+				.setTitle("Extract chapter")
+				.setView(lv)
+				.setNegativeButton("Cancel", null)
+				.create()
+			lv.setOnItemClickListener { _, _, p, _ ->
+				dlg.dismiss()
+				launchPageExport(d.uri, rows[p].third)
+			}
+			dlg.show()
+		}
+		val items = d.outline
+		if (items == null) {
+			toast("Loading contents…")
+			e.outline { list ->
+				d.outline = list
+				if (cur === d) show(list)
+			}
+			return
+		}
+		show(items)
+	}
+
+	/** One page's actions (long-press a tile): extract, copy, or send whole to a notebook. */
 	private fun pageMenu(anchor: View, d: Doc, page: Int) {
 		val m = PopupMenu(Ui.popupContext(this), anchor)
 		m.menu.add(0, 1, 0, "Extract this page…")
 		m.menu.add(0, 2, 0, "Copy page")
 		m.menu.add(0, 3, 0, "To notebook…")
-		m.menu.add(0, 4, 0, "To collection…")
 		m.setOnMenuItemClickListener { item ->
 			when (item.itemId) {
 				1 -> launchPageExport(d.uri, listOf(page))
 				2 -> copyPages(d.uri, listOf(page))
 				3 -> showPageTargetPopup("notebook", d.uri, listOf(page))
-				4 -> showPageTargetPopup("collection", d.uri, listOf(page))
 			}
 			true
 		}
@@ -4533,7 +4807,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun copyPages(src: Uri, pages: List<Int>) {
 		pageClipboard = PageClipboard(src, nameOfUri(src), Files.meta(this, src).size, ArrayList(pages))
 		pageSelection.clear(); pagesSelecting = false
-		toast("Copied " + pages.size + " page" + (if (pages.size == 1) "" else "s") + " — paste into a Notebook or Collection")
+		toast("Copied " + pages.size + " page" + (if (pages.size == 1) "" else "s") + " — paste into a Notebook")
 		if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) else pagesHeadRefresh?.invoke()
 	}
 
@@ -4547,7 +4821,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	}
 
 	/**
-	 * Where copied pages may go: a notebook, a collection, or a brand-new PDF.
+	 * Where copied pages may go: a notebook or a brand-new PDF.
 	 * There is deliberately no "paste into a book" row — no existing PDF is
 	 * ever a paste target, and the source book is untouched by copy-outs.
 	 */
@@ -4555,8 +4829,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val c = this
 		var dlg: AlertDialog? = null
 		val fromName = Files.prettyName(nameOfUri(src))
-		val title = when (kind) { "notebook" -> "To notebook…"; "collection" -> "To collection…"; else -> "Paste pages…" }
-		val headIcon = when (kind) { "collection" -> R.drawable.ic_folder; "paste" -> R.drawable.ic_pages; else -> R.drawable.ic_notebook }
+		val title = when (kind) { "notebook" -> "To notebook…"; else -> "Paste pages…" }
+		val headIcon = when (kind) { "paste" -> R.drawable.ic_pages; else -> R.drawable.ic_notebook }
 		val card = LinearLayout(c).apply {
 			orientation = LinearLayout.VERTICAL
 			background = Ui.round(Ui.PANEL, Ui.dpf(c, 16f), Ui.dp(c, 1f), Ui.LINE)
@@ -4596,7 +4870,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		when (kind) {
 			"paste" -> {
 				row("To notebook…", "Paste into a notebook", R.drawable.ic_notebook) { showPageTargetPopup("notebook", src, pages) }
-				row("To collection…", "Paste into a collection", R.drawable.ic_folder) { showPageTargetPopup("collection", src, pages) }
 				row("New PDF…", "Extract the copied pages to a new PDF", R.drawable.ic_doc) { launchPageExport(src, pages) }
 			}
 			"notebook" -> {
@@ -4614,21 +4887,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 							val t = noteNb
 							if (t != null) pastePagesToNotebook(t, src, pages) else toast("Notebook is not open — try again")
 						}
-					}
-				}
-			}
-			else -> {
-				Store.collections(c).sortedBy { it.name.lowercase() }.forEach { col ->
-					row(col.name, col.pages.toString() + (if (col.pages == 1) " page" else " pages"), R.drawable.ic_folder) {
-						pastePagesToCollection(col, src, pages)
-					}
-				}
-				row("New collection", "Create one, then add these pages", R.drawable.ic_plus) {
-					askText("New collection", "Name", Collections.uniqueName(c)) { name ->
-						val nm = name.trim().ifBlank { Collections.uniqueName(c) }
-						val col = Store.Collection(Collections.newId(), nm)
-						Store.putCollection(c, col)
-						pastePagesToCollection(col, src, pages)
 					}
 				}
 			}
@@ -4661,26 +4919,26 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) else pagesHeadRefresh?.invoke()
 	}
 
+	/** The notebook record behind a Pages doc (pane, tab, or the open pane's notebook). */
+	private fun notebookRecordFor(d: Doc): Store.Notebook? {
+		val id = d.notebookId ?: d.notebookTabId ?: return if (d === noteDoc) noteNb else null
+		return Store.notebooks(this).firstOrNull { it.id == id } ?: noteNb?.takeIf { it.id == id }
+	}
+
 	/**
-	 * Grafts copies of [pages] of [src] onto the end of notebook [nb]. The
-	 * notebook file is only touched while closed: an open pane is shut and
-	 * reopened (the changeNotebookPages pattern), an open tab is saved and
-	 * closed, appended to, and reopened. The source PDF is never written.
+	 * Runs a whole-file rewrite of notebook [nb] safely: its pane/tab engine is shut
+	 * first, [work] runs on a background thread while the file is closed (the public
+	 * copy is queued after), then the notebook reopens and [onDone] runs on the main
+	 * thread. Books are never written by [work] callers.
 	 */
-	private fun pastePagesToNotebook(nb: Store.Notebook, src: Uri, pages: List<Int>) {
+	private fun mutateNotebook(nb: Store.Notebook, work: (java.io.File) -> Int, onDone: () -> Unit, failMsg: String = "Could not update the notebook") {
 		val f = try { Notebooks.file(this, nb.id) } catch (t: Throwable) { toast("Could not locate this notebook: " + (t.message ?: t)); return }
 		if (!f.isFile || f.length() <= 0L) { toast("This notebook file is missing or empty"); return }
-		fun appendClosed(after: () -> Unit) {
-			toast("Adding pages to " + nb.name + "…")
+		fun runClosed(reopen: () -> Unit) {
 			Thread {
-				val err = try { Notebooks.appendSourcePages(applicationContext, nb.id, src, pages); Notebooks.queueClosedSnapshot(applicationContext, nb.id); null } catch (t: Throwable) { t.message ?: t.toString() }
+				val err = try { work(f); Notebooks.queueClosedSnapshot(applicationContext, nb.id); null } catch (t: Throwable) { t.message ?: t.toString() }
 				main.post {
-					if (err != null) toast("Could not add the pages: $err")
-					else {
-						toast("Added " + pages.size + " page" + (if (pages.size == 1) "" else "s") + " to " + nb.name)
-						finishPageAction()
-						after()
-					}
+					if (err != null) toast(failMsg + ": $err") else reopen()
 				}
 			}.start()
 		}
@@ -4689,18 +4947,19 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		when {
 			paneDoc != null -> {
 				val go = noteNb?.page ?: 0
-				shutNotebook { appendClosed { showNotebook(nb, null, go) } }
+				shutNotebook { runClosed { showNotebook(nb, null, go); onDone() } }
 			}
 			tabDoc != null -> {
 				saveDoc(tabDoc, force = true, compact = true) { err ->
-					if (err != null) { toast("Could not add pages: $err"); return@saveDoc }
+					if (err != null) { toast(failMsg + ": $err"); return@saveDoc }
 					val oe = tabDoc.engine; tabDoc.engine = null; tabDoc.opened = false
 					fun reopen() {
-						appendClosed {
+						runClosed {
 							ensureTabEngine(tabDoc) { ok ->
 								if (ok) {
 									if (tabDoc.engine?.isPdf == true) rescanNotes(tabDoc)
 									if (cur === tabDoc) { showDoc(tabDoc); if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) }
+									onDone()
 								}
 							}
 						}
@@ -4708,52 +4967,64 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 					if (oe == null) reopen() else oe.close { reopen() }
 				}
 			}
-			else -> appendClosed { }
+			else -> runClosed { onDone() }
 		}
 	}
 
 	/**
-	 * Grafts copies of [pages] of [src] onto the end of collection [col]
-	 * (creating its file from those pages on first use). If the collection
-	 * is open as a tab it is saved, closed, appended to, and reopened.
-	 * The source PDF is never written.
+	 * Grafts copies of [pages] of [src] into notebook [nb] — appended at the end, or
+	 * spliced after page [insertAfter] when given. The notebook file is only touched
+	 * while closed (see [mutateNotebook]); the source PDF is never written.
 	 */
-	private fun pastePagesToCollection(col: Store.Collection, src: Uri, pages: List<Int>) {
-		try { Collections.file(this, col.id) } catch (t: Throwable) { toast("Could not locate this collection: " + (t.message ?: t)); return }
-		fun appendClosed(after: () -> Unit) {
-			toast("Adding pages to " + col.name + "…")
-			Thread {
-				var total = 0
-				val err = try { total = Collections.addPages(applicationContext, col.id, src, pages); null } catch (t: Throwable) { t.message ?: t.toString() }
-				main.post {
-					if (err != null) toast("Could not add the pages: $err")
-					else {
-						col.pages = total; Store.putCollection(this, col)
-						toast("Added to “" + col.name + "” · " + total + (if (total == 1) " page" else " pages"))
-						finishPageAction()
-						after()
-					}
-				}
-			}.start()
-		}
-		val tabDoc = docs.firstOrNull { it.collectionTabId == col.id }
-		if (tabDoc != null) {
-			saveDoc(tabDoc, force = true, compact = true) { err ->
-				if (err != null) { toast("Could not add pages: $err"); return@saveDoc }
-				val oe = tabDoc.engine; tabDoc.engine = null; tabDoc.opened = false
-				fun reopen() {
-					appendClosed {
-						ensureTabEngine(tabDoc) { ok ->
-							if (ok) {
-								if (tabDoc.engine?.isPdf == true) rescanNotes(tabDoc)
-								if (cur === tabDoc) { showDoc(tabDoc); if (panel.visibility == View.VISIBLE && panelTab == P_PAGES) showPanelTab(P_PAGES) }
-							}
-						}
-					}
-				}
-				if (oe == null) reopen() else oe.close { reopen() }
+	private fun pastePagesToNotebook(nb: Store.Notebook, src: Uri, pages: List<Int>, insertAfter: Int? = null) {
+		toast("Adding pages to " + nb.name + "…")
+		mutateNotebook(nb, { f ->
+			if (insertAfter == null) {
+				Notebooks.appendSourcePages(applicationContext, nb.id, src, pages); 0
+			} else {
+				val count = PageOps.pageCountOf(f)
+				val at = insertAfter.coerceIn(-1, count - 1)
+				val nbUri = Uri.fromFile(f)
+				val segs = ArrayList<Pair<Uri, List<Int>>>()
+				if (at >= 0) segs.add(nbUri to (0..at).toList())
+				segs.add(src to pages)
+				if (at + 1 < count) segs.add(nbUri to (at + 1 until count).toList())
+				PageOps.rebuild(applicationContext, f, segs)
 			}
-		} else appendClosed { }
+		}, {
+			toast("Added " + pages.size + " page" + (if (pages.size == 1) "" else "s") + " to " + nb.name)
+			finishPageAction()
+		}, "Could not add the pages")
+	}
+
+	/** Pages-panel Paste on a notebook: into this notebook, after the last selected page (end if none). */
+	private fun pasteIntoNotebookFromPages(d: Doc, clip: PageClipboard) {
+		val nb = notebookRecordFor(d) ?: return
+		pastePagesToNotebook(nb, clip.uri, clip.pages, pageSelection.maxOrNull())
+	}
+
+	/** Pages-panel Delete on a notebook: removes the selected pages from the notebook file only. */
+	private fun deleteSelectedPages(d: Doc) {
+		val nb = notebookRecordFor(d) ?: return
+		val sel = ArrayList(pageSelection)
+		if (sel.isEmpty()) return
+		val n = d.engine?.pageCount ?: return
+		if (sel.size >= n) { toast("A notebook keeps at least one page"); return }
+		android.app.AlertDialog.Builder(this, Ui.dialogStyle(this))
+			.setTitle("Delete pages?")
+			.setMessage("Remove " + sel.size + " page" + (if (sel.size == 1) "" else "s") + " from “" + nb.name + "”? The book it belongs to is not changed.")
+			.setPositiveButton("Delete") { _, _ ->
+				mutateNotebook(nb, { f ->
+					val count = PageOps.pageCountOf(f)
+					val keep = (0 until count).filter { it !in sel }
+					PageOps.rebuild(applicationContext, f, listOf(Uri.fromFile(f) to keep))
+				}, {
+					toast("Deleted " + sel.size + " page" + (if (sel.size == 1) "" else "s"))
+					d.thumbRevision++; d.outline = null; d.notes = null
+					finishPageAction()
+				})
+			}
+			.setNegativeButton("Cancel", null).show()
 	}
 
 	/* ----- Search ----- */
@@ -4770,14 +5041,32 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			setText(d.query)
 			setSelection(text.length)
 			setOnEditorActionListener { _, action, ev ->
-				if (action == EditorInfo.IME_ACTION_SEARCH || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { runSearch(text.toString()); true } else false
+				if (action == EditorInfo.IME_ACTION_SEARCH || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { main.removeCallbacks(searchDebounce); runSearch(text.toString(), true); true } else false
 			}
 		}
 		searchBox = e
+		// Live search (N4): debounce typing into runSearch (which keeps the keyboard up) instead
+		// of waiting for the IME Search action; the spinner + status text show progress.
+		e.addTextChangedListener(object : android.text.TextWatcher {
+			override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+			override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+			override fun afterTextChanged(s: android.text.Editable?) {
+				main.removeCallbacks(searchDebounce)
+				main.postDelayed(searchDebounce, 450)
+			}
+		})
 		box.addView(e, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { setMargins(Ui.dp(c, 16f), Ui.dp(c, 14f), Ui.dp(c, 16f), Ui.dp(c, 6f)) })
 		val status = Ui.text(c, if (d.hits.isEmpty()) "" else d.hits.size.toString() + " results", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 20f), Ui.dp(c, 4f), Ui.dp(c, 20f), Ui.dp(c, 8f)) }
 		searchStatus = status
-		box.addView(status)
+		val srow = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+		srow.addView(status, Ui.lp(0, Ui.WRAP, 1f))
+		val spin = android.widget.ProgressBar(c).apply {
+			visibility = View.GONE
+			layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 22f), Ui.dp(c, 22f)).apply { rightMargin = Ui.dp(c, 16f) }
+		}
+		searchSpin = spin
+		srow.addView(spin)
+		box.addView(srow)
 		val lv = ListView(c).apply { divider = null; selector = Ui.ripple(null) }
 		val ad = object : BaseAdapter() {
 			override fun getCount() = d.hits.size
@@ -4823,7 +5112,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		return sp
 	}
 
-	private fun runSearch(q0: String) {
+	private fun runSearch(q0: String, hideKb: Boolean = true) {
 		val d = cur ?: return
 		val e = d.engine ?: return
 		val q = q0.trim()
@@ -4834,14 +5123,15 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		slider.setHits(BooleanArray(0))
 		d.query = q
 		searchBox?.let { if (it.text.toString() != q) it.setText(q) }
-		hideKeyboard()
-		if (q.isEmpty()) { searchStatus?.text = ""; return }
+		if (hideKb) hideKeyboard()
+		if (q.isEmpty()) { searchStatus?.text = ""; searchSpin?.visibility = View.GONE; return }
 		searchStatus?.text = "Searching…"
+		searchSpin?.visibility = View.VISIBLE
 		val from = pages.page
 		d.token = e.search(q, from,
 			{ h -> d.hits.add(h); if (cur === d) { hitsAdapter?.notifyDataSetChanged(); if (d.hits.size % 20 == 1) slider.setHits(sliderHits(d)) } },
 			{ done, n -> if (cur === d) searchStatus?.text = "Searching… " + done + " / " + n + " pages · " + d.hits.size + " found" },
-			{ found -> if (cur === d) { slider.setHits(sliderHits(d)); searchStatus?.text = if (found == 0) "No results" else found.toString() + (if (found == 1) " result" else " results") + " (from page " + (from + 1) + ")" } })
+			{ found -> searchSpin?.visibility = View.GONE; if (cur === d) { slider.setHits(sliderHits(d)); searchStatus?.text = if (found == 0) "No results" else found.toString() + (if (found == 1) " result" else " results") + " (from page " + (from + 1) + ")" } })
 	}
 
 	private fun hideKeyboard() {
@@ -5024,12 +5314,20 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			box.addView(bigRow(R.drawable.ic_outline, "Open log") { run { Sheets.textDialog(c, "Open log", d.engine?.logText() ?: "") } })
 		}
 		box.addView(Ui.line(c))
-		val closes = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 12f), 0, 0) }
-		closes.addView(bigButton("Close PDF", false) { run { cur?.let { closeTab(it) } } }, Ui.lp(0, Ui.WRAP, 1f))
-		closes.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
-		closes.addView(bigButton("Close all tabs", false) { run { closeAllTabs() } }, Ui.lp(0, Ui.WRAP, 1f))
-		closes.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
-		closes.addView(bigButton("Close Indexium", true) { run { closeIndexium() } }, Ui.lp(0, Ui.WRAP, 1f))
+		// Compact (phone) sheets stack the close actions full-width with bottom padding instead of squeezing three across.
+		val compactSheet = resources.displayMetrics.widthPixels < Ui.dp(c, 480f)
+		val closes = LinearLayout(c).apply { orientation = if (compactSheet) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 16f)) }
+		if (compactSheet) {
+			closes.addView(bigButton("Close PDF", false) { run { cur?.let { closeTab(it) } } }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) })
+			closes.addView(bigButton("Close all tabs", false) { run { closeAllTabs() } }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) })
+			closes.addView(bigButton("Close Indexium", true) { run { closeIndexium() } }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+		} else {
+			closes.addView(bigButton("Close PDF", false) { run { cur?.let { closeTab(it) } } }, Ui.lp(0, Ui.WRAP, 1f))
+			closes.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
+			closes.addView(bigButton("Close all tabs", false) { run { closeAllTabs() } }, Ui.lp(0, Ui.WRAP, 1f))
+			closes.addView(View(c), LinearLayout.LayoutParams(Ui.dp(c, 8f), 1))
+			closes.addView(bigButton("Close Indexium", true) { run { closeIndexium() } }, Ui.lp(0, Ui.WRAP, 1f))
+		}
 		box.addView(closes)
 		val sv = ScrollView(c).apply { addView(box) }
 		dlg = Sheets.bottom(this, "More", sv)
@@ -5254,11 +5552,21 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		chip.addView(ImageView(c).apply { setImageResource(R.drawable.ic_notebook); imageTintList = ColorStateList.valueOf(NOTE_COLOUR) },
 			LinearLayout.LayoutParams(Ui.dp(c, 20f), Ui.dp(c, 20f)).apply { rightMargin = Ui.dp(c, 8f) })
-		nbChipName = Ui.text(c, "Notebook", 15f, Ui.INK, Ui.SANS_MEDIUM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = Ui.dp(c, 170f) }
+		nbChipName = Ui.text(c, "Notebook", 15f, Ui.INK, Ui.SANS_MEDIUM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = Ui.dp(c, if (c.resources.displayMetrics.widthPixels < Ui.dp(c, 480f)) 96f else 170f) }
 		chip.addView(nbChipName, Ui.lp(Ui.WRAP, Ui.WRAP))
 		chip.addView(Ui.text(c, "▾", 13f, Ui.ACCENT, Ui.SANS_MEDIUM).apply { setPadding(Ui.dp(c, 6f), 0, 0, 0) })
 		noteHead.addView(chip, Ui.lp(Ui.WRAP, Ui.WRAP))
 		noteHead.addView(View(c), Ui.lp(0, 1, 1f))
+		nbPlaceBtn = Ui.icon(c, placeIconRes(notePlace), Ui.INK, 44f, placeDesc(notePlace)) { applyNotebookPlacement(nextNotebookPlacement()) }
+		nbPlaceBtn.setOnLongClickListener { v -> showPlacementPicker(v); true }
+		noteHead.addView(nbPlaceBtn)
+		val nbMinBtn = Ui.text(c, "▬", 14f, Ui.INK).apply {
+			gravity = Gravity.CENTER; minimumWidth = Ui.dp(c, 44f); minimumHeight = Ui.dp(c, 44f)
+			contentDescription = "Minimize notebook"; isClickable = true
+			background = Ui.ripple(null, Ui.dpf(c, 22f))
+			setOnClickListener { noteBox.visibility = View.GONE; nbBubble?.visibility = View.VISIBLE }
+		}
+		noteHead.addView(nbMinBtn)
 		nbHideBtn = Ui.icon(c, R.drawable.ic_chev_d, Ui.INK, 44f, "Hide notebook") { hideNotebook() }
 		noteHead.addView(nbHideBtn)
 		noteHead.addView(Ui.icon(c, R.drawable.ic_close, Ui.INK, 44f, "Close notebook") { closeNotebook() })
@@ -5383,8 +5691,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			when (ev.actionMasked) {
 				android.view.MotionEvent.ACTION_DOWN -> { sx = ev.rawX; sy = ev.rawY; sw = noteBox.width; sh = noteBox.height }
 				android.view.MotionEvent.ACTION_MOVE -> {
-					val w = (sw + ev.rawX - sx).coerceIn(minOf(Ui.dpf(c, 240f), root.width.toFloat()), root.width.toFloat())
-					val h = (sh + ev.rawY - sy).coerceIn(minOf(Ui.dpf(c, 200f), root.height.toFloat()), root.height.toFloat())
+					// Never let the floating window (header/footer included) grow past the window edge.
+					val maxW = (root.width - (if (floatX.isNaN()) 0f else floatX) - Ui.dpf(c, 12f)).coerceAtLeast(minOf(Ui.dpf(c, 240f), root.width.toFloat()))
+					val maxH = (root.height - (if (floatY.isNaN()) 0f else floatY) - Ui.dpf(c, 12f)).coerceAtLeast(minOf(Ui.dpf(c, 200f), root.height.toFloat()))
+					val w = (sw + ev.rawX - sx).coerceIn(minOf(Ui.dpf(c, 240f), root.width.toFloat()), maxW)
+					val h = (sh + ev.rawY - sy).coerceIn(minOf(Ui.dpf(c, 200f), root.height.toFloat()), maxH)
 					Store.setFloatSize(c, w / maxOf(1, root.width), h / maxOf(1, root.height))
 					placeNotebookPane()
 				}
@@ -5396,6 +5707,15 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		noteBox.addView(grip, Ui.lp(Ui.dp(c, 14f), Ui.MATCH))
 		noteBox.addView(col, Ui.lp(0, Ui.MATCH, 1f))
 		root.addView(noteBox, FrameLayout.LayoutParams(Ui.dp(c, 320f), Ui.MATCH, Gravity.END))
+		// Minimized-notebook bubble (U7): tap to bring the notebook pane back.
+		val bub = Ui.text(c, "▤ Notebook", 13f, Color.WHITE, Ui.SANS_MEDIUM).apply {
+			background = Ui.round(Ui.ACCENT_FILL, Ui.dpf(c, 20f)); elevation = Ui.dpf(c, 4f)
+			setPadding(Ui.dp(c, 14f), Ui.dp(c, 10f), Ui.dp(c, 14f), Ui.dp(c, 10f))
+			visibility = View.GONE; isClickable = true; contentDescription = "Show notebook"
+			setOnClickListener { visibility = View.GONE; showNotebookPane() }
+		}
+		nbBubble = bub
+		root.addView(bub, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.BOTTOM or Gravity.END).apply { rightMargin = Ui.dp(c, 14f); bottomMargin = Ui.dp(c, 76f) })
 	}
 
 	/** Puts the notebook over the book (floating), beside it (docked right), or below it (docked bottom), between the top and bottom bars. Docked modes reflow the book area; they never cover it. */
@@ -5501,6 +5821,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun updateNotebookBar() {
 		if (!::nbChipName.isInitialized) return
 		if (::bookTop.isInitialized) bookTop.visibility = View.VISIBLE
+		// Icon-only on compact widths so the header title keeps its room; label stays as the content description.
+		if (::nbOriginalBtn.isInitialized) (nbOriginalBtn as? TextView)?.text = if (resources.displayMetrics.widthPixels < Ui.dp(this, 480f)) "⇄" else "Original PDF"
 		nbChipName.text = noteNb?.name ?: "Notebook"
 		if (::nbHideBtn.isInitialized) nbHideBtn.visibility = if (!noteFloat) View.VISIBLE else View.GONE
 		updateNotebookFoot()
@@ -5544,6 +5866,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (notesActive) focusPane(false)
 		noteBox.animate().cancel()
 		noteBox.visibility = View.GONE
+		nbBubble?.visibility = View.GONE
 		noteBox.alpha = 1f
 		notePages.trim()
 		placeNotebookPane()
@@ -5947,6 +6270,9 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun showNotebookPane() {
 		closePopup()
+		nbBubble?.visibility = View.GONE
+		// Opening a notebook suspends transient tool modes/strips so nothing stays live underneath it.
+		if (tool != Tool.NONE) setTool(Tool.NONE)
 		if (!noteFloat && panel.visibility == View.VISIBLE) closePanel()
 		notePages.resumePreviews()
 		if (noteBox.visibility != View.VISIBLE) {
@@ -6006,6 +6332,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		hideSelBar()
 		shutNotebook { }
 		noteBox.visibility = View.GONE
+		nbBubble?.visibility = View.GONE
 		noteBox.alpha = 1f
 		placeNotebookPane()
 		updateNotebookBar()
@@ -6019,18 +6346,75 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 	}
 
-	/** Applies a placement from the menu or Settings sync and persists it — one pref, no session-only state. */
+	/** Applies a placement from the header icon or Settings sync and persists it — one pref, no session-only state. */
 	private fun applyNotebookPlacement(v: Int) {
 		notePlace = v; defaultNotePlace = v
 		Store.setNotebookPlacement(this, v)
 		placeNotebookPane(); updateNotebookBar()
+		if (::nbPlaceBtn.isInitialized) { nbPlaceBtn.setImageResource(placeIconRes(v)); nbPlaceBtn.contentDescription = placeDesc(v) }
 		toast(when (v) { Store.PLACE_BOTTOM -> "Docked below the book"; Store.PLACE_RIGHT -> "Docked beside the book"; else -> "Floating over the book" })
+	}
+
+	private fun placeIconRes(v: Int) = when (v) {
+		Store.PLACE_RIGHT -> R.drawable.ic_place_right
+		Store.PLACE_BOTTOM -> R.drawable.ic_place_below
+		else -> R.drawable.ic_place_float
+	}
+
+	private fun placeDesc(v: Int) = when (v) {
+		Store.PLACE_RIGHT -> "Notebook docked right — tap to dock below, long-press to choose"
+		Store.PLACE_BOTTOM -> "Notebook docked below — tap to float, long-press to choose"
+		else -> "Notebook floating — tap to dock right, long-press to choose"
+	}
+
+	/** Next placement for the header icon's tap cycle (dock-right skipped on phone widths). */
+	private fun nextNotebookPlacement(): Int {
+		val canRight = resources.displayMetrics.widthPixels >= Ui.dp(this, 480f)
+		return when (notePlace) {
+			Store.PLACE_FLOAT -> if (canRight) Store.PLACE_RIGHT else Store.PLACE_BOTTOM
+			Store.PLACE_RIGHT -> Store.PLACE_BOTTOM
+			else -> Store.PLACE_FLOAT
+		}
+	}
+
+	/** Long-press picker for the placement icon: three icon rows, current one ticked. */
+	private fun showPlacementPicker(anchor: View) {
+		val c = this
+		var dlg: android.app.AlertDialog? = null
+		val card = LinearLayout(c).apply {
+			orientation = LinearLayout.VERTICAL
+			background = Ui.round(Ui.PANEL, Ui.dpf(c, 16f), Ui.dp(c, 1f), Ui.LINE)
+			setPadding(Ui.dp(c, 18f), Ui.dp(c, 14f), Ui.dp(c, 18f), Ui.dp(c, 10f))
+		}
+		card.addView(Ui.text(c, "Notebook placement", 17f, Ui.INK, Ui.SERIF).apply { setPadding(0, 0, 0, Ui.dp(c, 10f)) })
+		val canRight = resources.displayMetrics.widthPixels >= Ui.dp(c, 480f)
+		val opts = ArrayList<Triple<Int, String, Int>>()
+		opts.add(Triple(Store.PLACE_FLOAT, "Float over book", R.drawable.ic_place_float))
+		if (canRight) opts.add(Triple(Store.PLACE_RIGHT, "Dock right", R.drawable.ic_place_right))
+		opts.add(Triple(Store.PLACE_BOTTOM, "Dock below", R.drawable.ic_place_below))
+		for ((v, label, icon) in opts) {
+			val on = v == notePlace
+			card.addView(LinearLayout(c).apply {
+				orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+				minimumHeight = Ui.dp(c, 54f)
+				background = Ui.ripple(if (on) Ui.round(Ui.ACCENT_SOFT, Ui.dpf(c, 10f), Ui.dp(c, 1f), Ui.ACCENT) else Ui.round(Ui.CARD, Ui.dpf(c, 10f), Ui.dp(c, 1f), Ui.LINE), Ui.dpf(c, 10f))
+				setPadding(Ui.dp(c, 12f), Ui.dp(c, 8f), Ui.dp(c, 12f), Ui.dp(c, 8f))
+				isClickable = true
+				setOnClickListener { dlg?.dismiss(); applyNotebookPlacement(v) }
+				addView(ImageView(c).apply { setImageResource(icon); imageTintList = ColorStateList.valueOf(Ui.INK) }, LinearLayout.LayoutParams(Ui.dp(c, 22f), Ui.dp(c, 22f)).apply { rightMargin = Ui.dp(c, 14f) })
+				addView(Ui.text(c, label, 14.5f, Ui.INK, Ui.SANS_MEDIUM), Ui.lp(0, Ui.WRAP, 1f))
+				if (on) addView(Ui.text(c, "✓", 15f, Ui.ACCENT, Ui.SANS_MEDIUM))
+			}, Ui.lp(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) })
+		}
+		dlg = android.app.AlertDialog.Builder(c, Ui.dialogStyle(c)).setView(card).create()
+		dlg?.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+		dlg?.show()
 	}
 
 	/**
 	 * Deliberately short: notebooks autosave continuously (no Save/close or Export
-	 * copy), and storage folder/direct typing live in Settings. Docking options
-	 * write the same placement pref as Settings. Layout/Panel stay in the book
+	 * copy), and storage folder/direct typing live in Settings. Placement lives on
+	 * the header icon (same pref as Settings). Layout/Panel stay in the book
 	 * bar, which never swaps away — at any width.
 	 */
 	private fun notebookMenu(anchor: View) {
@@ -6040,12 +6424,10 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		m.menu.add(0, 12, 1, "Delete notebook…")
 		m.menu.add(0, 2, 2, "Delete this page")
 		m.menu.add(0, 6, 3, "Share PDF")
-		m.menu.add(0, 20, 4, "Open in main tab")
-		// Dock-right is hidden on phone widths — side docking there leaves too little room.
-		if (resources.displayMetrics.widthPixels >= Ui.dp(this, 480f)) m.menu.add(0, 17, 5, if (notePlace == Store.PLACE_RIGHT) "✓ Dock right" else "Dock right")
-		m.menu.add(0, 18, 6, if (notePlace == Store.PLACE_BOTTOM) "✓ Dock below" else "Dock below")
-		m.menu.add(0, 19, 7, if (notePlace == Store.PLACE_FLOAT) "✓ Float over book" else "Float over book")
-		m.menu.add(0, 13, 8, "Notebook settings")
+		m.menu.add(0, 21, 4, "Paste pages…").isEnabled = pageClipboard != null
+		m.menu.add(0, 22, 5, "Pages…")
+		m.menu.add(0, 20, 6, "Open in main tab")
+		m.menu.add(0, 13, 7, "Notebook settings")
 		m.setOnMenuItemClickListener { item ->
 			when (item.itemId) {
 				2 -> deleteNotebookPage()
@@ -6053,6 +6435,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				9 -> askText("Rename notebook", "Name", nb.name) { s -> renameNotebook(nb, s) }
 				12 -> deleteNotebook(nb)
 				13 -> startActivity(Intent(this, SettingsActivity::class.java).putExtra("notebook_section", true))
+				21 -> pageClipboard?.let { clip -> showPageTargetPopup("paste", clip.uri, clip.pages) }
+				22 -> { focusPane(true); pagesSelecting = true; openPanel(P_PAGES) }
 				20 -> {
 					val f = try { Notebooks.file(this, nb.id) } catch (t: Throwable) { toast("Could not locate this notebook: ${t.message}"); null }
 					if (f != null) {
@@ -6064,9 +6448,6 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 						}
 					}
 				}
-				17 -> applyNotebookPlacement(Store.PLACE_RIGHT)
-				18 -> applyNotebookPlacement(Store.PLACE_BOTTOM)
-				19 -> applyNotebookPlacement(Store.PLACE_FLOAT)
 			}
 			true
 		}
@@ -6253,8 +6634,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		nextPlaceFor(e, notePages.page, h, gap) { if (noteDoc?.engine === e) done(it) }
 	}
 
-	/** Stacking gap under existing pieces: plain lines sit tighter than cards. */
-	private fun sendGap() = if (Store.notebookPlainCopies(this)) 6f else 12f
+	/** Stacking gap under existing pieces: plain lines sit tight. */
+	private fun sendGap() = 6f
 
 	/** A notebook's subject-folder label: where it was filed, else its book's subject (Library's grouping); "" when neither is known. */
 	private fun notebookFolderLabel(nb: Store.Notebook): String {
@@ -6358,13 +6739,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	}
 
 	/**
-	 * The visible source label of a sent piece. Plain copies (Settings → Notebooks, default) keep
-	 * it tiny: page only for the book's own notebook, short book name for subject/other notebooks.
-	 * Card copies keep today's full pill label. The back-link itself ([NoteLink]) is unchanged either way.
+	 * The visible source label of a sent piece. Copies always land as plain lines,
+	 * so the label stays tiny: page only for the book's own notebook, short book
+	 * name for subject/other notebooks. The back-link itself ([NoteLink]) is unchanged.
 	 */
 	private fun sourceLabel(nb: Store.Notebook, b: Book, page: Int, pic: Boolean): String {
-		if (!Store.notebookPlainCopies(this))
-			return "↩ " + (if (pic) "Image · " else "Text · ") + Files.prettyName(b.name).take(22) + " · p." + (page + 1)
 		return if (notebookForBook(b)?.id == nb.id) "↩ p." + (page + 1)
 			else "↩ " + Files.prettyName(b.name).substringBefore(' ').take(24) + " · p." + (page + 1)
 	}
@@ -6378,7 +6757,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val label = sourceLabel(nb, b, page, pic != null)
 		val ex = PdfEngine.Extras(link, true, null, emptyList(), emptyList(), null)
 		val w = Notebooks.W - 72f
-		val est = if (pic != null) minOf(300f, w) * pic.height / maxOf(1, pic.width) + (if (Store.notebookPlainCopies(this)) 16f else 8f) else 18f + text.length / 90f * 14f
+		val est = if (pic != null) minOf(300f, w) * pic.height / maxOf(1, pic.width) + 16f else 18f + text.length / 90f * 14f
 		fun openAsPane() { showNotebook(nb, then = { sendToNotebook(text, pic, page, rect, null, nb.id) }) }
 		val d = target.doc
 		if (d == null) { openAsPane(); return }
@@ -6505,7 +6884,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val label = sourceLabel(nb, b, page, pic != null)
 		val ex = PdfEngine.Extras(link, true, null, emptyList(), emptyList(), null)
 		val w = Notebooks.W - 72f
-		val est = if (pic != null) minOf(300f, w) * pic.height / maxOf(1, pic.width) + (if (Store.notebookPlainCopies(this)) 16f else 8f) else 18f + text.length / 90f * 14f
+		val est = if (pic != null) minOf(300f, w) * pic.height / maxOf(1, pic.width) + 16f else 18f + text.length / 90f * 14f
 		val dropped = at?.let { notePages.pointAtScreen(it.first, it.second) }?.let { (p, x, y) -> Triple(p, x.coerceIn(20f, Notebooks.W - 120f), y.coerceIn(20f, Notebooks.H - 40f)) }
 		if (dropped == null) {
 			nextPlace(est, sendGap()) { pl ->
@@ -6534,15 +6913,14 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				loadMarks()
 			}
 		}
-		// Plain copies (default) land as plain lines with a tiny source line; Cards keep the excerpt card + pill.
-		val plain = Store.notebookPlainCopies(this)
+		// Copies always land as plain lines with a tiny source line.
 		if (pic != null) {
 			val long = if (pic.width >= pic.height) minOf(300f, Notebooks.W - x - 30f) else minOf(260f, Notebooks.H - y - 40f)
-			e.addPicture(np, x, y, Art.jpeg(pic), pic.width, pic.height, long, label, ex, if (plain) Art.PLAIN_SRC else 0) { list, id -> done(list, id) }
+			e.addPicture(np, x, y, Art.jpeg(pic), pic.width, pic.height, long, label, ex, Art.PLAIN_SRC) { list, id -> done(list, id) }
 		} else {
 			// Auto-size the excerpt to the notebook page width (36pt margins) from wherever it lands.
 			val effW = (Notebooks.W - 36f - x).coerceAtLeast(90f)
-			val o = Obj(Obj.TEXTBOX, RectF(x, y, minOf(Notebooks.W - 36f, x + effW), y + 20f), color = NOTE_COLOUR, design = if (plain) Art.PLAIN_SRC else Art.EXCERPT, label = label)
+			val o = Obj(Obj.TEXTBOX, RectF(x, y, minOf(Notebooks.W - 36f, x + effW), y + 20f), color = NOTE_COLOUR, design = Art.PLAIN_SRC, label = label)
 			o.style = TextStyle(Art.INK, false, false, 11)
 			o.text = text.trim()
 			e.addObj(np, o, emptyList(), ex) { list, id -> done(list, id) }
@@ -6689,21 +7067,26 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	@Deprecated("Deprecated in Java")
 	override fun onBackPressed() {
+		// Topmost layer first: overlay/popup/editor, then the side panel and notebook (they sit on top), then transient tool/selection state.
 		val ov = overlay
 		if (ov != null) { root.removeView(ov); overlay = null; refreshFloatingCapture(); return }
 		if (popupBox != null) { closePopup(); return }
 		if (editor.visibility == View.VISIBLE) { closeEditor(inline != null || notesActive); return }
+		if (panel.visibility == View.VISIBLE) { closePanel(); return }
+		if (notesOpen()) { hideNotebook(); return }
 		if (emptyPress != null) { emptyPress = null; hideSelBar(); return }
 		if (pages.selection != null || pages.selectedAnnot != null) { pages.clearSelection(); return }
 		if (tool != Tool.NONE) { setTool(Tool.NONE); return }
-		if (panel.visibility == View.VISIBLE) { closePanel(); return }
-		if (notesOpen()) { hideNotebook(); return }
 		goLibrary()
 	}
 
 	override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+		// ESC behaves like BACK (on phone-sized windows / external keyboards): close the topmost layer only.
+		if (keyCode == KeyEvent.KEYCODE_ESCAPE) { onBackPressed(); return true }
 		if (editor.visibility == View.VISIBLE) return super.onKeyDown(keyCode, event)
 		when (keyCode) {
+			KeyEvent.KEYCODE_VOLUME_DOWN -> if (Store.volumeTurn(this)) { pages.pageBy(1); return true }
+			KeyEvent.KEYCODE_VOLUME_UP -> if (Store.volumeTurn(this)) { pages.pageBy(-1); return true }
 			KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT -> { pages.pageBy(1); return true }
 			KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT -> { pages.pageBy(-1); return true }
 			KeyEvent.KEYCODE_Z -> if (event?.isCtrlPressed == true) { undo(event.isShiftPressed); return true }
@@ -6722,6 +7105,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		noteDoc?.let { nd -> if (nd.opened && !notebookClosing) saveDoc(nd, force = true) { err -> if (err != null) toast("Notebook save failed: $err") }; noteNb?.let { nb -> if (nd.opened) { nb.page = notePages.page; Store.putNotebook(this, nb) } } }
 		val d = bookDoc()
 		if (d != null && d.opened) d.book?.page = mainPages.page
+		if (Store.orientPerBook(this)) cur?.let { Store.setBookOrientation(this, orientKey(it), resources.configuration.orientation) }
 		val pauseBooks = ArrayList<Book>()
 		for (x in docs) {
 			x.book?.let { b -> if (x.totalNotes >= 0) b.notes = x.totalNotes; pauseBooks.add(b) }
@@ -6733,6 +7117,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
 		super.onConfigurationChanged(newConfig)
+		if (Store.orientPerBook(this)) cur?.let { Store.setBookOrientation(this, orientKey(it), newConfig.orientation) }
 		// System light/dark flip (uiMode is handled here, manifest): if the resolved
 		// palette changed, save dirty work then recreate — the old views cannot recolour.
 		if (Ui.isDark(this) != appliedDark) {
