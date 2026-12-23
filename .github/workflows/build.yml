@@ -116,8 +116,8 @@ jobs:
           CERT=$("$BT/apksigner" verify --print-certs Indexium.apk | awk '/SHA-256 digest:/ {print $NF}' | tr -d ':' | tr '[:upper:]' '[:lower:]')
           echo "Release certificate SHA-256: $CERT"
           EXPECTED=$(printf '%s' "$EXPECTED_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]' | tr -d ' \t\r\n')
-          if [ -n "$EXPECTED" ] && [ "$CERT" != "$EXPECTED" ]; then echo "::error::Certificate fingerprint mismatch (expected $EXPECTED)"; exit 1; fi
-          if [ -z "$EXPECTED" ]; then echo "::warning::Repository variable MARGIN_RELEASE_CERT_SHA256 is not set - pin the fingerprint printed above."; fi
+          if [ -z "$EXPECTED" ]; then echo "::error::Repository variable MARGIN_RELEASE_CERT_SHA256 is not set - check the fingerprint printed above, then set it"; exit 1; fi
+          if [ "$CERT" != "$EXPECTED" ]; then echo "::error::Certificate fingerprint mismatch (expected $EXPECTED)"; exit 1; fi
 
       - name: Checksum
         run: sha256sum Indexium.apk > Indexium.apk.sha256

@@ -22,6 +22,22 @@ import java.io.IOException
  */
 object PageOps {
 
+	class NotPdfException : IOException("This file is not a PDF")
+
+	/**
+	 * Opens a file that came from outside Indexium. MuPDF picks a parser by looking at the content, so
+	 * only files with a PDF header (within the first 1024 bytes, as readers allow) are handed to it.
+	 */
+	fun openPdf(path: String): Document {
+		val head = ByteArray(1024)
+		var n = 0
+		java.io.FileInputStream(path).use { while (n < head.size) { val r = it.read(head, n, head.size - n); if (r <= 0) break; n += r } }
+		if (!String(head, 0, n, Charsets.ISO_8859_1).contains("%PDF-")) throw NotPdfException()
+		val d = Document.openDocument(path)
+		if (asPdf(d) == null) { d.destroy(); throw NotPdfException() }
+		return d
+	}
+
 	/** A source document opened for reading, with whatever handles it needed. Close when done. */
 	class Opened(val doc: Document, val pfd: ParcelFileDescriptor?, val copy: File?) {
 		fun close() {
@@ -44,8 +60,9 @@ object PageOps {
 			doc = if (uri.scheme == "content") {
 				try {
 					pfd = ctx.contentResolver.openFileDescriptor(uri, "r") ?: throw IOException("Android could not open that PDF")
-					Document.openDocument("/proc/self/fd/" + pfd.fd)
+					openPdf("/proc/self/fd/" + pfd.fd)
 				} catch (t: Throwable) {
+					if (t is NotPdfException) throw t
 					try { pfd?.close() } catch (_: Throwable) { }
 					pfd = null
 					val f = File.createTempFile("pages-", ".pdf", ctx.cacheDir)
@@ -53,9 +70,9 @@ object PageOps {
 					ctx.contentResolver.openInputStream(uri)?.use { inp ->
 						FileOutputStream(f).use { os -> inp.copyTo(os, 256 * 1024) }
 					} ?: throw IOException("Android could not open that PDF")
-					Document.openDocument(f.absolutePath)
+					openPdf(f.absolutePath)
 				}
-			} else Document.openDocument(uri.path ?: throw IOException("That PDF could not be opened"))
+			} else openPdf(uri.path ?: throw IOException("That PDF could not be opened"))
 			if (doc.needsPassword()) throw IOException("That PDF needs a password — unlock it in Indexium first, then try again")
 			return Opened(doc, pfd, copy)
 		} catch (t: Throwable) {

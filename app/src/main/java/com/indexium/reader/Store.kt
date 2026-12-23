@@ -62,43 +62,84 @@ object Files {
 	 * A private, writable working copy of a VIEW-intent file (N1): incoming VIEW grants are
 	 * read-only and temporary, so annotations could neither be saved into the original nor
 	 * survive the grant expiring. The copy lives in filesDir/work (not cache, which the system
-	 * may purge), is reused across reopens without touching the provider again, and is only
-	 * re-copied when the original's size/modified changed. Returns null when no copy is possible
-	 * (caller then falls back to opening the original uri as before).
+	 * may purge) and is reused across reopens. When the original's size/modified changed it is
+	 * copied again, unless the copy was edited: then the reader's notes exist only there, so it is
+	 * kept until the book is removed from the Library ([dropWorkingCopy]). Returns null when no
+	 * copy is possible (caller then falls back to opening the original uri as before).
 	 */
 	fun workingCopy(ctx: Context, uri: Uri): Uri? {
 		if (uri.scheme != "content") return null
-		val dir = File(ctx.filesDir, "work").apply { mkdirs() }
-		val hash = Integer.toHexString(uri.toString().hashCode())
-		val existing = dir.listFiles()?.filter { it.name.startsWith("doc-$hash-") }?.maxByOrNull { it.lastModified() }
-		val meta = try { meta(ctx, uri) } catch (_: Throwable) { null }
-		if (existing != null) {
-			if (meta == null || meta.size < 0) return Uri.fromFile(existing)
-			if (existing.name.startsWith("doc-$hash-${meta.size}-${meta.modified}")) return Uri.fromFile(existing)
-		}
-		if (meta == null) return existing?.let { Uri.fromFile(it) }
-		val ext = meta.name.substringAfterLast('.', "pdf").lowercase().take(5)
-		val out = File(dir, "doc-$hash-${meta.size}-${meta.modified}.$ext")
+		existingWorkingCopy(ctx, uri)?.let { return it }
+		val existing = findWork(ctx, uri)
+		val meta = try { meta(ctx, uri) } catch (_: Throwable) { null } ?: return null
+		val dir = workDir(ctx).apply { mkdirs() }
+		val out = File(dir, workPrefix(uri) + "${meta.size}-${meta.modified}.pdf")
+		// Copied under another name first, so a copy cut short is never taken for the whole file.
+		val tmp = File(dir, out.name + ".part")
 		try {
 			ctx.contentResolver.openInputStream(uri).use { inp ->
 				if (inp == null) return existing?.let { Uri.fromFile(it) }
-				java.io.FileOutputStream(out).use { os -> inp.copyTo(os, 256 * 1024) }
+				java.io.FileOutputStream(tmp).use { os -> inp.copyTo(os, 256 * 1024) }
 			}
-		} catch (_: Throwable) { return existing?.let { Uri.fromFile(it) } }
-		dir.listFiles()?.forEach { if (it.name.startsWith("doc-$hash-") && it.absolutePath != out.absolutePath) it.delete() }
+			if (!tmp.renameTo(out)) throw java.io.IOException("could not keep the copy")
+		} catch (_: Throwable) { tmp.delete(); return existing?.let { Uri.fromFile(it) } }
+		val ed = workPrefs(ctx).edit().putString(out.name, workState(out))
+		if (existing != null && existing != out) { existing.delete(); ed.remove(existing.name) }
+		ed.apply()
 		return Uri.fromFile(out)
 	}
 
-	/** The working copy for [uri] if one already exists (and still matches the original), without creating one. */
+	/** The working copy for [uri] if one exists and either still matches the original or holds edits; never creates one. */
 	fun existingWorkingCopy(ctx: Context, uri: Uri): Uri? {
 		if (uri.scheme != "content") return null
-		val dir = File(ctx.filesDir, "work")
-		val hash = Integer.toHexString(uri.toString().hashCode())
-		val existing = dir.listFiles()?.filter { it.name.startsWith("doc-$hash-") }?.maxByOrNull { it.lastModified() } ?: return null
+		val existing = findWork(ctx, uri) ?: return null
 		val meta = try { meta(ctx, uri) } catch (_: Throwable) { null }
-		if (meta == null || meta.size < 0) return Uri.fromFile(existing)
-		return if (existing.name.startsWith("doc-$hash-${meta.size}-${meta.modified}")) Uri.fromFile(existing) else null
+		val same = meta == null || meta.size < 0 || existing.name.contains("-${meta.size}-${meta.modified}.")
+		return if (same || workEdited(ctx, existing)) Uri.fromFile(existing) else null
 	}
+
+	/** True when Indexium's own copy of [uri] holds changes that are not in the original. */
+	fun hasEditedWorkingCopy(ctx: Context, uri: Uri): Boolean =
+		uri.scheme == "content" && findWork(ctx, uri)?.let { workEdited(ctx, it) } == true
+
+	/** Deletes Indexium's own copy of [uri] (the book was removed from the Library). */
+	fun dropWorkingCopy(ctx: Context, uri: Uri) {
+		if (uri.scheme != "content") return
+		val f = findWork(ctx, uri) ?: return
+		f.delete()
+		workPrefs(ctx).edit().remove(f.name).apply()
+	}
+
+	/** Deletes day-old copies that belong to no book in [bookUris]. Edited copies stay: they may hold the only notes. */
+	fun sweepWorkingCopies(ctx: Context, bookUris: List<String>) {
+		val old = System.currentTimeMillis() - 24 * 3600_000L
+		val keep = bookUris.flatMap { val u = Uri.parse(it); listOf(workPrefix(u), oldWorkPrefix(u)) }
+		workDir(ctx).listFiles()?.forEach { f ->
+			if (f.lastModified() >= old || keep.any { f.name.startsWith(it) }) return@forEach
+			if (f.name.endsWith(".part") || !workEdited(ctx, f)) { f.delete(); workPrefs(ctx).edit().remove(f.name).apply() }
+		}
+	}
+
+	private fun workDir(ctx: Context) = File(ctx.filesDir, "work")
+	private fun workPrefs(ctx: Context) = ctx.getSharedPreferences("indexium_work", Context.MODE_PRIVATE)
+
+	/** SHA-256, because another app chooses its own address and could make a short hash match someone else's copy. */
+	private fun workPrefix(uri: Uri) = "doc-" + java.security.MessageDigest.getInstance("SHA-256")
+		.digest(uri.toString().toByteArray()).joinToString("") { "%02x".format(it) } + "-"
+	private fun oldWorkPrefix(uri: Uri) = "doc-" + Integer.toHexString(uri.toString().hashCode()) + "-"
+
+	private fun findWork(ctx: Context, uri: Uri): File? {
+		val all = workDir(ctx).listFiles()?.filter { !it.name.endsWith(".part") } ?: return null
+		all.filter { it.name.startsWith(workPrefix(uri)) }.maxByOrNull { it.lastModified() }?.let { return it }
+		// Copies from older versions have the short hash: only trusted for a book the Library knows.
+		if (Store.findByUri(ctx, uri.toString()) == null) return null
+		return all.filter { it.name.startsWith(oldWorkPrefix(uri)) }.maxByOrNull { it.lastModified() }
+	}
+
+	private fun workState(f: File) = "${f.length()}:${f.lastModified()}"
+
+	/** Whether the copy changed since it was made. Copies from older versions have no record and count as edited. */
+	private fun workEdited(ctx: Context, f: File) = workPrefs(ctx).getString(f.name, null) != workState(f)
 
 	/** A PDF is known by "name|size", the same key the old Indexium used for links between PDFs. */
 	fun key(m: Meta) = m.name + "|" + m.size
@@ -285,6 +326,7 @@ object Store {
 	}
 
 	fun remove(ctx: Context, key: String) {
+		find(ctx, key)?.let { Files.dropWorkingCopy(ctx, Uri.parse(it.uri)) }
 		books(ctx).removeAll { it.key == key }
 		saveBooks(ctx)
 		thumb(ctx, key).delete()

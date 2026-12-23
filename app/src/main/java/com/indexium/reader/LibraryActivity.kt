@@ -39,8 +39,8 @@ import java.util.concurrent.Executors
 class LibraryActivity : Activity() {
 
 	companion object {
-		const val EXTRA_PICK = "pick"
-		const val EXTRA_EXIT = "exit"
+		/** Set by the reader just before it starts this screen to close the app. Not an intent extra: any app could send that. */
+		@Volatile var exitRequested = false
 		private const val REQ_OPEN = 11
 		private const val REQ_FOLDER = 12
 		private const val REQ_PERM = 13
@@ -93,13 +93,16 @@ class LibraryActivity : Activity() {
 		AppDiagnostics.launch(this, "Library")
 		appliedDark = Ui.applyTheme(this)
 		if (appliedDark) setTheme(R.style.IndexiumThemeDark)
-		if (intent?.getBooleanExtra(EXTRA_EXIT, false) == true) { finishAndRemoveTask(); return }
-		Thread { ShareProvider.sweep(applicationContext) }.start()
+		if (exitRequested) { exitRequested = false; finishAndRemoveTask(); return }
+		val bookUris = Store.books(this).map { it.uri }
+		Thread {
+			ShareProvider.sweep(applicationContext)
+			try { Files.sweepWorkingCopies(applicationContext, bookUris) } catch (_: Throwable) { }
+		}.start()
 		tab = Store.libraryTab(this).let { if (it in TAB_ORDER) it else T_RECENT }
 		buildUi()
-		if (saved == null && intent?.getBooleanExtra(EXTRA_PICK, false) != true) maybeShowWizard()
-		if (saved == null && intent?.getBooleanExtra(EXTRA_PICK, false) == true) pickPdf()
-		else if (saved == null && Store.autoScan(this) && hasStorage()) updateLibrary(quiet = true)
+		if (saved == null) maybeShowWizard()
+		if (saved == null && Store.autoScan(this) && hasStorage()) updateLibrary(quiet = true)
 	}
 
 	/** First-run welcome (U10): theme, scan and subject sorting, explained in plain language. */
@@ -134,8 +137,7 @@ class LibraryActivity : Activity() {
 	override fun onNewIntent(i: Intent?) {
 		super.onNewIntent(i)
 		// "Close Indexium" in the reader: close the whole app.
-		if (i?.getBooleanExtra(EXTRA_EXIT, false) == true) { finishAndRemoveTask(); return }
-		if (i?.getBooleanExtra(EXTRA_PICK, false) == true) pickPdf()
+		if (exitRequested) { exitRequested = false; finishAndRemoveTask() }
 	}
 
 	/** False while the reader is in front — harvest completions then skip view-tree work (refresh on resume rebinds anyway). */
@@ -463,16 +465,28 @@ class LibraryActivity : Activity() {
 					Store.put(this, b)
 				}
 				5 -> renameBookDialog(b)
-				2 -> {
-					Store.remove(this, b.key)
-					try { contentResolver.releasePersistableUriPermission(Uri.parse(b.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Throwable) { }
-				}
+				2 -> removeBook(b)
 			}
 			refresh()
 			true
 		}
 		m.show()
 	}
+	/** Takes a book out of the Library with Indexium's own copy of it; asks first when notes exist only in that copy. */
+	private fun removeBook(b: Book) {
+		val u = Uri.parse(b.uri)
+		fun go() {
+			Store.remove(this, b.key)
+			try { contentResolver.releasePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Throwable) { }
+			refresh()
+		}
+		if (!Files.hasEditedWorkingCopy(this, u)) { go(); return }
+		AlertDialog.Builder(this, Ui.dialogStyle(this)).setTitle("Remove and delete your notes?")
+			.setMessage("Changes to this PDF may exist only in Indexium's own copy, which will be deleted. To keep them, open the PDF and use \"Save a copy…\" first.")
+			.setPositiveButton("Remove") { _, _ -> go() }
+			.setNegativeButton("Cancel", null).show()
+	}
+
 
 	/** Renames a PDF as Indexium knows it (stored name/key and every link to them — see Store.renameBook). The file itself is not moved or renamed on the tablet. */
 	private fun renameBookDialog(b: Book) {
@@ -1085,7 +1099,7 @@ class LibraryActivity : Activity() {
 		try {
 			startActivity(Intent(this, ReaderActivity::class.java).setData(u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
 		} catch (e: Exception) {
-			AppDiagnostics.log(this, "LIBRARY OPEN FAILED: ${e.javaClass.simpleName}: ${e.message}")
+			AppDiagnostics.log(this, "LIBRARY OPEN FAILED: ${e.javaClass.simpleName}")
 			Toast.makeText(this, "Could not open this PDF. Check its location and access permission.", Toast.LENGTH_LONG).show()
 		}
 	}

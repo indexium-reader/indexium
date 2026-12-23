@@ -73,7 +73,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		private const val MAX_OPEN = 4
 		private const val MAX_TABS = 12
 		/** Embedded-file types Indexium will not open from inside a PDF (see confirmOpenEmbedded). */
-		private val RISKY_EXT = setOf("apk", "apks", "xapk", "aab", "dex", "jar", "html", "htm", "xhtml", "shtml", "svg", "js", "mht", "mhtml", "sh", "exe", "bat", "cmd", "msi", "ps1", "vbs")
+		private val RISKY_EXT = setOf("apk", "apks", "apkm", "xapk", "aab", "dex", "jar", "html", "htm", "xhtml", "shtml", "svg", "svgz", "xht", "js", "mht", "mhtml", "sh", "exe", "bat", "cmd", "msi", "ps1", "vbs")
 		private const val AUTOSAVE_LIMIT = 80L * 1024 * 1024
 		private const val P_CONTENTS = 0
 		private const val P_NOTES = 1
@@ -702,7 +702,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val meta = try {
 			Files.meta(this, u)
 		} catch (t: Throwable) {
-			AppDiagnostics.log(this, "PDF METADATA UNAVAILABLE: ${t.javaClass.simpleName}: ${t.message}")
+			AppDiagnostics.log(this, "PDF METADATA UNAVAILABLE: ${t.javaClass.simpleName}")
 			null
 		}
 		if (meta != null) {
@@ -829,7 +829,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		exiting = true
 		for (x in docs) shutDoc(x)
 		// Close the whole app: the Library (under this screen) closes the task.
-		startActivity(Intent(this, LibraryActivity::class.java).putExtra(LibraryActivity.EXTRA_EXIT, true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
+		LibraryActivity.exitRequested = true
+		startActivity(Intent(this, LibraryActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK))
 		finish()
 	}
 
@@ -930,7 +931,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			if (d.fromView) Files.workingCopy(this, origUri) else Files.existingWorkingCopy(this, origUri)
 		} catch (_: Throwable) { null } else null
 		val u = workUri ?: origUri
-		AppDiagnostics.log(this, "PDF OPEN REQUEST: ${d.title} (scheme=${u.scheme ?: "unknown"})")
+		AppDiagnostics.log(this, "PDF OPEN REQUEST: scheme=${u.scheme ?: "unknown"}")
 		val meta = try {
 			// Best-effort persistable grant for every open, VIEW guests included (no-op if the provider won't allow it).
 			Files.keepAccess(this, origUri)
@@ -949,7 +950,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			Files.meta(this, u)
 		} catch (t: Exception) {
 			d.error = t.message ?: "The PDF is missing or access was denied."
-			AppDiagnostics.log(this, "PDF OPEN FAILED before MuPDF: ${d.title}: ${t.javaClass.simpleName}: ${t.message}")
+			AppDiagnostics.log(this, "PDF OPEN FAILED before MuPDF: ${t.javaClass.simpleName}")
 			if (d === cur) showLoading(d)
 			return
 		}
@@ -983,11 +984,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		if (!r.ok) {
 			d.error = r.error ?: "unknown error"
-			AppDiagnostics.log(this, "PDF OPEN FAILED in MuPDF: ${d.title}: ${d.error}")
+			AppDiagnostics.log(this, "PDF OPEN FAILED in MuPDF (More → Open log has the reason)")
 			if (d === cur) showLoading(d)
 			return
 		}
-		AppDiagnostics.log(this, "PDF OPENED: ${d.title} (${r.pages} pages)")
+		AppDiagnostics.log(this, "PDF OPENED: ${r.pages} pages")
 		d.opened = true
 		val b = d.book ?: return
 		b.pages = r.pages
@@ -1409,7 +1410,11 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			val p = java.io.File(u.path ?: return false).canonicalPath
 			val own = mutableListOf(java.io.File(applicationInfo.dataDir).canonicalPath)
 			if (android.os.Build.VERSION.SDK_INT >= 24) own.add(java.io.File(applicationInfo.deviceProtectedDataDir).canonicalPath)
-			own.none { p == it || p.startsWith(it + "/") }
+			if (own.any { p == it || p.startsWith(it + "/") }) return false
+			// The same folder can be mounted at a second path (/data/data and /data/user/0): compare the folders themselves.
+			fun id(path: String) = try { android.system.Os.stat(path).let { it.st_dev to it.st_ino } } catch (_: Throwable) { null }
+			val ownIds = own.mapNotNull { id(it) }
+			generateSequence(java.io.File(p)) { it.parentFile }.none { id(it.path) in ownIds }
 		} catch (_: Throwable) { false }
 	}
 
@@ -1658,7 +1663,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun setTool(t: Tool, keep: Boolean = false) {
 		if (!keep && t != Tool.NONE && cur?.engine?.isPdf != true) { toast("Notes can only be added to PDF files"); return }
-		if (t == Tool.PEN) AppDiagnostics.log(this, "PEN ACTIVATION START: document=${cur?.title ?: "none"}, opened=${cur?.opened == true}, engineReady=${cur?.engine?.isPdf == true}")
+		if (t == Tool.PEN) AppDiagnostics.log(this, "PEN ACTIVATION START: document=${cur != null}, opened=${cur?.opened == true}, engineReady=${cur?.engine?.isPdf == true}")
 		try {
 			tool = t
 			pages.clearSelection()
@@ -2606,7 +2611,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		e.openNoteFile(page, id, index) { f ->
 			if (f == null) { toast("Could not open the file. More → Open log has details."); return@openNoteFile }
 			val u = ShareProvider.uriFor(this, f)
-			val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
+			val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "application/octet-stream"
 			val i = Intent(Intent.ACTION_VIEW).setDataAndType(u, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 			i.clipData = ClipData.newRawUri("", u)
 			confirmOpenEmbedded(f) { try { startActivity(i) } catch (_: Throwable) { toast("No app can open " + f.name) } }

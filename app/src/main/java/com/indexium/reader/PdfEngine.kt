@@ -18,6 +18,7 @@ import com.artifex.mupdf.fitz.Matrix
 import com.artifex.mupdf.fitz.Outline
 import com.artifex.mupdf.fitz.PDFAnnotation
 import com.artifex.mupdf.fitz.PDFDocument
+import com.artifex.mupdf.fitz.PDFObject
 import com.artifex.mupdf.fitz.PDFPage
 import com.artifex.mupdf.fitz.SeekableInputOutputStream
 import com.artifex.mupdf.fitz.Page
@@ -218,7 +219,7 @@ class PdfEngine(private val ctx: Context) {
 						val fd = ctx.contentResolver.openFileDescriptor(uri, "r")
 						if (fd != null) {
 							pfd = fd
-							d = Document.openDocument("/proc/self/fd/" + fd.fd)
+							d = PageOps.openPdf("/proc/self/fd/" + fd.fd)
 							openedInPlace = true
 							mode = "read in place (" + (fd.statSize / 1024 / 1024) + " MB)"
 						}
@@ -228,10 +229,11 @@ class PdfEngine(private val ctx: Context) {
 						pfd = null
 						d = null
 						openedInPlace = false
+						if (t is PageOps.NotPdfException) throw t
 					}
 					if (d == null) {
 						val f = copyOnce(uri)
-						d = Document.openDocument(f.absolutePath)
+						d = PageOps.openPdf(f.absolutePath)
 						openedInPlace = false
 						mode = "copied to the cache once (" + (f.length() / 1024 / 1024) + " MB)"
 					}
@@ -242,7 +244,7 @@ class PdfEngine(private val ctx: Context) {
 						notebookLock = lock
 					}
 					val path = if (uri.scheme == "file") uri.path ?: "" else uri.toString()
-					d = Document.openDocument(path)
+					d = PageOps.openPdf(path)
 					mode = "from a file path"
 				}
 			} catch (t: Throwable) {
@@ -1685,6 +1687,23 @@ class PdfEngine(private val ctx: Context) {
 		for (k in arrayOf(FILES, NoteLink.KEY, CAT, ArrowVal.KEY)) { val v = f.get(k); if (v != null && !v.isNull) t.put(k, v) }
 	}
 
+	/** A file name from inside a PDF, made safe: no separators, control or direction-changing characters, and no dots or spaces at the ends hiding the real type. */
+	private fun safeEmbeddedName(raw: String?, fallback: String): String {
+		val n = (raw ?: "").replace(Regex("[\\p{Cc}\\p{Cf}]"), "").replace(Regex("[\\\\/:*?\"<>|]"), "_").trim { it == '.' || it.isWhitespace() }
+		return (if (n.length > 120) n.take(80) + n.takeLast(40) else n).ifEmpty { fallback }
+	}
+
+	/** The contents of a file inside the PDF. The size is checked from the PDF's own figure first, then before the bytes are copied to Java. */
+	private fun embeddedBytes(fs: PDFObject): ByteArray {
+		val said = pdf!!.getFilespecParams(fs)?.size ?: 0
+		if (said > MAX_EMBEDDED_BYTES) throw IOException("embedded file too large ($said bytes)")
+		val buf = pdf!!.loadEmbeddedFileContents(fs) ?: throw IOException("the file is empty")
+		try {
+			if (buf.length > MAX_EMBEDDED_BYTES) throw IOException("embedded file too large (" + buf.length + " bytes)")
+			return buf.asByteArray() ?: throw IOException("the file is empty")
+		} finally { buf.destroy() }
+	}
+
 	/** Writes a file kept inside a note out (to open or share it). */
 	fun openNoteFile(page: Int, id: Int, index: Int, onDone: (File?) -> Unit) {
 		bg(P_VISIBLE_SHARP) {
@@ -1693,9 +1712,8 @@ class PdfEngine(private val ctx: Context) {
 				val pg = load(page).page as PDFPage
 				val a = findAnnot(pg, id) ?: throw IllegalStateException("not found")
 				val fs = a.getObject().get(FILES).get(index)
-				val name = (pdf!!.getFilespecParams(fs)?.filename ?: "file").replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "file" }
-				val bytes = pdf!!.loadEmbeddedFileContents(fs)?.asByteArray() ?: throw IOException("the file is empty")
-				if (bytes.size > MAX_EMBEDDED_BYTES) throw IOException("embedded file too large (" + bytes.size + " bytes)")
+				val name = safeEmbeddedName(pdf!!.getFilespecParams(fs)?.filename, "file")
+				val bytes = embeddedBytes(fs)
 				val f = File(ShareProvider.dir(ctx), name)
 				FileOutputStream(f).use { it.write(bytes) }
 				out = f
@@ -1839,9 +1857,8 @@ class PdfEngine(private val ctx: Context) {
 				val pg = load(page).page as PDFPage
 				val a = findAnnot(pg, id) ?: throw IllegalStateException("not found")
 				val fs = a.filespec
-				val name = (pdf!!.getFilespecParams(fs)?.filename ?: "attachment").replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "attachment" }
-				val bytes = pdf!!.loadEmbeddedFileContents(fs)?.asByteArray() ?: throw IOException("the file is empty")
-				if (bytes.size > MAX_EMBEDDED_BYTES) throw IOException("embedded file too large (" + bytes.size + " bytes)")
+				val name = safeEmbeddedName(pdf!!.getFilespecParams(fs)?.filename, "attachment")
+				val bytes = embeddedBytes(fs)
 				val f = File(ShareProvider.dir(ctx), name)
 				FileOutputStream(f).use { it.write(bytes) }
 				out = f

@@ -43,8 +43,9 @@ object Shelf {
 			doc = if (u.scheme == "content") {
 				try {
 					pfd = ctx.contentResolver.openFileDescriptor(u, "r") ?: return null
-					Document.openDocument("/proc/self/fd/" + pfd.fd)
+					PageOps.openPdf("/proc/self/fd/" + pfd.fd)
 				} catch (t: Throwable) {
+					if (t is PageOps.NotPdfException) throw t
 					// Some providers' descriptors cannot be reopened by path ("cannot open
 					// /proc/self/fd/N: Permission denied") – fall back to a temporary copy, like the reader.
 					try { pfd?.close() } catch (_: Throwable) { }
@@ -55,9 +56,9 @@ object Shelf {
 						if (inp == null) throw IllegalStateException("Android could not open the file")
 						FileOutputStream(f).use { os -> inp.copyTo(os, 256 * 1024) }
 					}
-					Document.openDocument(f.absolutePath)
+					PageOps.openPdf(f.absolutePath)
 				}
-			} else Document.openDocument(u.path ?: return null)
+			} else PageOps.openPdf(u.path ?: return null)
 			val d = doc ?: return null
 			if (d.needsPassword()) return ""
 			// Subject sorting is opt-in: when it's off, prepare() only draws the cover (below) and harvests nothing (meta stays unmarked, so turning it on later harvests then).
