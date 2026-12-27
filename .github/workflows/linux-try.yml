@@ -50,13 +50,8 @@ jobs:
           $app --check ~/Documents/canary-links.pdf
           [ ${{ matrix.how }} = bus ] && app="dbus-run-session $app"
           env | grep -iE 'dbus|xdg|java|desktop' || true
-          (sleep 18
-          xwininfo -root -tree | head -30; ps -eo pid,etimes,time,args | grep -i '[i]ndexium' | cut -c1-150
-          pkill -QUIT -f bin/indexium; [ ${{ matrix.how }} = slow ] && sleep 40
-          xdotool mousemove 95 234 click 1; sleep 1; xdotool mousemove 300 650 mousedown 1
-          for i in 1 2 3 4 5 6 7 8 9; do xdotool mousemove $((300+i*30)) $((650+(i%2)*40)); sleep 0.1; done
-          xdotool mouseup 1; sleep 1; xdotool key ctrl+s; sleep 5; import -window root pics/shot.png; pkill -f bin/indexium) &
-          code=0; timeout 100 $app ~/Documents/canary-links.pdf || code=$?
-          echo "window ended with $code"; ls -l ~/Documents/canary-links.pdf linux/testdata/canary-links.pdf
-          echo "PICTURE $(convert pics/shot.png -resize 70% -quality 60 jpg:- | base64 -w0) END"
-          grep -aq /Ink ~/Documents/canary-links.pdf && echo SAVED
+          [ ${{ matrix.how }} = slow ] && app="env LIBGL_ALWAYS_SOFTWARE=1 $app"
+          pic() { import -window root pics/$1.png; echo "PICTURE $(convert pics/$1.png -resize 45% -quality 50 jpg:- | base64 -w0) END"; }
+          set +e
+          (sleep 12; pic a; pkill -QUIT -f AppRun; sleep 3; pkill -QUIT -f AppRun; sleep 20; pic b) &
+          timeout 45 $app ~/Documents/canary-links.pdf 2>&1 | grep -v 'WARNING\|dbus-daemon' > app.log; cat app.log
