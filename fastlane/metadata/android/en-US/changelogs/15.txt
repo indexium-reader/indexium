@@ -1,0 +1,4 @@
+1.1.0 preview 3 - please update if you mark up PDFs.
+
+- Fixed: earlier highlights could be lost when you saved again.
+- Fixed: notes in a newly opened book could stay in a private copy inside Indexium. They now go into your own PDF, and notes already in a private copy are moved there when you next open the book, if it hasn't changed.
