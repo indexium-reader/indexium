@@ -16,10 +16,12 @@ targetSdk 34, app id `com.indexium.reader`), `AndroidManifest.xml`
 Fast, offline Android PDF reader for study — highlights, notes, pen and notebooks beside every book. Built on MuPDF in Kotlin. AGPL-3.0.
 ```
 
-**Website:** `https://indexium-reader.github.io/indexium/`
-(the GitHub Pages site served from `docs/index.html` in this repo —
-enable under Settings → Pages → Branch `main`, folder `/docs`;
-the page doubles as the privacy policy).
+**Website:** `https://indexium-reader.github.io/`
+(served from its own repo,
+[indexium-reader.github.io](https://github.com/indexium-reader/indexium-reader.github.io);
+the page doubles as the privacy policy). The HTML files in this repo's
+`docs/` only forward the old `/indexium/` address, so keep Pages on:
+Settings → Pages → Branch `main`, folder `/docs`.
 
 **Topics** (paste all; GitHub allows 20):
 

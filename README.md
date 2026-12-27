@@ -6,7 +6,7 @@
 [![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](COPYING)
 ![Android 5.1+](https://img.shields.io/badge/Android-5.1%2B-green.svg)
 
-[Website](https://indexium-reader.github.io/indexium/) · [Download](https://github.com/indexium-reader/indexium/releases) · [Source code](https://github.com/indexium-reader/indexium)
+[Website](https://indexium-reader.github.io/) · [Download](https://github.com/indexium-reader/indexium/releases) · [Source code](https://github.com/indexium-reader/indexium)
 
 Indexium is a native Android PDF reader designed for reading, marking up documents and organising study material. Read a book, annotate its pages, and work in a notebook alongside it without leaving the document.
 

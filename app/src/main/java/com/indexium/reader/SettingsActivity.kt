@@ -25,9 +25,9 @@ class SettingsActivity : Activity() {
 
 	private companion object {
 		const val REQ_NB_FOLDER = 33
-		const val FEEDBACK_URL = "https://indexium-reader.github.io/indexium/#feedback"
+		const val FEEDBACK_URL = "https://indexium-reader.github.io/#feedback"
 		const val SOURCE_URL = "https://github.com/indexium-reader/indexium"
-		const val WEBSITE_URL = "https://indexium-reader.github.io/indexium/"
+		const val WEBSITE_URL = "https://indexium-reader.github.io/"
 		const val RELEASES_URL = "https://github.com/indexium-reader/indexium/releases"
 		const val LICENCE_URL = "https://github.com/indexium-reader/indexium/blob/main/COPYING"
 	}
