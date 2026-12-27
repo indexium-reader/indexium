@@ -1,0 +1,97 @@
+name: Try the published Linux files
+
+# Opens the files of a Linux release on clean systems and takes a picture of each window.
+on:
+  push:
+    branches: [ claude/project-thread-o5vk38 ]
+    paths: [ '.github/workflows/linux-try.yml' ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'The release to try'
+        default: linux-v0.4.1
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || 'linux-v0.4.1' }}
+
+jobs:
+  appimage:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ ubuntu-24.04, ubuntu-24.04-arm ]
+        image: [ 'ubuntu:20.04', 'debian:12', 'almalinux:8', 'fedora:latest', 'opensuse/leap:15.6', 'ubuntu:latest' ]
+        include:
+          - { runner: ubuntu-24.04, image: 'archlinux:latest' }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - name: Get the file and a screen
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick x11-utils > /dev/null
+          mkdir -p t pics && cp linux/testdata/*.pdf t/
+          curl -fsSL -o t/app.AppImage "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Indexium-$(uname -m).AppImage"
+          chmod +x t/app.AppImage
+          Xvfb :9 -screen 0 1280x900x24 -ac > /dev/null 2>&1 &
+          sleep 2
+      - name: Open it
+        run: |
+          cat > t/in.sh <<'S'
+          # The libraries every Linux desktop has.
+          if command -v apt-get; then apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libgl1 libegl1 libx11-6 libxext6 libxrender1 libxtst6 libxi6 fontconfig fonts-dejavu-core
+          elif command -v dnf; then dnf install -y -q mesa-libGL mesa-libEGL libX11 libXext libXrender libXtst libXi fontconfig dejavu-sans-fonts
+          elif command -v zypper; then zypper -nq install Mesa-libGL1 Mesa-libEGL1 libX11-6 libXext6 libXrender1 libXtst6 libXi6 fontconfig dejavu-fonts
+          else pacman -Sy --noconfirm --needed libglvnd mesa libx11 libxext libxrender libxtst libxi fontconfig ttf-dejavu; fi > /tmp/i.log 2>&1 || { tail -20 /tmp/i.log; exit 9; }
+          ldd --version 2>&1 | head -1
+          export APPIMAGE_EXTRACT_AND_RUN=1 DISPLAY=:9
+          /t/app.AppImage --check /t/canary-links.pdf || exit 1
+          if /t/app.AppImage --check /t/canary-cbz-renamed.pdf; then echo "opened a file that is not a PDF"; exit 2; fi
+          code=0; timeout 30 /t/app.AppImage /t/canary-links.pdf || code=$?
+          echo "window ended with $code"; [ "$code" = 124 ]
+          S
+          docker run --rm --network host -v "$PWD/t:/t" -v /tmp/.X11-unix:/tmp/.X11-unix ${{ matrix.image }} bash /t/in.sh > log.txt 2>&1 & p=$!
+          for i in $(seq 100); do sleep 3; kill -0 $p 2>/dev/null || break
+            if DISPLAY=:9 xwininfo -root -tree | grep -qi indexium; then sleep 14; DISPLAY=:9 import -window root "pics/shot.png"; break; fi; done
+          code=0; wait $p || code=$?; cat log.txt; ls -l pics; exit $code
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with: { name: 'appimage-${{ strategy.job-index }}', path: pics }
+
+  flatpak:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ ubuntu-24.04, ubuntu-24.04-arm, ubuntu-22.04 ]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - name: Install it as the webpage says
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb imagemagick x11-utils flatpak dbus-user-session > /dev/null
+          # The runner stops sandboxes that desktops allow.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          f="Indexium-$(uname -m).flatpak"
+          curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$f"
+          dbus-run-session flatpak install --user -y "./$f" 2>&1 | tail -15
+          flatpak list --user
+      - name: Open it
+        run: |
+          mkdir -p pics ~/Documents; cp linux/testdata/*.pdf ~/Documents/
+          export DISPLAY=:9; Xvfb :9 -screen 0 1280x900x24 -ac > /dev/null 2>&1 & sleep 2
+          export DISPLAY=:9
+          app="dbus-run-session flatpak run io.github.indexium_reader.Indexium"
+          $app --check ~/Documents/canary-links.pdf
+          if $app --check ~/Documents/canary-cbz-renamed.pdf; then echo "opened a file that is not a PDF"; exit 2; fi
+          (sleep 22; import -window root pics/shot.png) &
+          code=0; timeout 32 $app ~/Documents/canary-links.pdf || code=$?
+          echo "window ended with $code"; ls -l pics; [ "$code" = 124 ]
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with: { name: 'flatpak-${{ matrix.runner }}', path: pics }
