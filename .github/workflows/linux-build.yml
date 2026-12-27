@@ -1,7 +1,8 @@
 name: Build Indexium for Linux
 
 # Builds the AppImage when something in linux/ changes. Get it from the run's page, under Artifacts.
-# A public release happens only when a linux-v* tag is pushed. The Android tags start with v.
+# A public release happens only for a linux-v* tag: publish a release with that tag on GitHub, or push
+# the tag, and the publish job adds the AppImage and the notes. The Android tags start with v.
 on:
   push:
     branches: [ main, master ]
@@ -102,12 +103,17 @@ jobs:
           name: Indexium-AppImage
           path: dist
 
+      # Publishing a release on GitHub makes its tag, and so starts this. Then the release is already there.
       - name: Publish the preview release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd dist && sha256sum --check Indexium-x86_64.AppImage.sha256)
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
-            --title "Indexium for Linux ${GITHUB_REF_NAME#linux-v} (preview)" \
-            --notes-file docs/releases/linux-preview.md \
-            dist/Indexium-x86_64.AppImage dist/Indexium-x86_64.AppImage.sha256
+          notes=(--title "Indexium for Linux ${GITHUB_REF_NAME#linux-v} (preview)" --notes-file docs/releases/linux-preview.md)
+          files=(dist/Indexium-x86_64.AppImage dist/Indexium-x86_64.AppImage.sha256)
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --prerelease "${notes[@]}"
+          else
+            gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease "${notes[@]}" "${files[@]}"
+          fi
