@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packs the app from build/Indexium-<arch>.AppImage into build/Indexium-<arch>.flatpak, one file to install.
-# Needs: flatpak, flatpak-builder, and the Flathub remote for the runtime.
+# Needs: flatpak, flatpak-builder, appstream-compose, librsvg2-common (to read the icon), and the Flathub remote.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
