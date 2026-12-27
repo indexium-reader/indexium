@@ -14,6 +14,8 @@ The app is built with Kotlin and Android Views, using MuPDF 1.28.5 for PDF rende
 
 > **Preview software:** Indexium is under active development. Features and behaviour may change, and the current preview has not yet completed broad device testing. Back up important documents before testing or updating.
 
+> **Linux preview:** there is also an early version for Linux PCs. Its code and instructions are in [`linux/`](linux/README.md). The rest of this page is about the Android app.
+
 ## What you can do
 
 - **Read PDFs:** open documents from your device, use tabs, follow reading progress and choose a page layout that suits the screen.
