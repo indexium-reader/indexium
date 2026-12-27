@@ -610,8 +610,14 @@
       <form action="https://docs.google.com/forms/d/e/1FAIpQLSeplV0Qj734UCas1hrDxy_EmbZYLxhmqFI7cH4o_anZjxFgHQ/formResponse" method="POST">
         <label for="fb-message">Your feedback</label>
         <textarea id="fb-message" name="entry.105834575" required rows="5" placeholder="What happened, or what would you like? (Indexium version &amp; device helps too)"></textarea>
-        <label for="fb-device">Device (optional)</label>
+        <label for="fb-system">Where do you use Indexium?</label>
+        <select id="fb-system">
+          <option value="android">Android</option>
+          <option value="linux">Linux</option>
+        </select>
+        <label for="fb-device" id="fb-device-label">Device (optional)</label>
         <input id="fb-device" name="entry.261636055" type="text" autocomplete="off" placeholder="e.g. Samsung Galaxy M14">
+        <div id="fb-android-row">
         <label for="fb-android">Android version (optional)</label>
         <select id="fb-android" name="entry.227191386">
           <option value="">Select version</option>
@@ -629,12 +635,33 @@
           <option>Android 15</option>
           <option>Android 16</option>
         </select>
+        </div>
         <label for="fb-log">Log (optional)</label>
         <textarea id="fb-log" name="entry.2134712348" rows="8" placeholder="Paste relevant log lines only (last ~100) — remove passwords or anything personal first."></textarea>
         <button class="btn" type="submit">Send feedback</button>
       </form>
-      <p class="fine">Prefer a public thread? <a href="https://github.com/indexium-reader/indexium/issues/new?title=Feedback%3A+&amp;labels=feedback&amp;body=%23%23%20Feedback%0A%0AWhat%20were%20you%20trying%20to%20do%3F%0A%0AWhat%20happened%2C%20or%20what%20would%20you%20like%3F%0A%0AMargin%20version%20%26%20device%3A%20">Open a GitHub issue instead</a> (needs a free GitHub account).</p>
+      <p class="fine">Prefer a public thread? <a href="https://github.com/indexium-reader/indexium/issues/new?title=Feedback%3A+&amp;labels=feedback&amp;body=%23%23%20Feedback%0A%0AWhat%20were%20you%20trying%20to%20do%3F%0A%0AWhat%20happened%2C%20or%20what%20would%20you%20like%3F%0A%0AIndexium%20version%3A%20%0AAndroid%20or%20Linux%3A%20%0ADevice%20or%20distro%3A%20">Open a GitHub issue instead</a> (needs a free GitHub account).</p>
     </div>
+    <script>
+    // Android or Linux. The form behind this has no field for the system, so Linux goes in front of the device answer.
+    (function(){
+      const system = document.getElementById("fb-system"), device = document.getElementById("fb-device"),
+            label = document.getElementById("fb-device-label"), row = document.getElementById("fb-android-row"),
+            version = document.getElementById("fb-android"), field = device.name, android = device.placeholder;
+      function show(){
+        const linux = system.value === "linux";
+        label.textContent = linux ? "Distro, desktop and file (optional)" : "Device (optional)";
+        device.placeholder = linux ? "e.g. Ubuntu 24.04, GNOME, Flatpak" : android;
+        row.hidden = version.disabled = linux;
+      }
+      system.addEventListener("change", show);
+      window.addEventListener("pageshow", show);
+      system.form.addEventListener("formdata", e => {
+        if (system.value === "linux") e.formData.set(field, ("Linux: " + device.value.trim()).replace(/: $/, ""));
+      });
+      show();
+    })();
+    </script>
   </section>
 
   <section id="privacy">
