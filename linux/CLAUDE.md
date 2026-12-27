@@ -31,7 +31,7 @@ Kotlin 2.4, Compose Desktop 1.13, MuPDF 1.28.7 built from source, JDK 21. `PORT_
 | `app/.../PenTest.kt` | Pen pressure test window |
 | `native/undo.patch` | Our fixes to MuPDF's undo. Changing it rebuilds MuPDF |
 | `native/build-mupdf.sh` | Builds MuPDF at a pinned commit into `native/out/` |
-| `packaging/` | AppImage build and check |
+| `packaging/` | AppImage and Flatpak builds and checks |
 
 ## Rules
 - `core` never imports UI code. MuPDF objects are touched only on the engine's worker, and callbacks come back on the UI thread.

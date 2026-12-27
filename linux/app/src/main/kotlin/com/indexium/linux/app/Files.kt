@@ -41,7 +41,7 @@ object Files {
 
 	/** The system's file window comes from GTK. Without it Java shows a very old one, so then Java's own is used. */
 	private val native by lazy { LIBRARIES.any { File(it, "libgtk-3.so.0").exists() } }
-	private val LIBRARIES = listOf("/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib")
+	private val LIBRARIES = listOf("/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib")
 	/** Where the last file came from. */
 	private var last: File? = null
 
@@ -111,7 +111,8 @@ object Files {
 
 	/** Moves a file to the wastebasket of the desktop. */
 	fun trash(f: File) {
-		val bin = File(System.getenv("XDG_DATA_HOME")?.takeIf { it.startsWith("/") } ?: (System.getProperty("user.home") + "/.local/share"), "Trash")
+		// Inside a Flatpak XDG_DATA_HOME is the app's own folder, which the desktop's wastebasket does not show.
+		val bin = File(System.getenv(if (System.getenv("FLATPAK_ID") != null) "HOST_XDG_DATA_HOME" else "XDG_DATA_HOME")?.takeIf { it.startsWith("/") } ?: (System.getProperty("user.home") + "/.local/share"), "Trash")
 		val files = File(bin, "files").apply { mkdirs() }
 		val info = File(bin, "info").apply { mkdirs() }
 		val to = generateSequence(1) { it + 1 }.map { if (it == 1) f.name else "${f.nameWithoutExtension} $it.${f.extension}" }.first { !File(files, it).exists() && !File(info, "$it.trashinfo").exists() }

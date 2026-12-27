@@ -4,14 +4,23 @@ A PDF reader and notebook for Linux, ported from [Indexium for Android](../READM
 
 ## Get it
 
-Download **Indexium-x86_64.AppImage** from the newest Linux preview on the [Releases page](https://github.com/indexium-reader/indexium/releases), then:
+Take a file from the newest Linux preview on the [Releases page](https://github.com/indexium-reader/indexium/releases). Names with `x86_64` are for Intel and AMD PCs, and names with `aarch64` are for 64-bit ARM, such as a Raspberry Pi 4 or 5 with a 64-bit system.
+
+**AppImage:** one file, nothing to install. It needs glibc 2.28 or later, such as Ubuntu 20.04, Debian 10, RHEL 8 or newer.
 
 ```
 chmod +x Indexium-x86_64.AppImage
 ./Indexium-x86_64.AppImage book.pdf
 ```
 
-It needs a 64-bit Intel or AMD PC and glibc 2.35 or later, such as Ubuntu 22.04, Debian 12, Fedora 36 or newer. Alpine and other musl systems won't run it.
+**Flatpak:** for any distro that has [Flatpak](https://flatpak.org/setup/), also older ones and Alpine. The first install downloads a runtime from Flathub.
+
+```
+flatpak install --user ./Indexium-x86_64.flatpak
+flatpak run io.github.indexium_reader.Indexium
+```
+
+The ARM version draws pens at one width, because the pen library has no ARM version. 32-bit PCs are not supported.
 
 ## Keys
 
@@ -40,7 +49,7 @@ Notebooks are ordinary PDFs in `Documents/Indexium Notebooks`. Change the folder
 
 ## Build it
 
-GitHub builds the AppImage when something in this folder changes (`.github/workflows/linux-build.yml`). The tests are off there unless you start a run by hand and tick them. Pushing a `linux-v*` tag that matches the app's version publishes a preview release, with the notes in `docs/releases/linux-preview.md`.
+GitHub builds the AppImages and Flatpaks when something in this folder changes (`.github/workflows/linux-build.yml`). The tests are off there unless you start a run by hand and tick them. Pushing a `linux-v*` tag that matches the app's version publishes a preview release, with the notes in `docs/releases/linux-preview.md`.
 
 Needs JDK 21, git, gcc, g++ and make. The first build compiles MuPDF, which takes a few minutes.
 
@@ -48,6 +57,7 @@ Needs JDK 21, git, gcc, g++ and make. The first build compiles MuPDF, which take
 ./gradlew :app:run --args="/path/to/book.pdf"
 ./gradlew :core:test
 ./gradlew :app:createDistributable && packaging/build-appimage.sh
+packaging/build-flatpak.sh
 ```
 
 Use [Eclipse Temurin](https://adoptium.net) as the JDK when making the AppImage. A distro's own JDK depends on that distro's font libraries, so the script refuses it.

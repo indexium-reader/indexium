@@ -1,8 +1,8 @@
 name: Build Indexium for Linux
 
-# Builds the AppImage when something in linux/ changes. Get it from the run's page, under Artifacts.
+# Builds an AppImage and a Flatpak, for PCs and for 64-bit ARM, when something in linux/ changes. Get them from the run's page, under Artifacts.
 # A public release happens only for a linux-v* tag: publish a release with that tag on GitHub, or push
-# the tag, and the publish job adds the AppImage and the notes. The Android tags start with v.
+# the tag, and the publish job adds the files and the notes. The Android tags start with v.
 on:
   push:
     branches: [ main, master ]
@@ -22,9 +22,14 @@ permissions:
 
 jobs:
   appimage:
-    runs-on: ubuntu-latest
-    # The oldest system the app supports: what is built here needs glibc 2.35 or later.
-    container: ubuntu:22.04
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    # The oldest system the app supports: what is built here needs glibc 2.28 or later.
+    container: almalinux:8
     timeout-minutes: 40
     defaults:
       run:
@@ -33,13 +38,13 @@ jobs:
     steps:
       - name: Install build tools
         working-directory: /
-        env:
-          DEBIAN_FRONTEND: noninteractive
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            git gcc g++ make curl ca-certificates file binutils unzip desktop-file-utils \
-            xvfb xauth fontconfig fonts-dejavu-core libgl1 libx11-6 libxext6 libxrender1 libxtst6 libxi6
+          dnf install -y dnf-plugins-core epel-release
+          dnf config-manager --set-enabled powertools
+          dnf install -y git make file unzip findutils diffutils patch desktop-file-utils fontconfig dejavu-sans-fonts \
+            gcc-toolset-14-gcc gcc-toolset-14-gcc-c++ gcc-toolset-14-binutils binutils \
+            xorg-x11-server-Xvfb xorg-x11-xauth mesa-libGL libX11 libXext libXrender libXtst libXi
+          echo /opt/rh/gcc-toolset-14/root/usr/bin >> "$GITHUB_PATH"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -50,6 +55,7 @@ jobs:
         run: |
           grep -qF "packageVersion = \"${GITHUB_REF_NAME#linux-v}\"" app/build.gradle.kts
           grep -qF "VERSION = \"${GITHUB_REF_NAME#linux-v}\"" app/src/main/kotlin/com/indexium/linux/app/SettingsView.kt
+          grep -qF "release version=\"${GITHUB_REF_NAME#linux-v}\"" packaging/flatpak/*.metainfo.xml
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -59,7 +65,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: linux/native/out
-          key: mupdf-jammy-${{ hashFiles('linux/native/build-mupdf.sh', 'linux/native/*.patch') }}
+          key: mupdf-el8-${{ matrix.arch }}-${{ hashFiles('linux/native/build-mupdf.sh', 'linux/native/*.patch') }}
 
       # Also checks that gradle-wrapper.jar is an official Gradle release.
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
@@ -71,6 +77,9 @@ jobs:
       - name: Build
         run: bash ./gradlew --no-daemon :app:createDistributable
 
+      - name: Check the oldest system it can run on
+        run: bash packaging/check-glibc.sh 2.28
+
       - name: Make the AppImage
         run: bash packaging/build-appimage.sh
 
@@ -80,15 +89,50 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: Indexium-AppImage
-          path: |
-            linux/build/Indexium-x86_64.AppImage
-            linux/build/Indexium-x86_64.AppImage.sha256
+          name: Indexium-AppImage-${{ matrix.arch }}
+          path: linux/build/Indexium-*.AppImage*
+          if-no-files-found: error
+
+  flatpak:
+    needs: appimage
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-24.04 }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: Indexium-AppImage-${{ matrix.arch }}
+          path: linux/build
+
+      - name: Install Flatpak
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder appstream appstream-compose librsvg2-common
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+
+      # As root, because the runner doesn't let other users make the sandbox Flatpak builds in.
+      - name: Make the Flatpak
+        run: |
+          sudo bash linux/packaging/build-flatpak.sh
+          sudo chown "$USER" linux/build/Indexium-*.flatpak*
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Indexium-Flatpak-${{ matrix.arch }}
+          path: linux/build/Indexium-*.flatpak*
           if-no-files-found: error
 
   # Only this job may write to the repository, and it runs no code from it.
   publish:
-    needs: appimage
+    needs: [ appimage, flatpak ]
     if: startsWith(github.ref, 'refs/tags/linux-v')
     runs-on: ubuntu-latest
     permissions:
@@ -100,7 +144,8 @@ jobs:
 
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: Indexium-AppImage
+          pattern: Indexium-*
+          merge-multiple: true
           path: dist
 
       # Publishing a release on GitHub makes its tag, and so starts this. Then the release is already there.
@@ -108,9 +153,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd dist && sha256sum --check Indexium-x86_64.AppImage.sha256)
+          (cd dist && sha256sum --check ./*.sha256)
           notes=(--title "Indexium for Linux ${GITHUB_REF_NAME#linux-v} (preview)" --notes-file docs/releases/linux-preview.md)
-          files=(dist/Indexium-x86_64.AppImage dist/Indexium-x86_64.AppImage.sha256)
+          files=(dist/Indexium-*)
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
             gh release edit "$GITHUB_REF_NAME" --prerelease "${notes[@]}"

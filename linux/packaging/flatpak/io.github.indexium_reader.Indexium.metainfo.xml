@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.indexium_reader.Indexium</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>AGPL-3.0-only</project_license>
+  <name>Indexium</name>
+  <summary>Read and mark up PDFs, with a notebook beside each book</summary>
+  <developer id="io.github.indexium_reader">
+    <name>Indexium</name>
+  </developer>
+  <description>
+    <p>Indexium is a PDF reader for study. Highlight, draw and write notes in your PDFs, keep them in a library, and fill a notebook beside each book. Your notes are saved into the PDF itself.</p>
+    <p>This is an early preview.</p>
+  </description>
+  <launchable type="desktop-id">io.github.indexium_reader.Indexium.desktop</launchable>
+  <url type="homepage">https://indexium-reader.github.io/indexium/</url>
+  <url type="bugtracker">https://github.com/indexium-reader/indexium/issues</url>
+  <url type="vcs-browser">https://github.com/indexium-reader/indexium/tree/main/linux</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.4.1" date="2026-12-27" type="development"/>
+  </releases>
+</component>

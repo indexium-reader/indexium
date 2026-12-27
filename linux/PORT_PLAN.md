@@ -79,13 +79,13 @@ Each step ends with something that can be checked.
 4. **Marking up (written).** Highlights, pen, eraser, shapes, notes, text boxes, arrows, pictures, stamps, attachments and saving. *Done when* files go from Android to Linux and back with nothing lost. This is the first version worth using daily.
 5. **Library (written).** Folders, covers, subjects, recent books and settings.
 6. **Notebooks (written).** Paper, pages, notes beside the book, and dragging pieces across.
-7. **Release.** Publish the AppImage as a GitHub release, with the source offer the licence requires. Then consider a Flatpak.
+7. **Release.** Publish the AppImage as a GitHub release, with the source offer the licence requires. Then list it on Flathub.
 
 ## Packaging
 
-**AppImage first**, because one file runs on most distros with nothing to install, and GitHub can build it on every push. It is built on Ubuntu 22.04, so it needs glibc 2.35 or later. Musl distros such as Alpine are not covered.
+**AppImage first**, because one file runs on most distros with nothing to install, and GitHub can build it on every push. It is built on AlmaLinux 8, so it needs glibc 2.28 or later. Musl distros such as Alpine are not covered.
 
-**Flatpak later.** It gives updates and an app-store listing through Flathub, and covers more systems. But it runs in a sandbox, so opening files and quick saving into the original must go through its file permissions, and Flathub builds everything offline from source. That is easier once saving works (step 4).
+**Flatpak too, since 0.4.1.** It covers more systems, among them musl ones. It packs the finished app from the AppImage and may read and write the user's files. A Flathub listing would add updates, but Flathub builds everything offline from source, so it needs its own manifest.
 
 Steps 3 and 4 are the largest, because the page view and reader screen hold more than half of the Android code.
 
@@ -104,12 +104,12 @@ Steps 3 and 4 are the largest, because the page view and reader screen hold more
 | **Pen pressure.** Android uses pressure and tilt for stroke width. The 1.13 notes mention no Linux pen support. | `org.lecturestudio.stylus` 0.3.0 (Linux x86-64, X11, last published February 2024) is built into the **Pen test** window. It needs trying with a real pen. If it fails, pens draw at a fixed width, or the choice moves to GTK before much is built. |
 | **Text boxes look different.** They are saved with a picture of the text, so Android ones should display the same. Editing one on Linux redraws it with Linux fonts. | Ship fixed fonts with the app and compare edited boxes in step 4. |
 | **Wayland.** Compose goes through XWayland, so fractional scaling may look soft. | Check in step 1 on GNOME and KDE. |
-| **Other distros.** Anything built on a new system may not start on an older one. | Build on Ubuntu 22.04 with the Temurin JDK, which carries its own font libraries. A distro's JDK does not, and the packaging script refuses it. |
+| **Other distros.** Anything built on a new system may not start on an older one. | Build on AlmaLinux 8 with the Temurin JDK, which carries its own font libraries. A distro's JDK does not, and the packaging script refuses it. |
 
 ## Assumptions to correct
 
-- 64-bit Intel/AMD PCs first. ARM later.
-- Any distro with glibc 2.35 or later, from about 2022.
+- 64-bit Intel/AMD PCs and 64-bit ARM.
+- Any distro with glibc 2.28 or later, from about 2019.
 - Books and notebooks are ordinary files. No syncing between phone and PC in the first version.
 
 ## Sources
