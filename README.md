@@ -66,6 +66,14 @@ Indexium supports a range of PDF reading and annotation tools, including:
 
 You can select text to access relevant actions, or use the annotation tools to add material directly to a page. Annotation changes are saved into the PDF, so supported standard annotations can also be viewed in other PDF applications. Some Indexium-specific visual elements may look different in third-party readers.
 
+### Stylus and palm rejection
+
+- Once Indexium has seen a stylus on the device, only the stylus draws and fingers scroll.
+- A palm that touches the screen while the stylus is writing is ignored.
+- Stroke width follows pressure and tilt.
+- Holding the pen's button, or using its eraser end, erases.
+- Without a stylus, you can draw with a finger.
+
 ### Review your notes
 
 The Notes panel collects document annotations and organises them by page. It provides filters for annotation types and colours, and lets you revisit, copy or share note content. Page markers help locate annotated pages while reading.
@@ -102,6 +110,16 @@ Notebooks are stored separately from the original PDF documents. They can be ope
 
 PDF annotations are saved in the document. Notebooks are stored as separate PDF files.
 
+Export formats:
+
+| What | Format |
+|---|---|
+| A copy of the document with its annotations | PDF |
+| Chosen pages or a chapter | PDF |
+| A notebook | PDF |
+| The notes of a document, shared as text | Plain text |
+| A captured part of a page | PNG |
+
 You can save changes, save a copy, share documents and export notebook material. Before installing a preview update or moving to another device, make a backup of important PDFs and notebooks. Do not rely on an app update as your only backup.
 
 ## Privacy
@@ -123,8 +141,8 @@ Indexium is an Android project built with Kotlin and Gradle.
 
 ### Requirements
 
-- Android Studio with a compatible Android SDK, or the Android command-line build tools
-- A compatible JDK for the Gradle version used by the project
+- Android Studio, or the Android command-line tools, with SDK platform 34
+- JDK 17
 - Git
 
 ### Build a debug APK
