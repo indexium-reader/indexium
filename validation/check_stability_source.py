@@ -337,6 +337,17 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn("Os.ftruncate",st)
         # A quick save that fails halfway leaves the file at its old length.
         self.assertIn("Os.ftruncate(fd.fileDescriptor, before)",e)
+    def test_picked_books_are_saved_in_place(self):
+        # The Library opens books through an intent too. Treating them as guests kept their notes in
+        # a private copy while the book itself never changed.
+        r=self.text("ReaderActivity.kt"); s=self.text("Store.kt")
+        o=r[r.index("private fun startOpen"):r.index("private fun onOpened")]
+        self.assertLess(o.index("if (writable) d.fromView = false"),o.index("Files.workingCopy("))
+        self.assertIn("Files.putBackWorkingCopy(this, origUri)",o)
+        self.assertIn("isWritePermission",s)
+        self.assertIn("FLAG_SUPPORTS_WRITE",s)
+        # A copy with notes in it is not thrown away.
+        self.assertIn("&& untouched) it.delete()",s)
     def test_full_save_reopen_cannot_brick_document(self):
         # Regression (Full-bio-129443.pdf log): opening fell back to the cache copy because
         # /proc/self/fd/N was permission-denied, the damaged file was repaired and written back,
