@@ -1,4 +1,4 @@
-## Indexium 1.1.0 — Preview 2 build
+## Indexium 1.1.0 — Preview 3 build
 
 A fast, offline PDF reader for study, built natively for Android on
 MuPDF 1.28.5 (Kotlin, classic Android Views, no WebView).
@@ -8,6 +8,17 @@ software: if you pass this APK on, its full source must go with it
 
 > ⚠️ **This is a preview build**, not a stable release. Expect rough
 > edges and please report what you find.
+
+### Fixed in preview 3
+
+Please update if you mark up PDFs. Preview 2 could lose notes.
+
+- **Earlier highlights are kept.** In some PDFs each save removed the
+  one before it, so only the last highlight was left.
+- **Notes go into your own PDF.** A new book opened from the library
+  could be marked up in a private copy inside Indexium. Now the PDF you
+  picked is saved. Notes already in a private copy are moved into the
+  PDF the next time you open it, if the PDF hasn't changed since.
 
 ### New in preview 2
 
@@ -54,6 +65,10 @@ software: if you pass this APK on, its full source must go with it
 
 ### Known limits in this preview
 
+- A PDF opened from another app, such as an email attachment, still
+  keeps its notes in a private copy, because Android doesn't let
+  Indexium change that file. Use **Save a copy…** to get a PDF with
+  your notes.
 - Some interactions may misbehave — this is a development preview
   and runtime testing is still in progress.
 - Signed with the project's fixed preview key, so updates install over
