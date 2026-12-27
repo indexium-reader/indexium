@@ -40,8 +40,8 @@
   "operatingSystem": "Linux",
   "description": "An early preview of Indexium for Linux PCs: a free, open-source PDF reader with annotations and study notebooks.",
   "url": "https://indexium-reader.github.io/indexium/#linux",
-  "downloadUrl": "https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.0/Indexium-x86_64.AppImage",
-  "softwareVersion": "0.4.0",
+  "downloadUrl": "https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.1/Indexium-x86_64.AppImage",
+  "softwareVersion": "0.4.1",
   "license": "https://www.gnu.org/licenses/agpl-3.0.html",
   "isAccessibleForFree": true
 }
@@ -103,7 +103,9 @@
   .linux p{margin:0 0 14px;color:var(--muted);font-size:15px}
   .linux pre{margin:0 0 14px;padding:12px 14px;background:var(--soft);border:1px solid var(--line);border-radius:10px;overflow-x:auto;font-size:14px;line-height:1.6}
   .linux pre code{background:none;padding:0;font-size:inherit}
-  .linux .cta{justify-content:flex-start}
+  .linux .cta{justify-content:flex-start;margin-bottom:14px}
+  .linux{min-width:0}
+  .linux p:last-child{margin-bottom:0}
   footer{border-top:1px solid var(--line);padding:30px 0 44px;color:var(--muted);font-size:14px}
   footer .wrap{display:flex;gap:16px;flex-wrap:wrap}
   footer nav{margin-left:auto;display:flex;gap:16px}
@@ -588,18 +590,32 @@
   <section id="linux" style="padding-top:0">
     <div class="wrap">
       <h2>Indexium for Linux</h2>
-      <p class="sub">An early preview for 64-bit Intel and AMD PCs. It reads and marks up PDFs, keeps a library, and has notebooks beside your books.</p>
-      <div class="card linux">
-        <h3>Version 0.4.0, one file to download</h3>
-        <p>After the download, open a terminal in that folder and run:</p>
-        <pre><code>chmod +x Indexium-x86_64.AppImage
+      <p class="sub">An early preview, version 0.4.1, for Intel and AMD PCs and for 64-bit ARM. It reads and marks up PDFs, keeps a library, and has notebooks beside your books.</p>
+      <div class="grid">
+        <div class="card linux">
+          <h3>Flatpak, for any distro</h3>
+          <p>Runs on nearly every distro, old or new. <a href="https://flatpak.org/setup/">Set up Flatpak</a> first if yours doesn't have it.</p>
+          <div class="cta">
+            <a class="btn" href="https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.1/Indexium-x86_64.flatpak">Download Flatpak</a>
+          </div>
+          <p>Then run this in the download folder:</p>
+          <pre><code>flatpak install --user ./Indexium-x86_64.flatpak
+flatpak run io.github.indexium_reader.Indexium</code></pre>
+          <p>For a Raspberry Pi or other ARM: <a href="https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.1/Indexium-aarch64.flatpak">Flatpak for ARM</a>.</p>
+        </div>
+        <div class="card linux">
+          <h3>AppImage, nothing to install</h3>
+          <p>One file that runs on its own. For Ubuntu 20.04, Debian 10, Fedora, RHEL 8 and newer.</p>
+          <div class="cta">
+            <a class="btn" href="https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.1/Indexium-x86_64.AppImage">Download AppImage</a>
+          </div>
+          <p>Then run this in the download folder:</p>
+          <pre><code>chmod +x Indexium-x86_64.AppImage
 ./Indexium-x86_64.AppImage</code></pre>
-        <p>It needs a distro from about 2022 or newer, such as Ubuntu 22.04, Debian 12 or Fedora 36. Alpine won't run it.</p>
-        <div class="cta">
-          <a class="btn" href="https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.0/Indexium-x86_64.AppImage">Download for Linux</a>
-          <a class="btn ghost" href="https://github.com/indexium-reader/indexium/releases/tag/linux-v0.4.0">Release notes</a>
+          <p>For a Raspberry Pi or other ARM: <a href="https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.1/Indexium-aarch64.AppImage">AppImage for ARM</a>.</p>
         </div>
       </div>
+      <p class="fine">The ARM files need a 64-bit system. <a href="https://github.com/indexium-reader/indexium/releases/tag/linux-v0.4.1">Release notes</a></p>
     </div>
   </section>
 
