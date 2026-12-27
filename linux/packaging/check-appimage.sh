@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Checks build/Indexium-x86_64.AppImage: it opens and draws a PDF, refuses a file that isn't one,
+# Checks the AppImage in build/: it opens and draws a PDF, refuses a file that isn't one,
 # and its window stays open. Needs: xvfb.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-app="$root/build/Indexium-x86_64.AppImage"
+app="$root/build/Indexium-$(uname -m).AppImage"
 export APPIMAGE_EXTRACT_AND_RUN=1
 
 "$app" --check "$root/testdata/canary-links.pdf"

@@ -1,27 +1,42 @@
-## Indexium for Linux 0.4.0, preview
+## Indexium for Linux 0.4.1, preview
 
 A PDF reader and notebook for Linux, ported from Indexium for Android. It marks up PDFs, keeps a library, and has notebooks you can fill beside a book.
 
-> **This is an early preview.** The automatic tests were not run on this version, and it has not been tried on a real Linux desktop or with a real pen. Use copies of PDFs that matter, and please report what you find.
+> **This is an early preview.** The automatic tests were not run on this version, and the ARM and Flatpak files are new and have not been opened yet. Use copies of PDFs that matter, and please report what you find.
 
-### New in 0.4.0
+### New in 0.4.1
 
-- A new card for notes, beside the note itself. Esc keeps what you wrote.
-- Bullet points in notes.
-- Change a colour where you use it, with the **+** in the colour row.
-- Stamp and shape tools let go after one use.
+- Runs on older distros: glibc 2.28 or later, such as Ubuntu 20.04, Debian 10 and RHEL 8.
+- A Flatpak, for nearly any distro.
+- Versions for 64-bit ARM, such as a Raspberry Pi 4 or 5 with a 64-bit system.
 
-### Install
+### Which file
 
-1. Download `Indexium-x86_64.AppImage` below.
-2. Make it runnable and open it:
+| | Intel or AMD PC | 64-bit ARM |
+|---|---|---|
+| **AppImage**, nothing to install | `Indexium-x86_64.AppImage` | `Indexium-aarch64.AppImage` |
+| **Flatpak**, for any distro with Flatpak | `Indexium-x86_64.flatpak` | `Indexium-aarch64.flatpak` |
+
+**AppImage:**
 
 ```
 chmod +x Indexium-x86_64.AppImage
 ./Indexium-x86_64.AppImage
 ```
 
-It needs a 64-bit Intel or AMD PC and glibc 2.35 or later, such as Ubuntu 22.04, Debian 12, Fedora 36 or newer. Alpine and other musl systems won't run it. If it says that FUSE is missing, start it with `APPIMAGE_EXTRACT_AND_RUN=1 ./Indexium-x86_64.AppImage`.
+If it says that FUSE is missing, start it with `APPIMAGE_EXTRACT_AND_RUN=1 ./Indexium-x86_64.AppImage`.
+
+**Flatpak:** [set up Flatpak](https://flatpak.org/setup/) if your distro doesn't have it. The first install downloads a runtime from Flathub.
+
+```
+flatpak install --user ./Indexium-x86_64.flatpak
+flatpak run io.github.indexium_reader.Indexium
+```
+
+### Known limits
+
+- On ARM, pens draw at one width, because the pen library has no ARM version.
+- 32-bit PCs are not supported.
 
 ### Feedback
 
