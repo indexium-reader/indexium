@@ -328,6 +328,15 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("shouldCompactNotebook",s)
         self.assertIn("fun sweepStale",self.text("Notebooks.kt"))
         self.assertIn("syncDue",r)
+    def test_quick_saves_keep_earlier_ones(self):
+        # MuPDF asks to cut the file back to its opened length before each incremental save.
+        # Doing so deleted every earlier save of the session.
+        e=self.text("PdfEngine.kt")
+        st=e[e.index("private class FdStream"):]
+        self.assertIn("override fun truncate() { pos = Os.fstat(fd).st_size }",st)
+        self.assertNotIn("Os.ftruncate",st)
+        # A quick save that fails halfway leaves the file at its old length.
+        self.assertIn("Os.ftruncate(fd.fileDescriptor, before)",e)
     def test_full_save_reopen_cannot_brick_document(self):
         # Regression (Full-bio-129443.pdf log): opening fell back to the cache copy because
         # /proc/self/fd/N was permission-denied, the damaged file was repaired and written back,
