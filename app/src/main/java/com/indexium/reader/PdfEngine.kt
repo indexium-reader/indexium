@@ -2058,7 +2058,13 @@ class PdfEngine(private val ctx: Context) {
 				if (!writeFailed && !effectiveCompact && notebookFile == null && (try { p.canBeSavedIncrementally() } catch (_: Throwable) { false })) {
 					try {
 						openRw(u).use { fd ->
-							p.save(FdStream(fd.fileDescriptor), "incremental")
+							val before = Os.fstat(fd.fileDescriptor).st_size
+							try { p.save(FdStream(fd.fileDescriptor), "incremental") }
+							catch (t: Throwable) {
+								// Half-written changes at the end would make the PDF look damaged.
+								try { Os.ftruncate(fd.fileDescriptor, before) } catch (_: Throwable) { }
+								throw t
+							}
 							if (privateNotebook(u) != null) fd.fileDescriptor.sync()
 						else try { fd.fileDescriptor.sync() } catch (_: Throwable) { }
 						}
@@ -2272,7 +2278,7 @@ class PdfEngine(private val ctx: Context) {
 		throw err ?: IOException("could not reopen the saved file")
 	}
 
-	/** The open file as a stream MuPDF can read, write, seek and truncate. */
+	/** The open file as a stream for MuPDF's incremental save. It only ever grows, see [truncate]. */
 	private class FdStream(private val fd: FileDescriptor) : SeekableInputOutputStream {
 		private var pos = 0L
 
@@ -2294,7 +2300,12 @@ class PdfEngine(private val ctx: Context) {
 			}
 		}
 
-		override fun truncate() { Os.ftruncate(fd, pos) }
+		/**
+		 * MuPDF cuts the file back to the length it had when it was opened, then writes the newest
+		 * changes there. From the second quick save on, that would delete what the earlier ones added.
+		 * So nothing is cut and writing goes on at the end: MuPDF asks for the position afterwards.
+		 */
+		override fun truncate() { pos = Os.fstat(fd).st_size }
 
 		override fun seek(offset: Long, whence: Int): Long {
 			pos = when (whence) {
