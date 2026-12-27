@@ -247,6 +247,7 @@
 @media (prefers-reduced-motion: reduce){ #demo .scr{transition:none} }
   #demo .hidden{display:none!important}
 </style>
+<link rel="stylesheet" href="motion.css">
 </head>
 <body>
 
@@ -270,7 +271,7 @@
 <main>
   <div class="wrap hero">
     <div class="badge">Preview builds · Android 5.1+ and Linux · Free &amp; open source (AGPL-3.0)</div>
-    <h1>Indexium, the PDF reader<br>that keeps your notes</h1>
+    <h1>Indexium, the PDF reader<br>that <span class="mark">keeps your notes</span></h1>
     <p class="tag">A free, offline PDF reader for studying on Android and Linux. Highlight, annotate and
       draw in your books — your notes are saved into the PDF itself — and keep a study notebook
       open beside every book.</p>
@@ -1062,5 +1063,6 @@ flatpak run io.github.indexium_reader.Indexium</code></pre>
 
 })();
 </script>
+<script src="motion.js"></script>
 </body>
 </html>
