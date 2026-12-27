@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="Df7Mljf6idYRpy196_qpaWtlXBmEoGswjUKntbISPhQ" />
 <title>Indexium — PDF Reader &amp; Notes for Android and Linux</title>
-<meta name="description" content="Indexium is a free, open-source Android PDF reader for studying, with PDF highlights, annotations, handwriting, and a notebook beside every book. Offline and built with MuPDF. An early Linux preview is available too.">
+<meta name="description" content="Indexium is a free, open-source, offline PDF reader for Android and Linux, with a study notebook beside your book and annotations saved inside your PDFs.">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://indexium-reader.github.io/indexium/">
 <meta name="theme-color" content="#faf6ee">
 <meta property="og:title" content="Indexium — PDF Reader, Annotations &amp; Study Notes">
-<meta property="og:description" content="Read and annotate PDFs, highlight passages, write notes, and organise study material with an offline Android PDF reader. Free and open source.">
+<meta property="og:description" content="Indexium is a free, open-source, offline PDF reader for Android and Linux, with a study notebook beside your book and annotations saved inside your PDFs.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://indexium-reader.github.io/indexium/">
 <meta property="og:image" content="https://indexium-reader.github.io/indexium/img/preview.png">
@@ -20,37 +20,28 @@
 <meta property="og:site_name" content="Indexium">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Indexium — PDF Reader, Annotations &amp; Study Notes">
-<meta name="twitter:description" content="An offline Android PDF reader for study, with highlights, annotations, handwriting and notebooks. Free and open source.">
+<meta name="twitter:description" content="Indexium is a free, open-source, offline PDF reader for Android and Linux, with a study notebook beside your book and annotations saved inside your PDFs.">
+<meta name="twitter:image" content="https://indexium-reader.github.io/indexium/img/preview.png">
+<meta name="twitter:image:alt" content="Indexium on an Android tablet: an anatomy PDF with pink and yellow highlights on the left, and a notebook with typed notes on the right">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "Indexium",
-  "applicationCategory": "ProductivityApplication",
-  "operatingSystem": "Android",
-  "description": "A free, open-source offline Android PDF reader for studying, with PDF annotations, highlights, handwriting and study notebooks.",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Android 5.1+, Linux",
+  "description": "A free, open-source, offline PDF reader for Android and Linux, with annotations saved inside your PDFs and a study notebook beside every book.",
   "url": "https://indexium-reader.github.io/indexium/",
   "downloadUrl": "https://github.com/indexium-reader/indexium/releases/download/v1.1.0-preview.3/Indexium.apk",
   "softwareVersion": "1.1.0-preview.3",
-  "screenshot": "https://indexium-reader.github.io/indexium/img/indexium-android-tablet-notebook.webp",
+  "screenshot": "https://indexium-reader.github.io/indexium/img/preview.png",
   "license": "https://www.gnu.org/licenses/agpl-3.0.html",
-  "isAccessibleForFree": true
-}
-</script>
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "SoftwareApplication",
-  "name": "Indexium for Linux",
-  "applicationCategory": "ProductivityApplication",
-  "operatingSystem": "Linux",
-  "description": "An early preview of Indexium for Linux PCs: a free, open-source PDF reader with annotations and study notebooks.",
-  "url": "https://indexium-reader.github.io/indexium/linux.html",
-  "downloadUrl": "https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.1/Indexium-x86_64.AppImage",
-  "softwareVersion": "0.4.1",
-  "screenshot": "https://indexium-reader.github.io/indexium/img/indexium-linux-pdf-notebook.webp",
-  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
-  "isAccessibleForFree": true
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
 }
 </script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect x='3' y='3' width='42' height='42' rx='10' fill='%230F766E'/%3E%3Cpath d='M14 9h15l7 7v23H14z' fill='%23F7F5F0'/%3E%3Cpath d='M29 9l7 7h-7z' fill='%23E9E2D0'/%3E%3Crect x='35' y='18' width='6' height='6' rx='1' fill='%23E07B39'/%3E%3Crect x='35' y='26' width='6' height='6' rx='1' fill='%23D9A441'/%3E%3Crect x='35' y='34' width='6' height='5' rx='1' fill='%238FC1BB'/%3E%3Cpath d='M18 22h10M18 27h10M18 32h6' stroke='%230F766E' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
@@ -144,7 +135,7 @@
 #demo .appscroll{flex:1;overflow:hidden;padding:8px 14px 12px}
 #demo .cont{display:flex;gap:12px;background:var(--apppanel);border:1px solid var(--wline);border-radius:14px;padding:12px;align-items:center;margin-bottom:14px}
 #demo .cover{width:52px;height:68px;border-radius:6px;flex:none;color:#fff;font-size:10px;font-weight:800;padding:7px;line-height:1.3}
-#demo .cont h4{margin:0 0 2px;font-size:14px}
+#demo .cont .mock-h4{font-weight:700;margin:0 0 2px;font-size:14px}
 #demo .cont p{margin:0;color:var(--wmuted);font-size:12px}
 #demo .shelf{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #demo .shelf .cover{width:auto;height:84px;font-size:11px}
@@ -152,7 +143,7 @@
 #demo .phonebtn{display:block;width:100%;background:var(--appaccent);color:#fff;font-weight:700;border-radius:12px;padding:12px;margin-top:12px;min-height:44px}
 #demo .phonebtn.secondary{background:var(--apppanel);color:var(--appaccent);border:2px solid var(--appaccent)}
 #demo .readerpage{position:relative;background:#fffdf8;color:#241d12;border-radius:8px;padding:16px 16px 20px;min-height:100%}
-#demo .readerpage h5{margin:0 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--waccent-dark)}
+#demo .readerpage .mock-h5{font-weight:700;margin:0 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--waccent-dark)}
 #demo .readerpage p{margin:0 0 10px;font-size:13.5px}
 #demo .hl-target{border-radius:3px;padding:0 2px;transition:background .2s}
 #demo .hl-target.hint{outline:2px dotted var(--waccent);outline-offset:1px}
@@ -231,7 +222,7 @@
 #demo .theme-night{--pgbg:#2a251e;--pgink:#ece2cb}
 #demo .theme-black{--pgbg:#050505;--pgink:#f5f1e6}
 #demo .themed{background:var(--pgbg);color:var(--pgink)}
-#demo .themed h5{color:var(--waccent-dark)}
+#demo .themed .mock-h5{color:var(--waccent-dark)}
 #demo .themed .hl-target{color:inherit}
 #demo .tour-panel h3{margin:4px 0 6px;font-size:20px}
 #demo .tour-panel p{color:var(--wmuted);margin:0 0 14px;max-width:420px}
@@ -271,7 +262,7 @@
 <main>
   <div class="wrap hero">
     <div class="badge">Preview builds · Android 5.1+ and Linux · Free &amp; open source (AGPL-3.0)</div>
-    <h1>Indexium, the PDF reader<br>that <span class="mark">keeps your notes</span></h1>
+    <h1>Indexium, the PDF reader <br>that <span class="mark">keeps your notes</span></h1>
     <p class="tag">A free, offline PDF reader for studying on Android and Linux. Highlight, annotate and
       draw in your books — your notes are saved into the PDF itself — and keep a study notebook
       open beside every book.</p>
@@ -355,7 +346,7 @@
                     <div class="appscroll">
                       <div class="cont">
                         <div class="cover" style="background:#0F766E">HOW MEMORY WORKS</div>
-                        <div><h4>Continue reading</h4><p>How Memory Works · p.42 of 128<br>Notebook beside this book ✓</p></div>
+                        <div><div class="mock-h4">Continue reading</div><p>How Memory Works · p.42 of 128<br>Notebook beside this book ✓</p></div>
                       </div>
                       <div class="shelf">
                         <div class="cover wide" style="background:#7d5510">STUDY SKILLS — a fictional shelf</div>
@@ -372,7 +363,7 @@
                     <div class="appbar">‹ How Memory Works <span class="pgno">42 / 128</span></div>
                     <div class="appscroll">
                       <div class="readerpage">
-                        <h5>Chapter 4 · How memory sticks</h5>
+                        <div class="mock-h5">Chapter 4 · How memory sticks</div>
                         <p>Learning lasts when practice is spaced out and retrieval feels a little effortful. Reading a page once, even carefully, leaves only a faint trace.</p>
                         <p>What you do <em>after</em> reading decides what survives. Testing yourself changes the memory itself, not just your confidence about it.</p>
                         <p>Short, regular sessions beat one long cram — the gaps are where consolidation happens.</p>
@@ -392,7 +383,7 @@
                     <div class="appbar">‹ How Memory Works <span class="pgno">42 / 128</span></div>
                     <div class="appscroll">
                       <div class="readerpage">
-                        <h5>Chapter 4 · How memory sticks</h5>
+                        <div class="mock-h5">Chapter 4 · How memory sticks</div>
                         <p>Learning lasts when practice is spaced out and retrieval feels a little effortful.</p>
                         <p><span class="hl-target hint" id="hlTarget3">Repeated practice strengthens recall far more than re-reading a page.</span></p>
                         <p>Short, regular sessions beat one long cram — the gaps are where consolidation happens.</p>
@@ -460,7 +451,7 @@
                     <div class="fabpill">Settings › Tools · Floating capture button — <b>On</b> (off by default)</div>
                     <div class="fabstage" id="fabStage">
                       <div class="readerpage">
-                        <h5>Chapter 4 · How memory sticks</h5>
+                        <div class="mock-h5">Chapter 4 · How memory sticks</div>
                         <p>Learning lasts when practice is spaced out and retrieval feels a little effortful.</p>
                         <p><span class="hl-target">Repeated practice strengthens recall far more than re-reading a page.</span></p>
                         <p>Short, regular sessions beat one long cram — the gaps are where consolidation happens.</p>
@@ -532,7 +523,7 @@
                     </div>
                     <div class="appscroll" style="padding-top:10px">
                       <div class="readerpage themed theme-day" id="colourPage">
-                        <h5>Chapter 4 · How memory sticks</h5>
+                        <div class="mock-h5">Chapter 4 · How memory sticks</div>
                         <p>Learning lasts when practice is spaced out and retrieval feels a little effortful.</p>
                         <p><span class="hl-target" id="hlTarget8">Repeated practice strengthens recall far more than re-reading a page.</span></p>
                         <p>Short, regular sessions beat one long cram.</p>
@@ -564,7 +555,7 @@
   <section id="notebooks" style="background:var(--soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
     <div class="wrap">
       <h2>A notebook beside every book</h2>
-      <p class="sub">Indexium's study notebooks sit next to your reading — floating, docked at the side,
+      <p class="sub">Indexium is a PDF reader with side-by-side notes. Its study notebooks sit next to your reading — floating, docked at the side,
          or docked below the book on phones, where the page keeps its full width.</p>
       <div class="grid">
         <div class="card">
