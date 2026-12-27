@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF reader and annotator for Linux | Indexium</title>
+<meta name="description" content="Indexium for Linux is a free, open-source PDF reader with highlights, notes and a notebook beside your book. Flatpak and AppImage, for PCs and 64-bit ARM.">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://indexium-reader.github.io/indexium/linux.html">
+<meta name="theme-color" content="#faf6ee">
+<meta property="og:title" content="PDF reader and annotator for Linux | Indexium">
+<meta property="og:description" content="Indexium for Linux is a free, open-source PDF reader with highlights, notes and a notebook beside your book. Flatpak and AppImage, for PCs and 64-bit ARM.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://indexium-reader.github.io/indexium/linux.html">
+<meta property="og:image" content="https://indexium-reader.github.io/indexium/img/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Indexium on an Android tablet: an anatomy PDF with pink and yellow highlights on the left, and a notebook with typed notes on the right">
+<meta property="og:site_name" content="Indexium">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect x='3' y='3' width='42' height='42' rx='10' fill='%230F766E'/%3E%3Cpath d='M14 9h15l7 7v23H14z' fill='%23F7F5F0'/%3E%3Cpath d='M29 9l7 7h-7z' fill='%23E9E2D0'/%3E%3Crect x='35' y='18' width='6' height='6' rx='1' fill='%23E07B39'/%3E%3Crect x='35' y='26' width='6' height='6' rx='1' fill='%23D9A441'/%3E%3Crect x='35' y='34' width='6' height='5' rx='1' fill='%238FC1BB'/%3E%3Cpath d='M18 22h10M18 27h10M18 32h6' stroke='%230F766E' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap nav">
+    <a class="logo" href="./"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="3" y="3" width="42" height="42" rx="10" fill="#0F766E"/><path d="M14 9h15l7 7v23H14z" fill="#F7F5F0"/><path d="M29 9l7 7h-7z" fill="#E9E2D0"/><rect x="35" y="18" width="6" height="6" rx="1" fill="#E07B39"/><rect x="35" y="26" width="6" height="6" rx="1" fill="#D9A441"/><rect x="35" y="34" width="6" height="5" rx="1" fill="#8FC1BB"/><path d="M18 22h10M18 27h10M18 32h6" stroke="#0F766E" stroke-width="2.4" stroke-linecap="round"/></svg>Indexium<span>.</span></a>
+    <nav>
+      <a href="android.html">Android</a>
+      <a href="linux.html">Linux</a>
+      <a href="questions.html">Questions</a>
+      <a href="./#privacy">Privacy</a>
+      <a href="./#feedback">Feedback</a>
+      <a href="https://github.com/indexium-reader/indexium">Source code</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap lead">
+    <h1>Indexium for Linux: read and annotate PDFs</h1>
+    <p class="sub">Mark up a PDF and take notes in a notebook beside it. This is an early preview, as a Flatpak or an AppImage.</p>
+    <p class="fine">Version 0.4.1 preview · Intel, AMD and 64-bit ARM · Free and open source</p>
+    <figure class="shot"><img src="img/indexium-linux-pdf-notebook.webp" width="1180" height="800" alt="Indexium on Linux: an anatomy PDF with two yellow highlights, a tool bar on the left and a lined notebook on the right"><figcaption>A book and its notebook in Indexium 0.4.1 for Linux.</figcaption></figure>
+  </div>
+
+  <section>
+    <div class="wrap">
+      <h2>Download</h2>
+      <div class="grid">
+        <div class="card linux">
+          <h3>Flatpak</h3>
+          <p>Runs on nearly every distro. <a href="https://flatpak.org/setup/">Set up Flatpak</a> first if yours does not have it.</p>
+          <div class="cta"><a class="btn" href="https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.1/Indexium-x86_64.flatpak">Download Flatpak</a></div>
+          <p>Then run this in the download folder:</p>
+          <pre><code>flatpak install --user ./Indexium-x86_64.flatpak&#10;flatpak run io.github.indexium_reader.Indexium</code></pre>
+          <p>For a Raspberry Pi or other 64-bit ARM: <a href="https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.1/Indexium-aarch64.flatpak">Flatpak for ARM</a>.</p>
+        </div>
+        <div class="card linux">
+          <h3>AppImage</h3>
+          <p>One file, nothing to install. For Ubuntu 20.04, Debian 10, Fedora, RHEL 8 and newer.</p>
+          <div class="cta"><a class="btn" href="https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.1/Indexium-x86_64.AppImage">Download AppImage</a></div>
+          <p>Then run this in the download folder:</p>
+          <pre><code>chmod +x Indexium-x86_64.AppImage&#10;./Indexium-x86_64.AppImage</code></pre>
+          <p>For a Raspberry Pi or other 64-bit ARM: <a href="https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.1/Indexium-aarch64.AppImage">AppImage for ARM</a>.</p>
+        </div>
+      </div>
+      <p class="fine">If the AppImage says that FUSE is missing, start it with <code>APPIMAGE_EXTRACT_AND_RUN=1 ./Indexium-x86_64.AppImage</code></p>
+    </div>
+  </section>
+
+  <section style="padding-top:0">
+    <div class="wrap">
+      <h2>What you can do</h2>
+      <div class="grid">
+        <div class="card"><h3>Mark up PDFs</h3><p>Highlight, underline and strike through text. Add notes, text boxes, pictures, shapes and stamps, or draw with the pen and marker.</p></div>
+        <div class="card"><h3>Take notes beside the book</h3><p>Open a notebook next to the page, on plain, lined, dotted or squared paper. Make one for a book or for a whole subject.</p></div>
+        <div class="card"><h3>Keep a library</h3><p>See recent books, favourites, folders and subjects, and carry on where you stopped.</p></div>
+      </div>
+      <br>
+      <div class="notice">
+        <strong>This is an early preview</strong>
+        <p>Keep a backup of any PDF you mark up. The ARM files have had very little testing, and 32-bit PCs are not supported. <a href="https://github.com/indexium-reader/indexium/releases/tag/linux-v0.4.1">Release notes</a></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>Indexium — PDF Reader &amp; Notes for Android and Linux · AGPL-3.0 · Preview builds on GitHub Releases</div>
+    <nav>
+      <a href="https://github.com/indexium-reader/indexium">Repo</a>
+      <a href="https://github.com/indexium-reader/indexium/releases">Releases</a>
+      <a href="https://github.com/indexium-reader/indexium/issues">Issues</a>
+      <a href="./">Home</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
