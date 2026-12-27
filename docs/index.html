@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="google-site-verification" content="Df7Mljf6idYRpy196_qpaWtlXBmEoGswjUKntbISPhQ" />
-<title>Indexium — PDF Reader &amp; Notes for Android</title>
-<meta name="description" content="Indexium is a free, open-source Android PDF reader for studying, with PDF highlights, annotations, handwriting, and a notebook beside every book. Offline and built with MuPDF.">
+<title>Indexium — PDF Reader &amp; Notes for Android and Linux</title>
+<meta name="description" content="Indexium is a free, open-source Android PDF reader for studying, with PDF highlights, annotations, handwriting, and a notebook beside every book. Offline and built with MuPDF. An early Linux preview is available too.">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <link rel="canonical" href="https://indexium-reader.github.io/indexium/">
 <meta name="theme-color" content="#faf6ee">
@@ -27,6 +27,21 @@
   "url": "https://indexium-reader.github.io/indexium/",
   "downloadUrl": "https://github.com/indexium-reader/indexium/releases/download/v1.1.0-preview.2/Indexium.apk",
   "softwareVersion": "1.1.0-preview.2",
+  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+  "isAccessibleForFree": true
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Indexium for Linux",
+  "applicationCategory": "ProductivityApplication",
+  "operatingSystem": "Linux",
+  "description": "An early preview of Indexium for Linux PCs: a free, open-source PDF reader with annotations and study notebooks.",
+  "url": "https://indexium-reader.github.io/indexium/#linux",
+  "downloadUrl": "https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.0/Indexium-x86_64.AppImage",
+  "softwareVersion": "0.4.0",
   "license": "https://www.gnu.org/licenses/agpl-3.0.html",
   "isAccessibleForFree": true
 }
@@ -84,6 +99,11 @@
   ul.notes{margin:0;padding-left:20px;color:var(--muted)}
   ul.notes li{margin:6px 0}
   code{background:var(--soft);padding:1px 6px;border-radius:6px;font-size:.92em}
+  .linux h3{margin:0 0 8px;font-size:20px}
+  .linux p{margin:0 0 14px;color:var(--muted);font-size:15px}
+  .linux pre{margin:0 0 14px;padding:12px 14px;background:var(--soft);border:1px solid var(--line);border-radius:10px;overflow-x:auto;font-size:14px;line-height:1.6}
+  .linux pre code{background:none;padding:0;font-size:inherit}
+  .linux .cta{justify-content:flex-start}
   footer{border-top:1px solid var(--line);padding:30px 0 44px;color:var(--muted);font-size:14px}
   footer .wrap{display:flex;gap:16px;flex-wrap:wrap}
   footer nav{margin-left:auto;display:flex;gap:16px}
@@ -223,6 +243,7 @@
       <a href="#features">Features</a>
       <a href="#notebooks">Notebooks</a>
       <a href="#install">Install</a>
+      <a href="#linux">Linux</a>
       <a href="#privacy">Privacy</a>
       <a href="#feedback">Feedback</a>
       <a href="https://github.com/indexium-reader/indexium">Source code</a>
@@ -232,7 +253,7 @@
 
 <main>
   <div class="wrap hero">
-    <div class="badge">Preview build · Android 5.1+ · Free &amp; open source (AGPL-3.0)</div>
+    <div class="badge">Preview builds · Android 5.1+ and Linux · Free &amp; open source (AGPL-3.0)</div>
     <h1>Read PDFs. Mark what matters.<br>Keep your notes in the margin.</h1>
     <p class="tag">Indexium is a fast, offline Android PDF reader for study. Highlight, annotate and
       draw in your books — your notes are saved into the PDF itself — and keep a study notebook
@@ -241,6 +262,7 @@
       <a class="btn" href="https://github.com/indexium-reader/indexium/releases/download/v1.1.0-preview.2/Indexium.apk">Download the preview APK</a>
       <a class="btn ghost" href="https://github.com/indexium-reader/indexium/releases">All releases</a>
     </div>
+    <p class="fine">On a Linux PC? <a href="#linux">Get the early Linux preview</a>.</p>
     <p class="fine">No account · No ads · No tracking · No internet permission</p>
   </div>
 
@@ -535,7 +557,7 @@
 
   <section id="install">
     <div class="wrap">
-      <h2>Install the preview</h2>
+      <h2>Install the Android preview</h2>
       <p class="sub">Takes about a minute. Updates install over the old build and keep your books and notes.</p>
       <div class="steps">
         <div class="step">
@@ -559,6 +581,30 @@
         <p>Indexium 1.0.1 is a development preview, not a stable release: expect rough edges while the
            combined preview workstreams are tested. Callout creation is temporarily hidden until its
            redesigned interaction is ready — existing callouts remain fully supported.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="linux" style="padding-top:0">
+    <div class="wrap">
+      <h2>Indexium for Linux</h2>
+      <p class="sub">An early preview for 64-bit Intel and AMD PCs. It reads and marks up PDFs, keeps a library, and has notebooks beside your books.</p>
+      <div class="card linux">
+        <h3>Version 0.4.0, one file to download</h3>
+        <p>After the download, open a terminal in that folder and run:</p>
+        <pre><code>chmod +x Indexium-x86_64.AppImage
+./Indexium-x86_64.AppImage</code></pre>
+        <p>It needs a distro from about 2022 or newer, such as Ubuntu 22.04, Debian 12 or Fedora 36. Alpine won't run it.</p>
+        <div class="cta">
+          <a class="btn" href="https://github.com/indexium-reader/indexium/releases/download/linux-v0.4.0/Indexium-x86_64.AppImage">Download for Linux</a>
+          <a class="btn ghost" href="https://github.com/indexium-reader/indexium/releases/tag/linux-v0.4.0">Release notes</a>
+        </div>
+      </div>
+      <br>
+      <div class="notice">
+        <strong>Newer and less tried than the Android app</strong>
+        <p>It hasn't been tested on a real Linux desktop or with a real pen yet. Use copies of PDFs that matter, and
+           <a href="https://github.com/indexium-reader/indexium/issues">tell us what goes wrong</a>.</p>
       </div>
     </div>
   </section>
@@ -602,7 +648,7 @@
       <h2>Private by design</h2>
       <p class="sub">This page is also Indexium's privacy policy — the short version:</p>
       <ul class="notes">
-        <li>Indexium requests <strong>no internet permission</strong> — it cannot phone home.</li>
+        <li>On Android, Indexium requests <strong>no internet permission</strong> — it cannot phone home. The Linux app has no code that sends your files or notes anywhere; it only hands web links to your browser when you open them.</li>
         <li>Your PDFs, highlights and notebooks stay on your device. Nothing is uploaded, ever. Android backup of Indexium is switched off, and files only leave the device when you share or export them yourself.</li>
         <li>No account, no ads, no analytics, no tracking of any kind.</li>
         <li>Indexium asks only for storage access, so it can open your PDFs and save your notes into them.</li>
@@ -630,7 +676,7 @@
 
 <footer>
   <div class="wrap">
-    <div>Indexium — PDF Reader &amp; Notes for Android · AGPL-3.0 · Preview builds on GitHub Releases</div>
+    <div>Indexium — PDF Reader &amp; Notes for Android and Linux · AGPL-3.0 · Preview builds on GitHub Releases</div>
     <nav>
       <a href="https://github.com/indexium-reader/indexium">Repo</a>
       <a href="https://github.com/indexium-reader/indexium/releases">Releases</a>
