@@ -111,7 +111,7 @@ Indexium is designed for local document work and does not require an account. Yo
 ## Download and install
 
 1. Open the [GitHub Releases page](https://github.com/indexium-reader/indexium/releases).
-2. Download **Indexium.apk** from the latest release.
+2. Download **Indexium.apk** from the newest Android release. Android tags start with `v`, and Linux tags with `linux-v`.
 3. Open the APK on your Android device. If Android requests permission to install apps from that source, allow it and continue.
 4. Open a PDF from Indexium's Library or choose Indexium from Android's **Open with** menu.
 
