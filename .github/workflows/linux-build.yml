@@ -1,0 +1,113 @@
+name: Build Indexium for Linux
+
+# Builds the AppImage when something in linux/ changes. Get it from the run's page, under Artifacts.
+# A public release happens only when a linux-v* tag is pushed. The Android tags start with v.
+on:
+  push:
+    branches: [ main, master ]
+    paths: [ 'linux/**', '.github/workflows/linux-build.yml' ]
+    tags: [ 'linux-v*' ]
+  pull_request:
+    paths: [ 'linux/**', '.github/workflows/linux-build.yml' ]
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: 'Also run the tests and try to open the AppImage'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    # The oldest system the app supports: what is built here needs glibc 2.35 or later.
+    container: ubuntu:22.04
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: linux
+    steps:
+      - name: Install build tools
+        working-directory: /
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            git gcc g++ make curl ca-certificates file binutils unzip desktop-file-utils \
+            xvfb xauth fontconfig fonts-dejavu-core libgl1 libx11-6 libxext6 libxrender1 libxtst6 libxi6
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check that the tag names the app's version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          grep -qF "packageVersion = \"${GITHUB_REF_NAME#linux-v}\"" app/build.gradle.kts
+          grep -qF "VERSION = \"${GITHUB_REF_NAME#linux-v}\"" app/src/main/kotlin/com/indexium/linux/app/SettingsView.kt
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: linux/native/out
+          key: mupdf-jammy-${{ hashFiles('linux/native/build-mupdf.sh', 'linux/native/*.patch') }}
+
+      # Also checks that gradle-wrapper.jar is an official Gradle release.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      - name: Test
+        if: ${{ inputs.tests }}
+        run: bash ./gradlew --no-daemon :core:test
+
+      - name: Build
+        run: bash ./gradlew --no-daemon :app:createDistributable
+
+      - name: Make the AppImage
+        run: bash packaging/build-appimage.sh
+
+      - name: Check the AppImage
+        if: ${{ inputs.tests }}
+        run: bash packaging/check-appimage.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Indexium-AppImage
+          path: |
+            linux/build/Indexium-x86_64.AppImage
+            linux/build/Indexium-x86_64.AppImage.sha256
+          if-no-files-found: error
+
+  # Only this job may write to the repository, and it runs no code from it.
+  publish:
+    needs: appimage
+    if: startsWith(github.ref, 'refs/tags/linux-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: Indexium-AppImage
+          path: dist
+
+      - name: Publish the preview release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum --check Indexium-x86_64.AppImage.sha256)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "Indexium for Linux ${GITHUB_REF_NAME#linux-v} (preview)" \
+            --notes-file docs/releases/linux-preview.md \
+            dist/Indexium-x86_64.AppImage dist/Indexium-x86_64.AppImage.sha256

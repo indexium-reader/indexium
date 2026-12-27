@@ -1,0 +1,38 @@
+diff --git a/source/pdf/pdf-link.c b/source/pdf/pdf-link.c
+index 3d36b40..2193d27 100644
+--- a/source/pdf/pdf-link.c
++++ b/source/pdf/pdf-link.c
+@@ -506,6 +506,7 @@ pdf_add_embedded_file(fz_context *ctx, pdf_document *doc,
+ 		}
+ 
+ 		filespec = pdf_add_filespec(ctx, doc, filename, file);
++		pdf_end_operation(ctx, doc);
+ 	}
+ 	fz_always(ctx)
+ 		pdf_drop_obj(ctx, file);
+diff --git a/source/pdf/pdf-object.c b/source/pdf/pdf-object.c
+index 6ee642c..e4db83c 100644
+--- a/source/pdf/pdf-object.c
++++ b/source/pdf/pdf-object.c
+@@ -1371,6 +1371,9 @@ swap_fragments(fz_context *ctx, pdf_document *doc, pdf_journal_entry *entry)
+ 		pdf_obj *old;
+ 		fz_buffer *obuf;
+ 		int type;
++		/* If the object was saved since, its current state is in an older section. Bring it
++		 * along, or there would be nothing to swap back when this is undone or redone again. */
++		pdf_xref_ensure_incremental_object(ctx, doc, frag->obj_num);
+ 		xre = pdf_get_incremental_xref_entry(ctx, doc, frag->obj_num);
+ 		old = xre->obj;
+ 		obuf = xre->stm_buf;
+@@ -1915,7 +1918,10 @@ static void prepare_object_for_alteration(fz_context *ctx, pdf_obj *obj, pdf_obj
+ 		We need to ensure that the containing hierarchy of objects
+ 		has been moved to the incremental xref section.
+ 	*/
+-	was_empty = pdf_xref_ensure_incremental_object(ctx, doc, parent);
++	pdf_xref_ensure_incremental_object(ctx, doc, parent);
++	/* Always keep the old value itself. Blanking the entry on undo would uncover whatever the
++	 * last save wrote, which is not the old value once undo reaches back past that save. */
++	was_empty = 0;
+ 
+ 	/* If we're not journalling, or we've already stashed an 'old' value for this
+ 	 * object, just exit now. */

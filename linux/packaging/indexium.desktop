@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Indexium
+GenericName=PDF Reader
+Comment=Read PDFs
+Exec=indexium %f
+Icon=indexium
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;
+StartupWMClass=com-indexium-linux-app-MainKt

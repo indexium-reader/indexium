@@ -1,0 +1,7 @@
+.gradle/
+.kotlin/
+build/
+native/mupdf/
+native/out/
+.idea/
+*.AppImage
