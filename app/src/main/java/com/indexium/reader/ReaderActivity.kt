@@ -926,8 +926,13 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val origUri = d.uri
 		// VIEW guests (N1): open a private writable working copy instead of the read-only,
 		// temporary VIEW grant, so annotations save and the tab stays openable after the grant expires.
+		// A book picked in Indexium also arrives as an intent, but can be written: it is never a guest.
+		val writable = Files.canSave(this, origUri)
+		if (writable) d.fromView = false
 		val workUri = if (origUri.scheme == "content") try {
-			if (d.fromView) Files.workingCopy(this, origUri) else Files.existingWorkingCopy(this, origUri)
+			if (d.fromView) Files.workingCopy(this, origUri)
+			else if (writable && Files.putBackWorkingCopy(this, origUri)) null
+			else Files.existingWorkingCopy(this, origUri)
 		} catch (_: Throwable) { null } else null
 		val u = workUri ?: origUri
 		AppDiagnostics.log(this, "PDF OPEN REQUEST: ${d.title} (scheme=${u.scheme ?: "unknown"})")

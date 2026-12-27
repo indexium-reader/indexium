@@ -63,7 +63,7 @@ object Files {
 	 * read-only and temporary, so annotations could neither be saved into the original nor
 	 * survive the grant expiring. The copy lives in filesDir/work (not cache, which the system
 	 * may purge), is reused across reopens without touching the provider again, and is only
-	 * re-copied when the original's size/modified changed. Returns null when no copy is possible
+	 * re-copied when the original's size/modified changed. Only for files that [canSave] says no to. Returns null when no copy is possible
 	 * (caller then falls back to opening the original uri as before).
 	 */
 	fun workingCopy(ctx: Context, uri: Uri): Uri? {
@@ -85,8 +85,74 @@ object Files {
 				java.io.FileOutputStream(out).use { os -> inp.copyTo(os, 256 * 1024) }
 			}
 		} catch (_: Throwable) { return existing?.let { Uri.fromFile(it) } }
-		dir.listFiles()?.forEach { if (it.name.startsWith("doc-$hash-") && it.absolutePath != out.absolutePath) it.delete() }
+		// An older copy that was written to holds notes that are nowhere else, so it stays.
+		dir.listFiles()?.forEach {
+			val untouched = it.name.startsWith("doc-$hash-${it.length()}-")
+			if (it.name.startsWith("doc-$hash-") && it.absolutePath != out.absolutePath && untouched) it.delete()
+		}
 		return Uri.fromFile(out)
+	}
+
+	/** True when Indexium may write to [uri] now and after a restart: a file or folder the person picked. */
+	fun canSave(ctx: Context, uri: Uri): Boolean {
+		if (uri.scheme != "content") return false
+		return try {
+			val kept = ctx.contentResolver.persistedUriPermissions.any { it.isWritePermission && (it.uri == uri || inTree(it.uri, uri)) }
+			kept && ctx.contentResolver.query(uri, arrayOf(android.provider.DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use {
+				it.moveToFirst() && (it.getInt(0) and android.provider.DocumentsContract.Document.FLAG_SUPPORTS_WRITE) != 0
+			} == true
+		} catch (_: Throwable) { false }
+	}
+
+	/** Whether [uri] was reached through the picked folder [tree]. */
+	private fun inTree(tree: Uri, uri: Uri): Boolean {
+		val a = tree.pathSegments
+		val b = uri.pathSegments
+		return tree.authority == uri.authority && a.size >= 2 && b.size >= 2 && a[0] == "tree" && b[0] == "tree" && a[1] == b[1]
+	}
+
+	/**
+	 * Earlier versions kept the notes of some books only in a private working copy, although the
+	 * book itself could be written. This writes such a copy into the book. The book must be as it was
+	 * when the copy was made. True when no copy is left to use, false when the caller should keep using it.
+	 */
+	fun putBackWorkingCopy(ctx: Context, uri: Uri): Boolean {
+		val dir = File(ctx.filesDir, "work")
+		val hash = Integer.toHexString(uri.toString().hashCode())
+		// Under this name while it is written: an interrupted write is found here and done again.
+		val back = File(dir, "back-$hash.pdf")
+		if (!back.exists()) {
+			val copy = existingWorkingCopy(ctx, uri)?.path?.let { File(it) } ?: return true
+			val now = meta(ctx, uri)
+			// Without a size and a date there is no telling whether the book changed since.
+			if (now.size <= 0 || now.modified <= 0) return false
+			if (copy.length() < 5 || !copy.renameTo(back)) return false
+		}
+		try {
+			ctx.contentResolver.openFileDescriptor(uri, "rw").use { fd ->
+				val f = (fd ?: throw java.io.IOException("Android gave no file to write")).fileDescriptor
+				var pos = 0L
+				back.inputStream().use { inp ->
+					val buf = ByteArray(256 * 1024)
+					while (true) {
+						val n = inp.read(buf)
+						if (n <= 0) break
+						var off = 0
+						while (off < n) { val w = android.system.Os.pwrite(f, buf, off, n - off, pos); off += w; pos += w }
+					}
+				}
+				android.system.Os.ftruncate(f, pos)
+				try { f.sync() } catch (_: Throwable) { }
+				if (android.system.Os.fstat(f).st_size != back.length()) throw java.io.IOException("the book was not written completely")
+			}
+			back.delete()
+			return true
+		} catch (_: Throwable) {
+			// Keep using the copy, under the name that belongs to the book as it is now.
+			val now = try { meta(ctx, uri) } catch (_: Throwable) { return false }
+			back.renameTo(File(dir, "doc-$hash-${now.size}-${now.modified}.pdf"))
+			return false
+		}
 	}
 
 	/** The working copy for [uri] if one already exists (and still matches the original), without creating one. */
