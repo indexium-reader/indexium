@@ -13,7 +13,7 @@
     <p>This is an early preview.</p>
   </description>
   <launchable type="desktop-id">io.github.indexium_reader.Indexium.desktop</launchable>
-  <url type="homepage">https://indexium-reader.github.io/indexium/</url>
+  <url type="homepage">https://indexium-reader.github.io/</url>
   <url type="bugtracker">https://github.com/indexium-reader/indexium/issues</url>
   <url type="vcs-browser">https://github.com/indexium-reader/indexium/tree/main/linux</url>
   <content_rating type="oars-1.1"/>

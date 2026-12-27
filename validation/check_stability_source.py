@@ -772,7 +772,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn('"Feedback"',s)
         self.assertIn("R.drawable.ic_n_comment",s)
         self.assertIn("promptFeedbackBrowser()",s)
-        self.assertIn("https://indexium-reader.github.io/indexium/#feedback",s)
+        self.assertIn("https://indexium-reader.github.io/#feedback",s)
         self.assertIn("Intent.ACTION_VIEW",s)
         self.assertIn('"Open browser"',s)
         self.assertIn("No app can open this link",s)
@@ -795,7 +795,7 @@ class StabilityChecks(unittest.TestCase):
         # Source/website/releases/licence URLs all present (balance restored
         # the Website + Releases rows and the visible copy-version row).
         for u in ("https://github.com/indexium-reader/indexium\"",
-                  "https://indexium-reader.github.io/indexium/\"",
+                  "https://indexium-reader.github.io/\"",
                   "https://github.com/indexium-reader/indexium/releases",
                   "https://github.com/indexium-reader/indexium/blob/main/COPYING"):
             self.assertIn(u,s)
