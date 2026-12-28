@@ -82,7 +82,7 @@ class LibraryActivity : Activity() {
 	private var builtClassic = false
 	private lateinit var headTitle: TextView
 	private lateinit var textSizeBtn: View
-	private lateinit var listBtn: TextView
+	private lateinit var listBtn: View
 	private lateinit var tabsBar: View
 	private lateinit var navViews: List<TextView>
 	private var lastBooksTab = T_ALL
@@ -219,7 +219,13 @@ class LibraryActivity : Activity() {
 		}
 		textSizeBtn = viewOption({ if (Store.largeFolderText(c)) "A−" else "A+" }) { Store.setLargeFolderText(c, !Store.largeFolderText(c)) }
 		head.addView(textSizeBtn)
-		listBtn = viewOption({ if (Store.libraryList(c)) "Tiles" else "List" }) { Store.setLibraryList(c, !Store.libraryList(c)) }
+		// New layout: an icon beside the gear (grid while showing a list, lines while showing tiles). Classic keeps the word.
+		listBtn = if (!fresh) viewOption({ if (Store.libraryList(c)) "Tiles" else "List" }) { Store.setLibraryList(c, !Store.libraryList(c)) }
+		else Ui.icon(c, R.drawable.ic_grid) { v ->
+			Store.setLibraryList(c, !Store.libraryList(c))
+			showListIcon(v as ImageView)
+			showBody()
+		}.also { showListIcon(it) }
 		head.addView(listBtn)
 		head.addView(Ui.icon(c, R.drawable.ic_refresh) { updateLibrary(false) }.apply { contentDescription = "Update library" })
 		head.addView(Ui.icon(c, R.drawable.ic_settings) { startActivity(Intent(c, SettingsActivity::class.java)) })
@@ -299,6 +305,12 @@ class LibraryActivity : Activity() {
 
 		setContentView(root)
 		window.statusBarColor = Ui.GROUND
+	}
+
+	private fun showListIcon(v: ImageView) {
+		val list = Store.libraryList(this)
+		v.setImageResource(if (list) R.drawable.ic_grid else R.drawable.ic_outline)
+		v.contentDescription = if (list) "Show as tiles" else "Show as a list"
 	}
 
 	private fun setTab(i: Int) {

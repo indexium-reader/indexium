@@ -4549,7 +4549,21 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		head.addView(seg, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.dp(c, 8f) })
 		head.addView(headCount)
+		val hint = if (isNotebookDoc) "Notebook pages: tick to extract, delete or paste; long-press a tile and drag to reorder. The book it belongs to stays untouched."
+			else "Original PDF stays untouched — actions copy pages out. Long-press a tile for one page; long-press a chapter in Contents to select its pages here."
+		// New layout: the hint sits behind "?" so the page pictures get the room.
+		if (fresh()) head.addView(Ui.text(c, "?", 15f, Ui.MUTED, Ui.SANS_MEDIUM).apply {
+			gravity = Gravity.CENTER; isClickable = true; contentDescription = "About the Pages panel"
+			background = Ui.ripple(Ui.round(Color.TRANSPARENT, Ui.dpf(c, 16f), Ui.dp(c, 1f), Ui.LINE), Ui.dpf(c, 16f))
+			setOnClickListener { AlertDialog.Builder(c, Ui.dialogStyle(c)).setMessage(hint).setPositiveButton("OK", null).show() }
+		}, LinearLayout.LayoutParams(Ui.dp(c, 32f), Ui.dp(c, 32f)).apply { leftMargin = Ui.dp(c, 8f) })
 		box.addView(head)
+		/** A button that shares its row equally, so nothing needs swiping sideways. */
+		fun fitted(row: LinearLayout, label: String, click: () -> Unit): TextView = Ui.button(c, label, false) { click() }.apply {
+			textSize = 13f; setSingleLine(); ellipsize = TextUtils.TruncateAt.END
+			minHeight = Ui.dp(c, 40f); setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), 0)
+			row.addView(this, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { setMargins(Ui.dp(c, 3f), 0, Ui.dp(c, 3f), 0) })
+		}
 
 		fun numBox(v: Int): EditText = EditText(c).apply {
 			setText(v.toString())
@@ -4611,9 +4625,10 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			}
 			chBox.addView(Ui.text(c, title + " · pp. " + (first + 1) + "–" + (last + 1), 12.5f, Ui.MUTED, Ui.SANS_MEDIUM).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
 			// Compact (phone sheet): buttons stack full-width so "Extract chapter…" can never clip off the panel edge.
-			val compactPanel = resources.displayMetrics.widthPixels < Ui.dp(c, 480f)
+			val compactPanel = !fresh() && resources.displayMetrics.widthPixels < Ui.dp(c, 480f)
 			val chBtns = LinearLayout(c).apply { orientation = if (compactPanel) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 4f), 0, 0) }
 			fun chAct(label: String, click: () -> Unit) {
+				if (fresh()) { fitted(chBtns, label, click); return }
 				chBtns.addView(Ui.button(c, label, false) { click() }.apply {
 					setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0)
 					layoutParams = if (compactPanel) LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) }
@@ -4621,23 +4636,23 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				})
 			}
 			// Preset only: selects the CURRENT chapter (range above). Extracting any chapter is the picker below.
-			chAct("◎ Select current chapter") {
+			chAct(if (fresh()) "Chapter" else "◎ Select current chapter") {
 				pageSelection.clear(); pageSelection.addAll(pagesOfChapter)
 				if (!pagesSelecting) { pagesSelecting = true; showPanelTab(P_PAGES) }
 				else { pagesGridAdapter?.notifyDataSetChanged(); pagesHeadRefresh?.invoke() }
 			}
-			chAct("Extract chapter…") { showChapterPicker(d) }
-			chAct("Notebook…") { showPageTargetPopup("notebook", d.uri, pagesOfChapter) }
-			if (compactPanel) chBox.addView(chBtns, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+			chAct(if (fresh()) "Extract" else "Extract chapter…") { showChapterPicker(d) }
+			chAct(if (fresh()) "Notebook" else "Notebook…") { showPageTargetPopup("notebook", d.uri, pagesOfChapter) }
+			if (compactPanel || fresh()) chBox.addView(chBtns, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
 			else chBox.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(chBtns) })
 			box.addView(chBox)
 		}
-		box.addView(Ui.text(c, if (isNotebookDoc) "Notebook pages: tick to extract, delete or paste; long-press a tile and drag to reorder. The book it belongs to stays untouched."
-			else "Original PDF stays untouched — actions copy pages out. Long-press a tile for one page; long-press a chapter in Contents to select its pages here.", 11.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 6f)) })
+		if (!fresh()) box.addView(Ui.text(c, hint, 11.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 6f)) })
 
 		// Action row (rebuilt by refreshHead as the selection/clipboard changes).
 		val actions = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 10f)) }
-		box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(actions) })
+		if (fresh()) box.addView(actions)
+		else box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(actions) })
 
 		val grid = GridView(c).apply {
 			numColumns = GridView.AUTO_FIT
@@ -4708,6 +4723,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			headCount.visibility = if (nc > 0) View.VISIBLE else View.GONE
 			actions.removeAllViews()
 			fun act(label: String, click: () -> Unit) {
+				if (fresh()) { fitted(actions, label.removeSuffix("…"), click); return }
 				actions.addView(Ui.button(c, label, false) { click() }.apply {
 					setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0)
 					layoutParams = LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
@@ -4718,7 +4734,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				act("Extract…") { launchPageExport(d.uri, sel) }
 				act("Copy") { copyPages(d.uri, sel) }
 				act("Notebook…") { showPageTargetPopup("notebook", d.uri, sel) }
-				if (isNotebookDoc) actions.addView(Ui.button(c, "Delete…", false) { deleteSelectedPages(d) }.apply {
+				if (isNotebookDoc && fresh()) fitted(actions, "Delete") { deleteSelectedPages(d) }.setTextColor(0xFFC0392B.toInt())
+				else if (isNotebookDoc) actions.addView(Ui.button(c, "Delete…", false) { deleteSelectedPages(d) }.apply {
 					setTextColor(0xFFC0392B.toInt())
 					setPadding(Ui.dp(c, 12f), 0, Ui.dp(c, 12f), 0)
 					layoutParams = LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) }
