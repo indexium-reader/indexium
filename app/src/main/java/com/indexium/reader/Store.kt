@@ -251,7 +251,9 @@ object Store {
 			// books list through a stale put() guard; they belong to the Notebooks tab only.
 			for (i in 0 until a.length()) {
 				val b = Book.from(a.getJSONObject(i))
-				if (!b.uri.contains("/notebook-pdfs/")) list.add(b)
+				// Deleted-file entries an earlier scan picked up are dropped, unless they hold notes or were opened.
+				val junk = b.opened == 0L && b.notes == 0 && Shelf.isDeleted(b.name, b.folder)
+				if (!b.uri.contains("/notebook-pdfs/") && !junk) list.add(b)
 			}
 		} catch (_: Throwable) { }
 		books = list

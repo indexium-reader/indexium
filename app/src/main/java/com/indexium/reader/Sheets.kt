@@ -141,7 +141,7 @@ object Sheets {
 						intArrayOf(Ui.ACCENT_FILL, Ui.LINE))
 					thumbTintList = android.content.res.ColorStateList(
 						arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-						intArrayOf(Color.WHITE, Ui.CARD))
+						intArrayOf(Color.WHITE, if (Ui.isDark(c)) Ui.MUTED else Ui.CARD))
 				}
 				setOnCheckedChangeListener { _, v -> change(v) }
 			}

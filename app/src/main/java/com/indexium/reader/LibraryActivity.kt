@@ -131,7 +131,7 @@ class LibraryActivity : Activity() {
 		box.addView(Ui.text(c, "How should pages look?", 15f, Ui.INK, Ui.SANS_MEDIUM).apply { setPadding(0, 0, 0, Ui.dp(c, 8f)) })
 		box.addView(Sheets.segment(c, arrayOf("Light", "Dark", "System"), theme) { theme = it })
 		box.addView(Sheets.switchRow(c, "Scan for new PDFs on open", scan) { scan = it })
-		box.addView(Ui.text(c, "On: new PDFs on this tablet appear in your library automatically. Off: only files you open yourself show up.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), Ui.dp(c, 10f)) })
+		box.addView(Ui.text(c, "On: new PDFs on this device appear in your library automatically. Off: only files you open yourself show up.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), Ui.dp(c, 10f)) })
 		box.addView(Sheets.switchRow(c, "Sort PDFs by subject automatically", subjects) { subjects = it })
 		box.addView(Ui.text(c, "On: books are filed into Subjects (Surgery, Medicine…) from the subject written inside each PDF. Off: Subjects stays empty.", 12.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), Ui.dp(c, 16f)) })
 		lateinit var dlg: AlertDialog
@@ -372,16 +372,17 @@ class LibraryActivity : Activity() {
 			tabScroll.post { tabScroll.scrollTo(maxOf(0, sel.left - Ui.dp(this, 12f)), 0) }
 		}
 		applyLayoutStyle()
+		search.hint = if (tab == T_NOTEBOOKS) "Search your notebooks" else "Search your PDFs"
 		body.removeAllViews()
 		val all = Store.books(this).toList()
 		val g = group
 		when {
 			tab == T_RECENT && fresh && filter.isNotEmpty() -> showGrid(all.sortedBy { Files.prettyName(it.name).lowercase() }, "")
 			tab == T_RECENT && fresh -> showHome()
-			tab == T_RECENT -> showGrid(Store.recent(this).filter { it.opened > 0 }, "Your PDFs will show here. Tap Open PDF to start, or ↻ to find the PDFs on this tablet.")
+			tab == T_RECENT -> showGrid(Store.recent(this).filter { it.opened > 0 }, "Your PDFs will show here. Tap Open PDF to start, or ↻ to find the PDFs on this device.")
 			tab == T_FAV -> showGrid(Store.recent(this).filter { it.fav }, "No favourites yet. Long-press a PDF and choose Add to Favourites.")
 			tab == T_NOTEBOOKS -> showNotebooks()
-			tab == T_ALL -> showGrid(all.sortedBy { Files.prettyName(it.name).lowercase() }, "No PDFs yet. Tap ↻ to find the PDFs on this tablet.")
+			tab == T_ALL -> showGrid(all.sortedBy { Files.prettyName(it.name).lowercase() }, "No PDFs yet. Tap ↻ to find the PDFs on this device.")
 			tab == T_FOLDERS && folder != null -> showFolders()
 			filter.isNotEmpty() && (tab == T_FOLDERS || tab == T_SUBJECTS) && g == null -> showGrid(all.sortedBy { it.name.lowercase() }, "")
 			tab == T_FOLDERS && g != null -> showGrid(all.filter { (Shelf.folderOf(it).ifEmpty { OTHER_PLACES }) == g }.sortedBy { it.name.lowercase() }, "This folder is empty now.", g)
@@ -422,7 +423,7 @@ class LibraryActivity : Activity() {
 		val others = opened.filter { it.key != current?.key }.take(12)
 		val favs = recent.filter { it.fav }
 		val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, Ui.dp(c, 90f)) }
-		if (opened.isEmpty() && favs.isEmpty()) box.addView(empty("Your PDFs will show here. Tap Open PDF to start, or ↻ to find the PDFs on this tablet."))
+		if (opened.isEmpty() && favs.isEmpty()) box.addView(empty("Your PDFs will show here. Tap Open PDF to start, or ↻ to find the PDFs on this device."))
 		for ((title, books) in listOf("Recent" to others, "Favourites" to favs)) {
 			if (books.isEmpty()) continue
 			box.addView(section(title))
@@ -624,11 +625,11 @@ class LibraryActivity : Activity() {
 			// The PDFs Indexium knows, grouped by the folder they are in.
 			val groups = Store.books(c).groupBy { Shelf.folderOf(it).ifEmpty { OTHER_PLACES } }
 			if (groups.isNotEmpty()) {
-				rows.add(section("On this tablet"))
+				rows.add(section("On this device"))
 				for ((name, l) in groups.toList().sortedWith(compareBy({ it.first == OTHER_PLACES }, { it.first.lowercase() })))
 					rows.add(row(c, R.drawable.ic_folder, name + groupInfo(l)) { group = name; showBody() })
 			}
-			rows.add(row(c, R.drawable.ic_refresh, if (scanning) "Looking for PDFs…" else "Find the PDFs on this tablet") { updateLibrary(false) })
+			rows.add(row(c, R.drawable.ic_refresh, if (scanning) "Looking for PDFs…" else "Find the PDFs on this device") { updateLibrary(false) })
 			rows.add(section("Browse a folder"))
 			for (x in folders) rows.add(row(c, R.drawable.ic_folder, x.name) { enterFolder(x) }.apply {
 				setOnLongClickListener {
@@ -748,7 +749,7 @@ class LibraryActivity : Activity() {
 		if (subjectsOn) for (b in books) prepare(b)
 		val by = books.groupBy { Shelf.subjectOf(it, cs, lw, al, subjectsOn) }
 		val rows = ArrayList<View>()
-		if (books.isEmpty()) rows.add(empty("No PDFs yet. Tap ↻ to find the PDFs on this tablet; Indexium sorts them by subject."))
+		if (books.isEmpty()) rows.add(empty("No PDFs yet. Tap ↻ to find the PDFs on this device; Indexium sorts them by subject."))
 		val hsTotal = books.count { !it.isMissing }
 		val hsDone = books.count { !it.isMissing && harvestDone(it) }
 		if (!subjectsOn && !subjectsPromptHidden) rows.add(subjectsPromptCard())
@@ -1067,7 +1068,7 @@ class LibraryActivity : Activity() {
 			return
 		}
 		scanning = true
-		if (!quiet) Toast.makeText(this, "Looking for PDFs on this tablet…", Toast.LENGTH_SHORT).show()
+		if (!quiet) Toast.makeText(this, "Looking for PDFs on this device…", Toast.LENGTH_SHORT).show()
 		if (tab == T_FOLDERS && group == null && folder == null) showBody()
 		val app = applicationContext
 		Thread {
@@ -1093,8 +1094,8 @@ class LibraryActivity : Activity() {
 				Store.putAll(this, add)
 				val nNew = add.count { known[it.key] == null }
 				if (!quiet || nNew > 0) Toast.makeText(this,
-					if (found.isEmpty()) "No PDFs found on this tablet. You can also pick a folder in Folders → Add a folder…"
-					else (if (nNew == 0) "No new PDFs" else "$nNew new PDF" + (if (nNew == 1) "" else "s") + " added") + " · " + found.size + " on this tablet",
+					if (found.isEmpty()) "No PDFs found on this device. You can also pick a folder in Folders → Add a folder…"
+					else (if (nNew == 0) "No new PDFs" else "$nNew new PDF" + (if (nNew == 1) "" else "s") + " added") + " · " + found.size + " on this device",
 					Toast.LENGTH_LONG).show()
 				if (nNew > 0 && tab == T_RECENT) { tab = T_ALL; Store.setLibraryTab(this, tab) }
 				refresh()
@@ -1215,7 +1216,7 @@ class LibraryActivity : Activity() {
 	private fun openBook(b: Book) {
 		if (b.isMissing) {
 			AppDiagnostics.log(this, "LIBRARY OPEN BLOCKED: missing PDF reference")
-			Toast.makeText(this, "This PDF is no longer at its place on the tablet. Long-press it to remove it.", Toast.LENGTH_LONG).show()
+			Toast.makeText(this, "This PDF is no longer at its place on the device. Long-press it to remove it.", Toast.LENGTH_LONG).show()
 			return
 		}
 		openUri(Uri.parse(b.uri))

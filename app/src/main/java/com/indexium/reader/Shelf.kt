@@ -203,6 +203,7 @@ object Shelf {
 					if (p != null && p in out) continue
 					val rel = if (relIx >= 0) c.getString(relIx) else null
 					if ("/$p".contains("/$NOTEBOOK_FOLDER/") || "/$rel".contains("/$NOTEBOOK_FOLDER/")) continue
+					if (isDeleted(nm, p ?: rel)) continue
 					var folder = rel?.trim('/')?.ifEmpty { null } ?: p?.let { File(it).parentFile?.name ?: "" } ?: ""
 					if (p != null) {
 						val root = roots.keys.firstOrNull { p.startsWith("$it/") }
@@ -221,7 +222,7 @@ object Shelf {
 		val kids = try { dir.listFiles() } catch (_: Throwable) { null } ?: return
 		for (f in kids) {
 			val n = f.name
-			if (n.startsWith(".")) continue
+			if (isDeleted(n, null)) continue
 			if (f.isDirectory) {
 				if (depth == 0 && n == "Android") continue // app data and caches
 				if (n == NOTEBOOK_FOLDER) continue
@@ -235,15 +236,26 @@ object Shelf {
 	private fun label(root: File, dir: File?, prefix: String): String {
 		val rel = dir?.absolutePath?.removePrefix(root.absolutePath)?.trim('/') ?: ""
 		return when {
-			prefix.isEmpty() -> rel.ifEmpty { "Main storage" }
+			prefix.isEmpty() -> short(rel).ifEmpty { "Main storage" }
 			rel.isEmpty() -> prefix
-			else -> "$prefix/$rel"
+			else -> "$prefix/${short(rel)}"
 		}
 	}
 
+	/** Hidden, deleted-but-kept (".trashed-…") or in a recycle bin. [path] may be null. */
+	fun isDeleted(name: String, path: String?): Boolean {
+		val parts = (path?.split('/') ?: emptyList()) + name
+		return parts.any { s -> s.startsWith(".") || s.lowercase().replace(Regex("[ _-]"), "").let { it == "recyclebin" || it == "trash" } }
+	}
+
+	/** "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Documents" → "WhatsApp Documents". */
+	private fun short(folder: String): String = folder
+		.replace(Regex("^Android/media/[^/]+/"), "")
+		.replace(Regex("^WhatsApp( Business)?/Media/"), "")
+
 	/** The folder a book is in, also for PDFs opened with Open PDF when Android tells it. */
 	fun folderOf(b: Book): String {
-		if (b.folder.isNotEmpty()) return b.folder
+		if (b.folder.isNotEmpty()) return short(b.folder)
 		val u = Uri.parse(b.uri)
 		if (u.scheme == "file") return File(u.path ?: "").parentFile?.name ?: ""
 		val id = try { DocumentsContract.getDocumentId(u) } catch (_: Throwable) { return "" }

@@ -802,16 +802,19 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun closeExtraEngines() {
 		val open = docs.filter { it.engine != null && it !== cur }.sortedByDescending { it.lastUsed }
-		for (d in open.drop(MAX_OPEN - 1)) shutDoc(d)
+		for (d in open.drop(MAX_OPEN - 1)) {
+			// Unsaved notes stay in memory until they are safely in the file.
+			if (d.notebookId == null && d.unsaved) saveDoc(d, force = true) else shutDoc(d)
+		}
 	}
 
 	/** Saves (if needed) and closes a tab's engine; the tab itself stays. */
-	private fun shutDoc(d: Doc) {
+	private fun shutDoc(d: Doc, discard: Boolean = false) {
 		val e = d.engine ?: return
 		main.removeCallbacks(d.autosave)
 		d.token?.stopped = true
 		d.notesToken?.stopped = true
-		if (d.opened && (e.dirty || e.pendingEdits || d.saving)) e.saveAndClose { err -> if (err != null) { e.log("Tab close save failed: $err"); e.close(); if (!destroying) toast("PDF save failed: $err") } }
+		if (!discard && d.opened && (e.dirty || e.pendingEdits || d.saving)) e.saveAndClose { err -> if (err != null) { e.log("Tab close save failed: $err"); e.close(); if (!destroying) toast("PDF save failed: $err") } }
 		else e.close()
 		d.engine = null
 		d.opened = false
@@ -823,17 +826,38 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		d.parked = null
 	}
 
-	private fun closeTab(d: Doc, switch: Boolean = true) {
+	private fun closeTab(d: Doc, switch: Boolean = true, discard: Boolean = false) {
 		val i = docs.indexOf(d)
 		if (i < 0) return
+		// Unsaved notes: write them first, and keep the tab open if that fails.
+		if (!discard && d.opened && d.notebookId == null && d.unsaved) {
+			saveDoc(d, force = true) { err ->
+				if (err == null) closeTab(d, switch)
+				else if (!destroying && !isFinishing && d in docs) {
+					if (d !== cur) activate(d)
+					keepOrDiscard(d, err) { closeTab(d, switch, true) }
+				}
+			}
+			return
+		}
 		focusPane(false)
 		d.book?.let { b -> if (d === cur && d.opened) b.page = pages.page; Store.put(this, b) }
 		if (d === cur) { pages.clearAll(); cur = null; hideSelBar(); closeEditor(false) }
-		shutDoc(d)
+		shutDoc(d, discard && d.unsaved)
 		docs.removeAt(i)
 		if (docs.isEmpty()) { saveTabs(); goLibrary(); return }
 		if (switch && cur == null) activate(docs[minOf(i, docs.size - 1)])
 		else { renderTabs(); saveTabs() }
+	}
+
+	private fun keepOrDiscard(d: Doc, err: String, discard: () -> Unit) {
+		AlertDialog.Builder(this, Ui.dialogStyle(this))
+			.setTitle("Notes not saved in “" + d.title + "”")
+			.setMessage("Indexium could not write to this file ($err). Save a copy to keep your notes.")
+			.setPositiveButton("Save a copy") { _, _ -> if (d in docs) { if (d !== cur) activate(d); saveCopy() } }
+			.setNeutralButton("Retry") { _, _ -> if (d in docs) closeTab(d) }
+			.setNegativeButton("Close without saving") { _, _ -> discard() }
+			.show()
 	}
 
 	private fun closeAllTabs() {
@@ -867,7 +891,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				left--
 				if (left == 0) {
 					try { wait.dismiss() } catch (_: Throwable) { }
-					if (failure == null) exitNow() else toast("Indexium not closed: $failure")
+					if (failure == null) exitNow()
+					else dirty.firstOrNull { it.unsaved }?.let { bad -> keepOrDiscard(bad, failure!!) { closeTab(bad, discard = true); if (docs.isNotEmpty()) closeIndexium() } }
 				}
 			}
 		}
@@ -1725,6 +1750,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			markDock()
 			fillToolStrip()
 			if (t != Tool.NONE) showBars(true)
+			main.post { marginToolStrip() }
 			if (t == Tool.PEN) AppDiagnostics.log(this, "PEN ACTIVATION COMPLETE")
 		} catch (e: Throwable) {
 			AppDiagnostics.log(this, "TOOL ACTIVATION FAILED: ${t.name}: ${e.javaClass.simpleName}: ${e.message}")
@@ -1995,6 +2021,9 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun fillToolStrip() {
 		val c = this
 		toolStrip.removeAllViews()
+		// Markup pens float on the left of a tablet or sideways phone; otherwise the strip is in the lower bar.
+		val side = fresh() && !Ui.uprightPhone(c) && noteDoc == null && (penFamily(tool) || tool == Tool.HIGHLIGHTER)
+		placeToolStrip(side)
 		if (tool == Tool.NONE) { toolStrip.visibility = View.GONE; return }
 		toolStrip.visibility = View.VISIBLE
 		val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.dp(c, 8f), 0, Ui.dp(c, 8f), 0) }
@@ -2092,6 +2121,22 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			}
 		}
 		val closeBtn = stripIcon(R.drawable.ic_close, false) { setTool(Tool.NONE) }
+		if (side) {
+			row.orientation = LinearLayout.VERTICAL
+			row.gravity = Gravity.CENTER_HORIZONTAL
+			row.setPadding(0, 0, 0, 0)
+			for (i in 0 until row.childCount) {
+				val v = row.getChildAt(i)
+				val lp = v.layoutParams as LinearLayout.LayoutParams
+				if (lp.width == 1) { lp.width = Ui.dp(c, 24f); lp.height = 1 } // separators lie flat
+				lp.gravity = Gravity.CENTER_HORIZONTAL
+				lp.setMargins(0, Ui.dp(c, 4f), 0, Ui.dp(c, 4f))
+				v.layoutParams = lp
+			}
+			toolStrip.addView(closeBtn)
+			toolStrip.addView(ScrollView(c).apply { isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; addView(row) }, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP))
+			return
+		}
 		// Compact (phone) strips: prompt moves above the row and the close button is pinned outside the
 		// scrollable row, so the colour dots (incl. Custom +) and the ✕ are always visible/reachable.
 		if (resources.displayMetrics.widthPixels < Ui.dp(c, 480f)) {
@@ -2113,6 +2158,32 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			row.addView(closeBtn)
 			toolStrip.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(row) }, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP))
 		}
+	}
+
+	/** Moves the tool strip between the lower bar and a floating bar on the left edge. */
+	private fun placeToolStrip(side: Boolean) {
+		val dest: ViewGroup = if (side) root else bottomBar
+		if (toolStrip.parent !== dest) {
+			(toolStrip.parent as? ViewGroup)?.removeView(toolStrip)
+			if (side) root.addView(toolStrip, root.indexOfChild(mainPages) + 1, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.LEFT or Gravity.CENTER_VERTICAL))
+			else bottomBar.addView(toolStrip, if (dock.parent === bottomBar) bottomBar.indexOfChild(dock) else bottomBar.childCount, Ui.lp(Ui.MATCH, Ui.WRAP))
+			toolStrip.orientation = if (side) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+			toolStrip.background = if (side) Ui.round(Ui.PANEL, Ui.dpf(this, 16f), Ui.dp(this, 1f), Ui.LINE) else null
+			toolStrip.elevation = if (side) Ui.dpf(this, 3f) else 0f
+			val pad = if (side) Ui.dp(this, 4f) else 0
+			toolStrip.setPadding(pad, pad, pad, pad)
+		}
+		if (side) marginToolStrip()
+	}
+
+	/** Keeps the floating bar clear of the header, the lower bar and a left-edge dock. */
+	private fun marginToolStrip() {
+		if (toolStrip.parent !== root) return
+		val lp = toolStrip.layoutParams as FrameLayout.LayoutParams
+		lp.leftMargin = Ui.dp(this, 8f) + if (dockOnLeft) Ui.dp(this, dockWidthDp) else 0
+		lp.topMargin = (if (barsShown) topWrap.height else 0) + Ui.dp(this, 8f)
+		lp.bottomMargin = (if (barsShown) bottomBar.height else 0) + Ui.dp(this, 8f)
+		toolStrip.layoutParams = lp
 	}
 
 	private fun styleChip(st: Store.PenStyle, all: MutableList<Store.PenStyle>): View {
@@ -4039,6 +4110,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun showBars(show: Boolean) {
 		val changed = show != barsShown
 		barsShown = show
+		if (panel.visibility == View.VISIBLE) main.post { placePanel() }
+		main.post { marginToolStrip() }
 		placeNotebookPane()
 		refreshFloatingCapture()
 		applyBarGeometry(changed)
@@ -4130,6 +4203,9 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val tall = if (sheetFull) 0.92f else 0.56f
 		lp.height = if (sheet && panelTab != P_SEARCH && root.height > 0) (root.height * tall).toInt() else Ui.MATCH
 		lp.gravity = if (sheet) Gravity.BOTTOM else Gravity.END
+		val between = !sheet && fresh() && barsShown && panelTab != P_SEARCH
+		lp.topMargin = if (between) topWrap.height else 0
+		lp.bottomMargin = if (between) bottomBar.height else 0
 		panel.layoutParams = lp
 		(panel.background as? android.graphics.drawable.GradientDrawable)?.let { bg ->
 			val r = Ui.dpf(this, 16f)
@@ -5181,7 +5257,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val e = Ui.styleEditText(EditText(c)).apply {
 			hint = "Search in this PDF"
 			setSingleLine()
-			imeOptions = EditorInfo.IME_ACTION_SEARCH
+			imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
 			background = Ui.round(Ui.CARD, Ui.dpf(c, 10f), Ui.dp(c, 1f), Ui.LINE)
 			setPadding(Ui.dp(c, 14f), Ui.dp(c, 10f), Ui.dp(c, 14f), Ui.dp(c, 10f))
 			setText(d.query)
@@ -5297,7 +5373,23 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 		val opts = listOf(Triple("Scroll", "Pages one below the other", Store.SCROLL), Triple("Single page", "One page at a time, swipe sideways", Store.SINGLE), Triple("Two pages", "Two pages side by side", Store.TWO))
 		var dlg: Dialog? = null
-		for ((name, sub, mode) in opts) {
+		val small = fresh() && !Ui.uprightPhone(this)
+		fun across() = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; box.addView(this, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 6f) }) }
+		fun little(row: LinearLayout, label: String, on: Boolean, click: () -> Unit) {
+			row.addView(Ui.button(c, label, on) { click() }.apply {
+				textSize = 13f; setSingleLine(); ellipsize = TextUtils.TruncateAt.END
+				minHeight = Ui.dp(c, 40f); setPadding(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), 0)
+			}, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { setMargins(Ui.dp(c, 3f), 0, Ui.dp(c, 3f), 0) })
+		}
+		fun choose(mode: Int) {
+			d.book?.layout = mode
+			d.book?.let { Store.put(c, it) }
+			pages.setLayout(mode, d.book?.crop == true)
+			updateSub()
+			dlg?.dismiss()
+		}
+		if (small) across().let { r -> for ((name, _, mode) in opts) little(r, name, d.layout == mode) { choose(mode) } }
+		else for ((name, sub, mode) in opts) {
 			val on = d.layout == mode
 			box.addView(LinearLayout(c).apply {
 				orientation = LinearLayout.VERTICAL
@@ -5306,13 +5398,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				addView(Ui.text(c, name, 15f, if (on) Ui.ACCENT else Ui.INK, Ui.SANS_MEDIUM))
 				addView(Ui.text(c, sub, 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 3f), 0, 0) })
 				isClickable = true
-				setOnClickListener {
-					d.book?.layout = mode
-					d.book?.let { Store.put(c, it) }
-					pages.setLayout(mode, d.book?.crop == true)
-					updateSub()
-					dlg?.dismiss()
-				}
+				setOnClickListener { choose(mode) }
 			}, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) })
 		}
 		box.addView(Sheets.switchRow(c, "Crop margins", d.book?.crop == true) { v ->
@@ -5320,18 +5406,25 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			d.book?.let { Store.put(c, it) }
 			pages.setLayout(d.layout, v)
 		})
-		box.addView(Sheets.row(c, R.drawable.ic_crop, "Manual crop · odd pages") { dlg?.dismiss(); manualCrop(d, false) })
-		box.addView(Sheets.row(c, R.drawable.ic_crop, "Manual crop · even pages") { dlg?.dismiss(); manualCrop(d, true) })
-		box.addView(Sheets.row(c, R.drawable.ic_crop, "Reset manual crop") {
+		fun resetCrop() {
 			d.book?.let { b -> b.oddManualCrop = ""; b.evenManualCrop = ""; b.evenCrop = false; b.cropPages = ""; b.crop = false; Store.put(c,b); pages.setManualCrop("",""); pages.setLayout(d.layout,false,false,null) }
 			dlg?.dismiss()
-		})
+		}
+		if (small) across().let { r ->
+			little(r, "Crop odd", false) { dlg?.dismiss(); manualCrop(d, false) }
+			little(r, "Crop even", false) { dlg?.dismiss(); manualCrop(d, true) }
+			little(r, "Reset", false) { resetCrop() }
+		} else {
+			box.addView(Sheets.row(c, R.drawable.ic_crop, "Manual crop · odd pages") { dlg?.dismiss(); manualCrop(d, false) })
+			box.addView(Sheets.row(c, R.drawable.ic_crop, "Manual crop · even pages") { dlg?.dismiss(); manualCrop(d, true) })
+			box.addView(Sheets.row(c, R.drawable.ic_crop, "Reset manual crop") { resetCrop() })
+		}
 
 		// Page colour (this PDF).
 		box.addView(Ui.text(c, "Page colour", 13f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 8f)) })
 		val names = arrayOf("Day", "Sepia", "Night", "Black")
 		val paper = intArrayOf(0xFFFFFFFF.toInt(), 0xFFF5E6C7.toInt(), 0xFF2B2A27.toInt(), 0xFF000000.toInt())
-		val inkc = intArrayOf(Ui.INK, 0xFF4A3B22.toInt(), 0xFFD8D4CC.toInt(), 0xFFCDCDCD.toInt())
+		val inkc = intArrayOf(0xFF1C1B19.toInt(), 0xFF4A3B22.toInt(), 0xFFD8D4CC.toInt(), 0xFFCDCDCD.toInt())
 		val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
 		val tiles = ArrayList<TextView>()
 		for (i in 0..3) {
@@ -6104,7 +6197,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		pendingNbBook = b; pendingNbName = name; pendingNbSubj = subj; pendingNbFolder = folderName; pendingNbThen = then
 		android.app.AlertDialog.Builder(this, Ui.dialogStyle(this))
 			.setTitle("Where should notebooks be saved?")
-			.setMessage("Notebooks are kept in Indexium’s private folder on this tablet (inside the app’s own storage, where they edit safely — they show in Indexium’s Notebooks tab, not in Files). You can also keep a copy in a folder you choose (SD card or shared storage) — Indexium syncs a copy there whenever a notebook closes. You can change this anytime in Settings → Notebooks.")
+			.setMessage("Notebooks are kept in Indexium’s private folder on this device (inside the app’s own storage, where they edit safely — they show in Indexium’s Notebooks tab, not in Files). You can also keep a copy in a folder you choose (SD card or shared storage) — Indexium syncs a copy there whenever a notebook closes. You can change this anytime in Settings → Notebooks.")
 			.setPositiveButton("Indexium's folder") { _, _ ->
 				Store.setNotebookStorageAsked(this@ReaderActivity, true)
 				resumePendingNotebook()
@@ -7285,6 +7378,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				if (isDestroyed) return
 				applyLayoutStyle()
 				if (panel.visibility == View.VISIBLE) placePanel()
+				fillToolStrip()
 				// New width: pick the dock's full/short labels for it again.
 				buildDock()
 				placeDock()
