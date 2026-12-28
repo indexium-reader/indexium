@@ -53,6 +53,10 @@ class ToolBox(private val settings: Settings) {
 
 	/** The tool in hand as a look to keep, and taking one again. */
 	val look: Look get() = Look(tool, when (tool) { Tool.MARK -> mark.ordinal; Tool.SHAPE -> shape.ordinal; else -> 0 }, colour(), if (hasWidth) width else 0f)
+	/** Tools that draw on the page, where a finger scrolls once a pen has been used. */
+	val draws get() = tool == Tool.MARK || hasWidth || tool == Tool.ERASER
+	/** Tools with which the button on the pen's side rubs out. */
+	val sideErases get() = tool == Tool.PEN || tool == Tool.MARKER || tool == Tool.ERASER
 	val hasWidth get() = tool == Tool.PEN || tool == Tool.MARKER || tool == Tool.SHAPE
 
 	fun take(l: Look) {

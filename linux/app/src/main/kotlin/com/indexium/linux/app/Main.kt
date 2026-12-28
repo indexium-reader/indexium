@@ -96,7 +96,12 @@ fun main(args: Array<String>) {
 			onPreviewKeyEvent = { e -> app.quiet && shortcut(e, app) },
 			onKeyEvent = { e -> app.quiet && escape(e, app) }
 		) {
-			DisposableEffect(window) { Pen.attach(window); onDispose { Pen.detach(window) } }
+			DisposableEffect(window) {
+				Pen.sideErases = { app.tools.sideErases }
+				Pen.used = { if (!settings.penSeen) settings.penSeen = true }
+				Pen.attach(window)
+				onDispose { Pen.detach(window) }
+			}
 			val dark = when (settings.theme) { Theme.SYSTEM -> isSystemInDarkTheme(); Theme.LIGHT -> false; Theme.DARK -> true }
 			LaunchedEffect(dark) { app.usualLook { settings.dark = dark }; Files.dark = dark }
 			LaunchedEffect(app.fullScreen) { state.placement = if (app.fullScreen) WindowPlacement.Fullscreen else WindowPlacement.Floating }

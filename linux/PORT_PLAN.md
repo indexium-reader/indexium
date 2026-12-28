@@ -14,7 +14,7 @@ Build a separate Kotlin desktop app with **Compose Multiplatform for Desktop**, 
 
 ## Status
 
-- **Steps 1 to 6 are written.** The core has 37 tests. Version 0.2.0 brought the notebook, menus, Library and settings up to the Android app and gave the app a new look: one top bar, a tool rail on the left, Inter as the font. The screens were tried by hand on a virtual screen: reading, marking up, undo, saving and reopening, a locked PDF, the library and a notebook beside a book. Still to check on a real Linux desktop: smoothness, Wayland, file dialogs and pen pressure.
+- **Steps 1 to 6 are written.** The core has 37 tests. Version 0.2.0 brought the notebook, menus, Library and settings up to the Android app and gave the app a new look: one top bar, a tool rail on the left, Inter as the font. The screens were tried by hand on a virtual screen: reading, marking up, undo, saving and reopening, a locked PDF, the library and a notebook beside a book. Still to check on a real Linux desktop: smoothness, Wayland, file dialogs and a real pen.
 - **Files going to and from Android:** the same `Mgn*` keys are written and tested here, but no file marked up on a real phone has been tried yet.
 - **Packaging works.** The GitHub build makes one AppImage. It is `.github/workflows/linux-build.yml` at the top of the repository.
 - **MuPDF is patched** (`native/undo.patch`), because undo went wrong in two ways: after a save it could lose notes, and after adding a picture or file it stopped working. Both are faults in MuPDF itself.
@@ -101,7 +101,7 @@ Steps 3 and 4 are the largest, because the page view and reader screen hold more
 
 | Risk | Answer |
 |---|---|
-| **Pen pressure.** Android uses pressure and tilt for stroke width. The 1.13 notes mention no Linux pen support. | `org.lecturestudio.stylus` 0.3.0 (Linux x86-64, X11, last published February 2024) is built into the **Pen test** window. It needs trying with a real pen. If it fails, pens draw at a fixed width, or the choice moves to GTK before much is built. |
+| **Pen.** Compose sees a pen only as a mouse, and Java merges the movements that wait while the window is busy, so strokes turned into straight lines on a Surface. The stylus library tried first never saw the pen through XWayland. | `PenReader.kt` reads the pen's device from XInput 2, on its own thread, and `Pen.kt` hands every point to the window. Tried with a simulated pen on XWayland 23.2 and 24.1, and not yet with a real one. |
 | **Text boxes look different.** They are saved with a picture of the text, so Android ones should display the same. Editing one on Linux redraws it with Linux fonts. | Ship fixed fonts with the app and compare edited boxes in step 4. |
 | **Wayland.** Compose goes through XWayland, so fractional scaling may look soft. | Check in step 1 on GNOME and KDE. |
 | **Other distros.** Anything built on a new system may not start on an older one. | Build on AlmaLinux 8 with the Temurin JDK, which carries its own font libraries. A distro's JDK does not, and the packaging script refuses it. |
@@ -118,4 +118,3 @@ Steps 3 and 4 are the largest, because the page view and reader screen hold more
 - [Compose Multiplatform changelog](https://raw.githubusercontent.com/JetBrains/compose-jb/master/CHANGELOG.md)
 - [Compose on X11, developer discussion](https://slack-chats.kotlinlang.org/t/34118029/i-got-frustrated-by-compose-desktop-being-x11-only-on-linux-)
 - [Java-GI](https://java-gi.codeberg.page/)
-- [Stylus library](https://github.com/lectureStudio/stylus)

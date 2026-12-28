@@ -18,12 +18,8 @@ dependencies {
 	implementation("org.jetbrains.compose.material3:material3:1.13.0")
 	// The look of the file window on systems without GTK, such as WSL.
 	implementation("com.formdev:flatlaf:3.7.2")
-	// Reading pictures from the X11 clipboard.
+	// Reading the pen, and pictures from the clipboard, straight from X11.
 	implementation("net.java.dev.jna:jna:5.17.0")
-	// Pen pressure through X11. The app must keep working when it can't load.
-	implementation("org.lecturestudio.stylus:stylus-awt:0.3.0")
-	// There is no ARM version of its native part, so pens draw at one width there.
-	if (!arm) runtimeOnly("org.lecturestudio.stylus:stylus:0.3.0:linux-x86_64")
 }
 
 val nativeOut = rootProject.file("native/out")

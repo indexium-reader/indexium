@@ -40,7 +40,18 @@ class Gestures(private val doc: DocState, private val app: AppState) {
 	/** The line being drawn or rubbed: x, y, x, y… in page points. */
 	var line by mutableStateOf<Pair<Int, List<Float>>?>(null)
 		private set
-	private val pressures = ArrayList<Float>()
+	/** How hard the pen is pressed and how far it leans, added up over the line. */
+	private var pressureSum = 0f
+	private var tiltSum = 0f
+	private var pressureCount = 0
+	/** One width per stroke, from the pen on the whole, as in the Android app. */
+	val widthScale: Float get() {
+		if (pressureCount == 0 || tools.tool == Tool.MARKER) return 1f
+		val pressed = (0.6f + 0.9f * pressureSum / pressureCount).coerceIn(0.65f, 1.5f)
+		val leaning = 1f + 0.3f * (tiltSum / pressureCount / 45f).coerceIn(0f, 1f)
+		return (pressed * leaning).coerceIn(0.6f, 1.6f)
+	}
+	private var pressedWhen = 0L
 	/** Where a note would go, or a shape or area being drawn, in page points. */
 	var ghost by mutableStateOf<Pair<Int, RectF>?>(null)
 		private set
@@ -60,6 +71,7 @@ class Gestures(private val doc: DocState, private val app: AppState) {
 		val now = System.currentTimeMillis()
 		clicks = if (now - lastPress < 400 && (at - lastAt).getDistance() < 6 * app.density) clicks + 1 else 1
 		lastPress = now
+		pressedWhen = now
 		pressedAt = at
 		lastAt = at
 		moved = false
@@ -70,13 +82,13 @@ class Gestures(private val doc: DocState, private val app: AppState) {
 	private fun begin(at: Offset, shift: Boolean): Doing {
 		if (tools.tool == Tool.SELECT) grabHandle(at)?.let { return it }
 		val (page, x, y) = doc.toPage(at) ?: run { if (tools.tool == Tool.SELECT) doc.clearSelection(); return Pan }
-		if (Pen.erasing) return startErasing(page, x, y)
+		if (Pen.acting && (Pen.erasing || Pen.side && tools.sideErases)) return startErasing(page, x, y)
 		return when (tools.tool) {
 			Tool.SELECT -> beginSelect(page, x, y, shift)
 			Tool.MARK -> startText(page, x, y, mark = true) ?: Pan
 			Tool.PEN, Tool.MARKER -> {
 				doc.clearSelection()
-				pressures.clear()
+				pressureSum = 0f; tiltSum = 0f; pressureCount = 0
 				addPoint(page, x, y, first = true)
 				Draw(page)
 			}
@@ -169,6 +181,7 @@ class Gestures(private val doc: DocState, private val app: AppState) {
 		val by = at - lastAt
 		lastAt = at
 		moved = true
+		if (byFinger()) { line = null; doc.textSel = null; doing = Pan }
 		val d = doing
 		if (d is Pan) { doc.scrollBy(-by.x, -by.y); return }
 		val page = when (d) {
@@ -195,12 +208,15 @@ class Gestures(private val doc: DocState, private val app: AppState) {
 		}
 	}
 
+	/** A finger is drawing although there is a pen. That is known only a moment after the press. */
+	private fun byFinger() = app.settings.penSeen && tools.draws && doing !is Pan && doing !is Nothing && Pen.fingerSince(pressedWhen)
+
 	private fun box(x0: Float, y0: Float, x1: Float, y1: Float) = RectF(minOf(x0, x1), minOf(y0, y1), maxOf(x0, x1), maxOf(y0, y1))
 
 	private fun addPoint(page: Int, x: Float, y: Float, first: Boolean = false) {
 		val had = if (first) emptyList() else line?.second.orEmpty()
 		if (had.isNotEmpty() && hypot(x - had[had.size - 2], y - had[had.size - 1]) * doc.zoom < 1.5f) return
-		if (settingsPressure) Pen.pressure?.let(pressures::add)
+		if (settingsPressure && Pen.acting) Pen.pressure?.let { pressureSum += it; tiltSum += Pen.tilt; pressureCount++ }
 		line = page to had + x + y
 	}
 
@@ -221,6 +237,7 @@ class Gestures(private val doc: DocState, private val app: AppState) {
 	}
 
 	fun release(at: Offset) {
+		if (byFinger()) { cancel(); if (tools.tool == Tool.MARK) doc.textSel = null; return }
 		val d = doing
 		val ghost = ghost
 		val drawn = line?.second.orEmpty().toFloatArray()
@@ -297,9 +314,7 @@ class Gestures(private val doc: DocState, private val app: AppState) {
 		// A dot is a very short line.
 		val pts = if (points.size == 2) floatArrayOf(points[0], points[1], points[0] + 0.1f, points[1]) else points
 		val marker = tools.tool == Tool.MARKER
-		// One width per stroke, from how hard the pen was pressed on the whole, as in the Android app.
-		val scale = if (marker || pressures.isEmpty()) 1f else (0.6f + 0.9f * pressures.average().toFloat()).coerceIn(0.65f, 1.5f)
-		val s = DocState.Stroke(page, pts, tools.colour(), tools.width * scale, if (marker) 0.35f else 1f)
+		val s = DocState.Stroke(page, pts, tools.colour(), tools.width * widthScale, if (marker) 0.35f else 1f)
 		doc.strokes.add(s)
 		doc.engine?.addInk(page, pts, s.rgb, s.width, s.opacity) { list, _ ->
 			if (list == null) doc.strokes.remove(s)

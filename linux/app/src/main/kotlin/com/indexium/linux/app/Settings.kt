@@ -91,6 +91,8 @@ class Settings(private val file: File) {
 	var markerWidth by number(12f)
 	var shapeWidth by number(1.6f)
 	var pressure by flag(true)
+	/** A pen has been used, so fingers scroll and only the pen draws. */
+	var penSeen by flag(false)
 	/** The eraser takes whole lines, or only the part it touches. */
 	var eraseWhole by flag(true)
 	/** Names under the tools. */
