@@ -31,7 +31,7 @@ object Tools {
 	fun open(a: Activity, onClosed: () -> Unit) {
 		val c: Context = a
 		val tabs = listOf(
-			Surface("Lower bar", "Shown under the page. Other tools stay under More.", Store.BAR_ITEMS, Store.BAR_DEFAULT, 6, { x, l -> Store.setMainBar(x, l) }, Store.mainBar(c).toMutableList()),
+			Surface("Lower bar", "Shown under the page. Other tools are under More; Search and Contents are also at the top.", Store.BAR_ITEMS, Store.BAR_DEFAULT, 6, { x, l -> Store.setMainBar(x, l) }, Store.mainBar(c).toMutableList()),
 			Surface("On text", "Shown when you hold selected text. The highlight colours always come first.", Store.TEXT_ITEMS, Store.TEXT_DEFAULT, 7, { x, l -> Store.setTextMenu(x, l) }, Store.textMenu(c).toMutableList()),
 			Surface("On empty space", "Shown when you hold an empty place on the page.", Store.EMPTY_ITEMS, Store.EMPTY_DEFAULT, 8, { x, l -> Store.setEmptyMenu(x, l) }, Store.emptyMenu(c).toMutableList())
 		)
