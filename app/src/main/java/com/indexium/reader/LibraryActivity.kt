@@ -615,6 +615,39 @@ class LibraryActivity : Activity() {
 
 	/* ---------- Folders ---------- */
 
+	/** A folder as a tile, for the tiles view. */
+	private fun folderTile(c: android.content.Context, label: String, run: () -> Unit): View = LinearLayout(c).apply {
+		orientation = LinearLayout.VERTICAL
+		gravity = Gravity.CENTER
+		minimumHeight = Ui.dp(c, 96f)
+		setPadding(Ui.dp(c, 8f), Ui.dp(c, 10f), Ui.dp(c, 8f), Ui.dp(c, 10f))
+		background = Ui.ripple(Ui.round(Ui.CARD, Ui.dpf(c, 12f), Ui.dp(c, 1f), Ui.LINE), Ui.dpf(c, 12f))
+		isClickable = true
+		contentDescription = label
+		addView(ImageView(c).apply { setImageResource(R.drawable.ic_folder); imageTintList = android.content.res.ColorStateList.valueOf(Ui.ACCENT) }, LinearLayout.LayoutParams(Ui.dp(c, 34f), Ui.dp(c, 34f)))
+		addView(Ui.text(c, label, if (Store.largeFolderText(c)) 16f else 13f, Ui.INK, Ui.SANS_MEDIUM).apply { gravity = Gravity.CENTER; maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, Ui.dp(c, 6f), 0, 0) })
+		setOnClickListener { run() }
+	}
+
+	/** Folder entries as rows in list view, or laid out several across in tiles view. */
+	private fun folderItems(c: android.content.Context, items: List<Triple<String, () -> Unit, ((View) -> Unit)?>>): List<View> {
+		fun withHold(v: View, hold: ((View) -> Unit)?) = v.apply { if (hold != null) setOnLongClickListener { hold(it); true } }
+		if (Store.libraryList(c)) return items.map { withHold(row(c, R.drawable.ic_folder, it.first, it.second), it.third) }
+		val cols = ((resources.displayMetrics.widthPixels / resources.displayMetrics.density - 40f) / 130f).toInt().coerceIn(2, 6)
+		return items.chunked(cols).map { line ->
+			LinearLayout(c).apply {
+				orientation = LinearLayout.HORIZONTAL
+				isBaselineAligned = false
+				setPadding(0, 0, 0, Ui.dp(c, 8f))
+				for (k in 0 until cols) {
+					val x = line.getOrNull(k)
+					addView(if (x == null) View(c) else withHold(folderTile(c, x.first, x.second), x.third),
+						LinearLayout.LayoutParams(0, if (x == null) 1 else Ui.MATCH, 1f).apply { setMargins(Ui.dp(c, 4f), 0, Ui.dp(c, 4f), 0) })
+				}
+			}
+		}
+	}
+
 	private fun showFolders() {
 		val c = this
 		val f = folder
@@ -626,23 +659,21 @@ class LibraryActivity : Activity() {
 			val groups = Store.books(c).groupBy { Shelf.folderOf(it).ifEmpty { OTHER_PLACES } }
 			if (groups.isNotEmpty()) {
 				rows.add(section("On this device"))
-				for ((name, l) in groups.toList().sortedWith(compareBy({ it.first == OTHER_PLACES }, { it.first.lowercase() })))
-					rows.add(row(c, R.drawable.ic_folder, name + groupInfo(l)) { group = name; showBody() })
+				rows.addAll(folderItems(c, groups.toList().sortedWith(compareBy({ it.first == OTHER_PLACES }, { it.first.lowercase() }))
+					.map { (name, l) -> Triple<String, () -> Unit, ((View) -> Unit)?>(name + groupInfo(l), { group = name; showBody() }, null) }))
 			}
 			rows.add(row(c, R.drawable.ic_refresh, if (scanning) "Looking for PDFs…" else "Find the PDFs on this device") { updateLibrary(false) })
 			rows.add(section("Browse a folder"))
-			for (x in folders) rows.add(row(c, R.drawable.ic_folder, x.name) { enterFolder(x) }.apply {
-				setOnLongClickListener {
-					val m = PopupMenu(Ui.popupContext(c), this)
+			rows.addAll(folderItems(c, folders.map { x -> Triple<String, () -> Unit, ((View) -> Unit)?>(x.name, { enterFolder(x) }, { anchor ->
+					val m = PopupMenu(Ui.popupContext(c), anchor)
 					m.menu.add("Remove this folder")
 					m.setOnMenuItemClickListener {
 						Store.removeFolder(c, x.uri)
 						try { contentResolver.releasePersistableUriPermission(Uri.parse(x.uri), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) } catch (_: Throwable) { }
 						showBody(); true
 					}
-					m.show(); true
-				}
-			})
+					m.show()
+			}) }))
 			rows.add(row(c, R.drawable.ic_plus, "Add a folder…") { pickFolder() })
 			lv.adapter = viewsAdapter(rows)
 			body.addView(lv)
@@ -653,9 +684,9 @@ class LibraryActivity : Activity() {
 		val rows = ArrayList<View>()
 		val here = folderPath.lastOrNull()?.second ?: f.name
 		rows.add(row(c, R.drawable.ic_up, here) { folderUp() })
+		rows.addAll(folderItems(c, entries.filter { it.dir }.map { e -> Triple<String, () -> Unit, ((View) -> Unit)?>(e.name, { folderPath.add(Pair(e.docId, e.name)); loadFolder() }, null) }))
 		for (e in entries) {
-			if (e.dir) rows.add(row(c, R.drawable.ic_folder, e.name) { folderPath.add(Pair(e.docId, e.name)); loadFolder() })
-			else {
+			if (!e.dir) {
 				val sizeMb = if (e.size > 0) String.format(" · %.1f MB", e.size / 1048576.0) else ""
 				val known = Store.find(c, e.name + "|" + e.size)
 				val tag = when { known == null || known.isNew -> " · New"; known.isFinished -> " · Finished"; else -> "" }

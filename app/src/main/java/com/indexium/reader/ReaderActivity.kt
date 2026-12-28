@@ -1808,6 +1808,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		iconDp = iconDp.coerceIn(17f, 30f)
 		maxSp = (maxSp + 0.5f).toInt().coerceIn(8, 13)
 		tileMinH = tileMinH.coerceIn(38f, 68f)
+		if (slim() && !left) { showLabels = false; tileMinH = 36f; iconDp = 20f }
 		val minSp = 8
 		if (left) tileMinH = minOf(tileMinH, maxOf(limitingDp, 34f))
 		val compact = limitingDp < 72f
@@ -2022,8 +2023,10 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val c = this
 		toolStrip.removeAllViews()
 		// Markup pens float on the left of a tablet or sideways phone; otherwise the strip is in the lower bar.
-		val side = fresh() && !Ui.uprightPhone(c) && noteDoc == null && (penFamily(tool) || tool == Tool.HIGHLIGHTER)
+		val side = penBarFloats()
 		placeToolStrip(side)
+		if (::slider.isInitialized && !slider.vertical) slider.visibility = if (side) View.GONE else View.VISIBLE
+		if (side) bottomBar.post { marginToolStrip() }
 		if (tool == Tool.NONE) { toolStrip.visibility = View.GONE; return }
 		toolStrip.visibility = View.VISIBLE
 		val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.dp(c, 8f), 0, Ui.dp(c, 8f), 0) }
@@ -4145,7 +4148,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		if (slider.vertical) {
 			place(slider, if (barsShown) 0f else Ui.dpf(this, 48f), 0f)
 			sliderMargins()
-		} else { slider.animate().cancel(); slider.translationX = 0f; slider.translationY = 0f; slider.visibility = View.VISIBLE }
+		} else { slider.animate().cancel(); slider.translationX = 0f; slider.translationY = 0f; slider.visibility = if (penBarFloats()) View.GONE else View.VISIBLE }
 		if (::undoBar.isInitialized && undoBar.visibility == View.VISIBLE) undoBar.translationY = -(if (barsShown) bottomBar.height.toFloat() else 0f) - Ui.dpf(this, 10f)
 	}
 
@@ -4203,7 +4206,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val tall = if (sheetFull) 0.92f else 0.56f
 		lp.height = if (sheet && panelTab != P_SEARCH && root.height > 0) (root.height * tall).toInt() else Ui.MATCH
 		lp.gravity = if (sheet) Gravity.BOTTOM else Gravity.END
-		val between = !sheet && fresh() && barsShown && panelTab != P_SEARCH
+		val between = !sheet && fresh() && barsShown && panelTab != P_SEARCH && !(panelTab == P_PAGES && slim())
 		lp.topMargin = if (between) topWrap.height else 0
 		lp.bottomMargin = if (between) bottomBar.height else 0
 		panel.layoutParams = lp
@@ -4225,6 +4228,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun applyLayoutStyle() {
 		if (!::countBtn.isInitialized) return
 		val new = fresh()
+		applySlimBars()
 		layoutBtn.visibility = if (new) View.GONE else View.VISIBLE
 		viewBtn.visibility = if (new) View.VISIBLE else View.GONE
 		val counted = new && Ui.uprightPhone(this)
@@ -4234,6 +4238,29 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		countBtn.contentDescription = docs.size.toString() + " PDFs open"
 		if (!new) matchBar.visibility = View.GONE
 	}
+
+	/** New layout on a sideways phone: shorter header, tab row, slider and lower bar. */
+	private fun slim() = fresh() && Ui.flatPhone(this)
+
+	private fun penBarFloats() = fresh() && !Ui.uprightPhone(this) && noteDoc == null && (penFamily(tool) || tool == Tool.HIGHLIGHTER)
+
+	private fun applySlimBars() {
+		val c = this
+		val slim = slim()
+		bookTop.minimumHeight = Ui.dp(c, if (slim) 40f else 54f)
+		for (i in 0 until bookTop.childCount) {
+			val v = bookTop.getChildAt(i)
+			if (v is ImageView || v === viewBtn) { v.layoutParams.height = Ui.dp(c, if (slim) 38f else 44f); v.requestLayout() }
+		}
+		(titleView.parent as View).setPadding(Ui.dp(c, 6f), Ui.dp(c, if (slim) 1f else 6f), Ui.dp(c, 6f), Ui.dp(c, if (slim) 1f else 6f))
+		subView.setPadding(0, Ui.dp(c, if (slim) 0f else 3f), 0, 0)
+		tabScroll0()?.let { t -> for (i in 0 until t.childCount) { val v = t.getChildAt(i); v.layoutParams.height = Ui.dp(c, if (slim) 32f else 40f); v.requestLayout() } }
+		if (!slider.vertical) slider.layoutParams?.let { it.height = Ui.dp(c, if (slim) 30f else sliderRowDp()); slider.requestLayout() }
+		panelTabRow0()?.minimumHeight = Ui.dp(c, if (slim) 40f else 52f)
+	}
+
+	private fun tabScroll0(): ViewGroup? = if (::tabBar.isInitialized) tabBar as? ViewGroup else null
+	private fun panelTabRow0(): View? = if (::panelTabRow.isInitialized) panelTabRow else null
 
 	/** The open PDFs, for an upright phone where there is no tab row. */
 	private fun openPdfList() {
@@ -4634,6 +4661,12 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			setOnClickListener { AlertDialog.Builder(c, Ui.dialogStyle(c)).setMessage(hint).setPositiveButton("OK", null).show() }
 		}, LinearLayout.LayoutParams(Ui.dp(c, 32f), Ui.dp(c, 32f)).apply { leftMargin = Ui.dp(c, 8f) })
 		box.addView(head)
+		// Sideways phone: the options scroll in a short area of their own so the page pictures stay visible.
+		val opts = if (!slim()) box else LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }.also { inner ->
+			box.addView(object : ScrollView(c) {
+				override fun onMeasure(w: Int, h: Int) = super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(Ui.dp(context, 104f), View.MeasureSpec.AT_MOST))
+			}.apply { isVerticalFadingEdgeEnabled = true; addView(inner) }, Ui.lp(Ui.MATCH, Ui.WRAP))
+		}
 		/** A button that shares its row equally, so nothing needs swiping sideways. */
 		fun fitted(row: LinearLayout, label: String, click: () -> Unit): TextView = Ui.button(c, label, false) { click() }.apply {
 			textSize = 13f; setSingleLine(); ellipsize = TextUtils.TruncateAt.END
@@ -4679,7 +4712,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				pagesGridAdapter?.notifyDataSetChanged()
 				pagesHeadRefresh?.invoke()
 			}.apply { contentDescription = "Clear selection" })
-			box.addView(strip)
+			opts.addView(strip)
 		}
 
 		// Chapter shortcut (from the contents outline), loaded like the Notes tab loads it.
@@ -4721,13 +4754,13 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			chAct(if (fresh()) "Notebook" else "Notebook…") { showPageTargetPopup("notebook", d.uri, pagesOfChapter) }
 			if (compactPanel || fresh()) chBox.addView(chBtns, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
 			else chBox.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(chBtns) })
-			box.addView(chBox)
+			opts.addView(chBox)
 		}
 		if (!fresh()) box.addView(Ui.text(c, hint, 11.5f, Ui.MUTED).apply { setPadding(Ui.dp(c, 12f), Ui.dp(c, 2f), Ui.dp(c, 12f), Ui.dp(c, 6f)) })
 
 		// Action row (rebuilt by refreshHead as the selection/clipboard changes).
 		val actions = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setPadding(Ui.dp(c, 12f), Ui.dp(c, 4f), Ui.dp(c, 12f), Ui.dp(c, 10f)) }
-		if (fresh()) box.addView(actions)
+		if (fresh()) opts.addView(actions)
 		else box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; addView(actions) })
 
 		val grid = GridView(c).apply {
@@ -5484,18 +5517,19 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val d = cur
 		// The sheet is at most 560dp wide. Scale its contents to the width actually available:
 		// bigger icons and labels on tablet-sized screens, fewer tile columns on narrow ones.
-		val sheetDp = minOf(560f, c.resources.displayMetrics.widthPixels / c.resources.displayMetrics.density)
-		val big = sheetDp >= 360f
-		val cols = when { sheetDp >= 520f -> 4; sheetDp >= 380f -> 3; else -> 2 }
-		val iconDp = if (big) 32f else 26f
+		val flat = slim()
+		val sheetDp = minOf(if (flat) 760f else 560f, c.resources.displayMetrics.widthPixels / c.resources.displayMetrics.density)
+		val big = sheetDp >= 360f && !flat
+		val cols = when { flat -> 7; sheetDp >= 520f -> 4; sheetDp >= 380f -> 3; else -> 2 }
+		val iconDp = if (flat) 20f else if (big) 32f else 26f
 		val gapDp = if (big) 18f else 14f
 		fun bigRow(icon: Int, label: String, run: () -> Unit): View {
 			val v = Sheets.row(c, icon, label, run) as LinearLayout
-			v.minimumHeight = Ui.dp(c, if (big) 60f else 50f)
+			v.minimumHeight = Ui.dp(c, if (flat) 38f else if (big) 60f else 50f)
 			(v.getChildAt(0) as? ImageView)?.layoutParams =
 				LinearLayout.LayoutParams(Ui.dp(c, iconDp), Ui.dp(c, iconDp)).apply { rightMargin = Ui.dp(c, gapDp) }
 			(v.getChildAt(1) as? TextView)?.apply {
-				textSize = if (big) 18f else 15f
+				textSize = if (flat) 13f else if (big) 18f else 15f
 				layoutParams = LinearLayout.LayoutParams(0, Ui.WRAP, 1f)
 			}
 			return v
@@ -5508,15 +5542,16 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			// there instead of the dock label's auto-shrink range.
 			(v.getChildAt(1) as? TextView)?.apply {
 				if (android.os.Build.VERSION.SDK_INT >= 26) setAutoSizeTextTypeWithDefaults(android.widget.TextView.AUTO_SIZE_TEXT_TYPE_NONE)
-				textSize = if (big) 14f else 11.5f
+				textSize = if (big) 14f else if (flat) 11f else 11.5f
 			}
-			v.setPadding(0, Ui.dp(c, if (big) 14f else 8f), 0, Ui.dp(c, if (big) 14f else 8f))
+			val padDp = if (flat) 3f else if (big) 14f else 8f
+			v.setPadding(0, Ui.dp(c, padDp), 0, Ui.dp(c, padDp))
 			return v
 		}
 		fun bigButton(label: String, filled: Boolean, run: () -> Unit): TextView =
 			Ui.button(c, label, filled) { run() }.apply {
 				textSize = if (big) 16f else 14.5f
-				minHeight = Ui.dp(c, if (big) 52f else 44f)
+				minHeight = Ui.dp(c, if (flat) 40f else if (big) 52f else 44f)
 				setPadding(Ui.dp(c, if (big) 10f else 18f), 0, Ui.dp(c, if (big) 10f else 18f), 0)
 			}
 		val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
@@ -5537,28 +5572,36 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		for (k in 0 until left) r?.addView(View(c), Ui.lp(0, 1, 1f))
 		box.addView(grid)
 		box.addView(Ui.line(c))
+		val rows = ArrayList<View>()
 		if (d != null && d.engine != null) {
-			if (d.engine?.isPdf == true) box.addView(bigRow(R.drawable.ic_doc, "Save to this file now") {
+			if (d.engine?.isPdf == true) rows.add(bigRow(R.drawable.ic_doc, "Save to this file now") {
 				run {
 					val e = d.engine
 					if (e == null || (d !== noteDoc && !e.dirty && !e.pendingEdits && !d.saving)) toast("Everything is already saved in the file")
 					else { d.saveProblemShown = false; saveDoc(d, force = d === noteDoc) { err -> if (err == null) toast("Saved in the file ✓") } }
 				}
 			})
-			box.addView(bigRow(R.drawable.ic_doc, "Save a copy…") { run { saveCopy() } })
-			box.addView(bigRow(R.drawable.ic_share, "Share this PDF") {
+			rows.add(bigRow(R.drawable.ic_doc, "Save a copy…") { run { saveCopy() } })
+			rows.add(bigRow(R.drawable.ic_share, "Share this PDF") {
 				run {
 					val i = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, d.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 					try { startActivity(Intent.createChooser(i, "Share PDF")) } catch (t: Throwable) { toast("No app to share with") }
 				}
 			})
-			box.addView(bigRow(R.drawable.ic_outline, "Open log") { run { Sheets.textDialog(c, "Open log", d.engine?.logText() ?: "") } })
+			rows.add(bigRow(R.drawable.ic_outline, "Open log") { run { Sheets.textDialog(c, "Open log", d.engine?.logText() ?: "") } })
 		}
-		if (fresh() && Ui.uprightPhone(c)) box.addView(bigRow(R.drawable.ic_plus, "Open another PDF") { run { plusMenu(subView) } })
+		if (fresh() && Ui.uprightPhone(c)) rows.add(bigRow(R.drawable.ic_plus, "Open another PDF") { run { plusMenu(subView) } })
+		// A sideways phone puts these three across so the menu fits without scrolling.
+		if (!flat) rows.forEach { box.addView(it) }
+		else for (line in rows.chunked(3)) box.addView(LinearLayout(c).apply {
+			orientation = LinearLayout.HORIZONTAL
+			for (v in line) addView(v, Ui.lp(0, Ui.WRAP, 1f))
+			repeat(3 - line.size) { addView(View(c), Ui.lp(0, 1, 1f)) }
+		})
 		box.addView(Ui.line(c))
 		// Compact (phone) sheets stack the close actions full-width with bottom padding instead of squeezing three across.
 		val compactSheet = resources.displayMetrics.widthPixels < Ui.dp(c, 480f)
-		val closes = LinearLayout(c).apply { orientation = if (compactSheet) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, 12f), 0, Ui.dp(c, 16f)) }
+		val closes = LinearLayout(c).apply { orientation = if (compactSheet) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL; setPadding(0, Ui.dp(c, if (flat) 4f else 12f), 0, if (flat) 0 else Ui.dp(c, 16f)) }
 		if (compactSheet) {
 			closes.addView(bigButton("Close PDF", false) { run { cur?.let { closeTab(it) } } }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) })
 			closes.addView(bigButton("Close all tabs", false) { run { closeAllTabs() } }, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP).apply { bottomMargin = Ui.dp(c, 8f) })
@@ -5572,7 +5615,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		box.addView(closes)
 		val sv = ScrollView(c).apply { addView(box) }
-		dlg = Sheets.bottom(this, "More", sv)
+		dlg = Sheets.bottom(this, "More", sv, flat)
 	}
 
 	/* ---------- floating capture button (Settings › Tools) ---------- */
@@ -7378,6 +7421,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				if (isDestroyed) return
 				applyLayoutStyle()
 				if (panel.visibility == View.VISIBLE) placePanel()
+				if (panel.visibility == View.VISIBLE && panelTab == P_PAGES && fresh()) showPanelTab(P_PAGES)
 				fillToolStrip()
 				// New width: pick the dock's full/short labels for it again.
 				buildDock()

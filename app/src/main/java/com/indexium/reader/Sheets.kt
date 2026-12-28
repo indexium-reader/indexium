@@ -55,17 +55,18 @@ object Sheets {
 
 
 	/** A sheet that slides up from the bottom, with a title and any content. */
-	fun bottom(a: Activity, title: String, content: View): Dialog {
+	/** [flat] is for a sideways phone: wider, no title, less padding. */
+	fun bottom(a: Activity, title: String, content: View, flat: Boolean = false): Dialog {
 		val d = Dialog(a)
 		d.requestWindowFeature(Window.FEATURE_NO_TITLE)
 		val box = LinearLayout(a).apply {
 			orientation = LinearLayout.VERTICAL
 			background = Ui.round(Ui.PANEL, Ui.dpf(a, 18f))
-			setPadding(Ui.dp(a, 20f), Ui.dp(a, 10f), Ui.dp(a, 20f), Ui.dp(a, 24f))
+			setPadding(Ui.dp(a, 20f), Ui.dp(a, if (flat) 4f else 10f), Ui.dp(a, 20f), Ui.dp(a, if (flat) 8f else 24f))
 		}
 		// Drag handle with a roomy touch area: swipe down past ~72dp dismisses the sheet (U5).
 		val handleWrap = FrameLayout(a).apply {
-			layoutParams = LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(a, 22f)).apply { bottomMargin = Ui.dp(a, 10f) }
+			layoutParams = LinearLayout.LayoutParams(Ui.MATCH, Ui.dp(a, if (flat) 14f else 22f)).apply { bottomMargin = Ui.dp(a, if (flat) 2f else 10f) }
 			addView(View(a).apply { background = Ui.round(Ui.LINE, Ui.dpf(a, 2f)) },
 				FrameLayout.LayoutParams(Ui.dp(a, 36f), Ui.dp(a, 4f), Gravity.CENTER))
 			var dy0 = 0f; var dragged = false
@@ -86,14 +87,14 @@ object Sheets {
 			}
 		}
 		box.addView(handleWrap)
-		box.addView(Ui.text(a, title, 17f, Ui.INK, Ui.SERIF).apply { setPadding(0, 0, 0, Ui.dp(a, 12f)) })
+		if (!flat) box.addView(Ui.text(a, title, 17f, Ui.INK, Ui.SERIF).apply { setPadding(0, 0, 0, Ui.dp(a, 12f)) })
 		box.addView(content)
 		d.setContentView(box)
 		d.window?.let { w ->
 			w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 			w.setGravity(Gravity.BOTTOM)
 			val wide = a.resources.displayMetrics.widthPixels
-			w.setLayout(minOf(wide, Ui.dp(a, 560f)), WindowManager.LayoutParams.WRAP_CONTENT)
+			w.setLayout(minOf(wide, Ui.dp(a, if (flat) 760f else 560f)), WindowManager.LayoutParams.WRAP_CONTENT)
 			w.setDimAmount(0.25f)
 		}
 		d.show()

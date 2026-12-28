@@ -140,6 +140,9 @@ object Ui {
 	/** An upright phone. Tablets (600dp and up) and sideways phones get tabs and small pop-up boxes. */
 	fun uprightPhone(c: Context) = portrait(c) && c.resources.configuration.smallestScreenWidthDp < 600
 
+	/** A sideways phone, where height is scarce. */
+	fun flatPhone(c: Context) = !portrait(c) && c.resources.configuration.smallestScreenWidthDp < 600
+
 	fun dp(c: Context, v: Float): Int =
 		TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.resources.displayMetrics).toInt()
 
