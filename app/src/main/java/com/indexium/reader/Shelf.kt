@@ -165,6 +165,9 @@ object Shelf {
 	/** A PDF found by scan. Walk-found entries carry a real [file]; MediaStore entries (modern Android, where direct paths are blocked and DATA is redacted) carry [uri]/[name]/[size] instead. */
 	class Found(val file: File, val folder: String, val uri: String = "", val size: Long = -1, val name: String = "")
 
+	/** The folder that receives notebook copies (Notebooks.syncPublic). Notebooks are not books of the Library. */
+	private const val NOTEBOOK_FOLDER = "Indexium Notebooks"
+
 	/** Every PDF on the tablet's storage and SD card (walks the folders, then asks Android's media list). */
 	fun scan(ctx: Context): List<Found> {
 		val roots = LinkedHashMap<String, String>() // path → label
@@ -199,6 +202,7 @@ object Shelf {
 					val p = if (dataIx >= 0) c.getString(dataIx) else null
 					if (p != null && p in out) continue
 					val rel = if (relIx >= 0) c.getString(relIx) else null
+					if ("/$p".contains("/$NOTEBOOK_FOLDER/") || "/$rel".contains("/$NOTEBOOK_FOLDER/")) continue
 					var folder = rel?.trim('/')?.ifEmpty { null } ?: p?.let { File(it).parentFile?.name ?: "" } ?: ""
 					if (p != null) {
 						val root = roots.keys.firstOrNull { p.startsWith("$it/") }
@@ -220,6 +224,7 @@ object Shelf {
 			if (n.startsWith(".")) continue
 			if (f.isDirectory) {
 				if (depth == 0 && n == "Android") continue // app data and caches
+				if (n == NOTEBOOK_FOLDER) continue
 				walk(root, f, label, depth + 1, out)
 			} else if (n.endsWith(".pdf", true) && f.length() > 0) {
 				out[f.absolutePath] = Found(f, label(root, dir, label))

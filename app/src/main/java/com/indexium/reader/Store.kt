@@ -95,6 +95,7 @@ object Files {
 
 	/** True when Indexium may write to [uri] now and after a restart: a file or folder the person picked. */
 	fun canSave(ctx: Context, uri: Uri): Boolean {
+		if (uri.scheme == "file") return File(uri.path ?: "").canWrite()
 		if (uri.scheme != "content") return false
 		return try {
 			val kept = ctx.contentResolver.persistedUriPermissions.any { it.isWritePermission && (it.uri == uri || inTree(it.uri, uri)) }
@@ -278,7 +279,11 @@ object Store {
 
 	/** Find new PDFs on the tablet when the Library opens. */
 	fun autoScan(ctx: Context) = prefs(ctx).getBoolean("autoScan", false)
-	fun setAutoScan(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("autoScan", v).apply()
+	/** Turning the scan on also lets the Library ask for file access again. */
+	fun setAutoScan(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("autoScan", v).putBoolean("storageAsked", false).apply()
+	/** Whether the Library already asked for file access by itself. */
+	fun storageAsked(ctx: Context) = prefs(ctx).getBoolean("storageAsked", false)
+	fun setStorageAsked(ctx: Context) = prefs(ctx).edit().putBoolean("storageAsked", true).apply()
 	/** Sorting PDFs into subjects is the user's choice: off on fresh installs (the Subjects tab prompts instead); installs that already harvested books (marked meta present) default on. */
 	fun subjectsOn(ctx: Context): Boolean {
 		val p = prefs(ctx)

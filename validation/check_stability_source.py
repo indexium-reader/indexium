@@ -848,19 +848,25 @@ class StabilityChecks(unittest.TestCase):
 
     def test_modern_android_scan_permissions(self):
         # READ_MEDIA_DOCUMENTS is not a real Android permission (requesting it is an
-        # instant deny): the scan asks for READ_EXTERNAL_STORAGE (legacy, maxSdk 32 in
-        # the manifest) and carries MediaStore content uris for modern Android.
+        # instant deny). READ_EXTERNAL_STORAGE shows other apps' PDFs only up to
+        # Android 10 (with legacy storage); Android 11+ needs all-files access.
         man=(D.parents[3]/"AndroidManifest.xml").read_text()
         self.assertNotIn("READ_MEDIA_DOCUMENTS",man)
         self.assertIn('READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"',man)
         lib=self.text("LibraryActivity.kt")
         self.assertNotIn("READ_MEDIA_DOCUMENTS",lib)
-        self.assertIn("VERSION.SDK_INT >= 33",lib)
+        self.assertIn('"android.permission.MANAGE_EXTERNAL_STORAGE"',man)
+        self.assertIn('android:requestLegacyExternalStorage="true"',man)
+        self.assertNotIn("VERSION.SDK_INT >= 33",lib)
+        self.assertIn("SDK_INT >= 30) return android.os.Environment.isExternalStorageManager()",lib)
+        self.assertIn("ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION",lib)
+        self.assertIn("askStorageOnce()",lib)
         self.assertIn('Folders → Add a folder…',lib)
         sh=self.text("Shelf.kt")
         self.assertIn("val uri: String = \"\"",sh)
         self.assertIn("RELATIVE_PATH",sh)
         self.assertIn("withAppendedId",sh)
+        self.assertIn("if (n == NOTEBOOK_FOLDER) continue",sh)
 
     def test_app_theme(self):
         # App theme (THEME_PLAN.md): a runtime Palette in Ui.kt replaces the old

@@ -45,6 +45,7 @@ class LibraryActivity : Activity() {
 		private const val REQ_OPEN = 11
 		private const val REQ_FOLDER = 12
 		private const val REQ_PERM = 13
+		private const val NO_ACCESS = "Indexium needs permission to look for PDFs. You can also pick a folder in Folders → Add a folder…, or use Open PDF."
 		/* Tab numbers (kept so the saved tab still works): shown as Recent · All · Favourites · Folders · Subjects · Notebooks. */
 		private const val T_RECENT = 0; private const val T_FAV = 1; private const val T_FOLDERS = 2; private const val T_ALL = 3; private const val T_SUBJECTS = 4; private const val T_NOTEBOOKS = 5
 		private val TAB_ORDER = listOf(T_RECENT, T_ALL, T_FAV, T_FOLDERS, T_SUBJECTS, T_NOTEBOOKS)
@@ -54,6 +55,8 @@ class LibraryActivity : Activity() {
 	private var group: String? = null
 	private var scanning = false
 	private var scanAfterPerm = false
+	/** The file picker is about to cover the Library, so nothing else may ask now. */
+	private var picking = false
 	private val prepTried = HashSet<String>()
 	private val prepIo = Executors.newSingleThreadExecutor()
 	/** Harvested metas waiting to be written in one batch (Store.putAll) instead of a full books-JSON rewrite per book. Debounced 600 ms; flushed on destroy. */
@@ -106,6 +109,7 @@ class LibraryActivity : Activity() {
 		if (intent?.getBooleanExtra(EXTRA_EXIT, false) == true) { finishAndRemoveTask(); return }
 		Thread { ShareProvider.sweep(applicationContext) }.start()
 		tab = Store.libraryTab(this).let { if (it in TAB_ORDER) it else T_RECENT }
+		scanAfterPerm = saved?.getBoolean("scanAfterPerm") == true
 		buildUi()
 		if (saved == null && intent?.getBooleanExtra(EXTRA_PICK, false) != true) maybeShowWizard()
 		if (saved == null && intent?.getBooleanExtra(EXTRA_PICK, false) == true) pickPdf()
@@ -136,6 +140,7 @@ class LibraryActivity : Activity() {
 			dlg.dismiss()
 			if (theme != themeBefore) recreate()
 			if (scan && hasStorage()) updateLibrary(quiet = true)
+			else if (theme == themeBefore) askStorageOnce() // recreate() asks on resume
 		}, Ui.lp(Ui.MATCH, Ui.WRAP))
 		dlg = AlertDialog.Builder(c, Ui.dialogStyle(c)).setTitle("Welcome to Indexium").setView(box).setCancelable(false).create()
 		dlg.show()
@@ -161,10 +166,20 @@ class LibraryActivity : Activity() {
 		if (Ui.isDark(this) != appliedDark) { Ui.applyTheme(this); recreate(); return }
 		resumed = true
 		refresh()
+		if (scanAfterPerm && android.os.Build.VERSION.SDK_INT >= 30) { // back from Android's all-files access screen
+			scanAfterPerm = false
+			if (hasStorage()) updateLibrary(false) else Toast.makeText(this, NO_ACCESS, Toast.LENGTH_LONG).show()
+		} else askStorageOnce()
+	}
+
+	override fun onSaveInstanceState(out: Bundle) {
+		super.onSaveInstanceState(out)
+		out.putBoolean("scanAfterPerm", scanAfterPerm)
 	}
 
 	override fun onPause() {
 		resumed = false
+		picking = false
 		super.onPause()
 	}
 
@@ -217,6 +232,8 @@ class LibraryActivity : Activity() {
 			background = Ui.round(Ui.CARD, Ui.dpf(c, 12f), Ui.dp(c, 1f), Ui.LINE)
 			setPadding(Ui.dp(c, 14f), Ui.dp(c, 10f), Ui.dp(c, 14f), Ui.dp(c, 10f))
 			setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
+			// The drawable is near-black; tint it so it shows in the dark theme.
+			if (android.os.Build.VERSION.SDK_INT >= 23) compoundDrawableTintList = android.content.res.ColorStateList.valueOf(Ui.MUTED)
 			compoundDrawablePadding = Ui.dp(c, 10f)
 			addTextChangedListener(object : TextWatcher {
 				override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
@@ -987,27 +1004,54 @@ class LibraryActivity : Activity() {
 
 	/**
 	 * Whether a library scan may run. Below API 23 permissions are granted at install
-	 * time (and checkSelfPermission does not exist yet). Up to API 32 the scan needs
-	 * READ_EXTERNAL_STORAGE. On API 33+ there is nothing to ask for: this app targets
-	 * 34, so the system ignores READ_EXTERNAL_STORAGE, and there is no document
-	 * equivalent of READ_MEDIA_IMAGES (no such Manifest.permission constant exists in
-	 * any API level). The scan then runs best-effort — Shelf.scan's MediaStore query
-	 * by content Uri — with Folders → Add a folder… (SAF) and Open PDF covering
-	 * whatever scoped storage won't show it.
+	 * time. Up to API 29 the scan needs READ_EXTERNAL_STORAGE. From API 30 that
+	 * permission covers only photos, videos and music, so PDFs saved by other apps
+	 * need all-files access, which the person turns on in Android's settings.
 	 */
 	private fun hasStorage(): Boolean {
 		if (android.os.Build.VERSION.SDK_INT < 23) return true
-		if (android.os.Build.VERSION.SDK_INT >= 33) return true
+		if (android.os.Build.VERSION.SDK_INT >= 30) return android.os.Environment.isExternalStorageManager()
 		return checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+	}
+
+	/** Asks for the access that [hasStorage] checks. The scan starts by itself once it is given. */
+	private fun askStorage() {
+		if (android.os.Build.VERSION.SDK_INT < 23) return
+		if (android.os.Build.VERSION.SDK_INT < 30) {
+			scanAfterPerm = true
+			requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_PERM)
+			return
+		}
+		AlertDialog.Builder(this, Ui.dialogStyle(this)).setTitle("Let Indexium find your PDFs")
+			.setMessage("Android hides PDFs saved by other apps, including those in Download, until you allow access to all files. Indexium looks only for PDFs, and nothing leaves this device.\n\nOn the next screen, turn on access for Indexium, then come back.")
+			.setPositiveButton("Continue") { _, _ -> openStorageSettings() }
+			.setNeutralButton("Pick a folder") { _, _ -> pickFolder() }
+			.setNegativeButton("Not now", null)
+			.show()
+	}
+
+	@android.annotation.TargetApi(30)
+	private fun openStorageSettings() {
+		scanAfterPerm = true
+		try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))) }
+		catch (_: Throwable) {
+			try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+			catch (_: Throwable) { scanAfterPerm = false; Toast.makeText(this, NO_ACCESS, Toast.LENGTH_LONG).show() }
+		}
+	}
+
+	/** With "Scan for new PDFs on open" on, asks once by itself. After that only the update buttons ask. */
+	private fun askStorageOnce() {
+		if (picking || !Store.wizardSeen(this) || !Store.autoScan(this) || Store.storageAsked(this) || hasStorage()) return
+		Store.setStorageAsked(this)
+		askStorage()
 	}
 
 	/** Looks for every PDF on the tablet and adds the new ones to the Library. */
 	private fun updateLibrary(quiet: Boolean) {
 		if (scanning) return
 		if (!hasStorage()) {
-			if (quiet) return
-			scanAfterPerm = true
-			if (android.os.Build.VERSION.SDK_INT >= 23) requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_PERM)
+			if (!quiet) askStorage()
 			return
 		}
 		scanning = true
@@ -1037,7 +1081,7 @@ class LibraryActivity : Activity() {
 				Store.putAll(this, add)
 				val nNew = add.count { known[it.key] == null }
 				if (!quiet || nNew > 0) Toast.makeText(this,
-					if (found.isEmpty()) "No PDFs found. Indexium may not be allowed to see the tablet's files — or pick a folder in Folders → Add a folder…"
+					if (found.isEmpty()) "No PDFs found on this tablet. You can also pick a folder in Folders → Add a folder…"
 					else (if (nNew == 0) "No new PDFs" else "$nNew new PDF" + (if (nNew == 1) "" else "s") + " added") + " · " + found.size + " on this tablet",
 					Toast.LENGTH_LONG).show()
 				if (nNew > 0 && tab == T_RECENT) { tab = T_ALL; Store.setLibraryTab(this, tab) }
@@ -1051,7 +1095,7 @@ class LibraryActivity : Activity() {
 		if (requestCode != REQ_PERM || !scanAfterPerm) return
 		scanAfterPerm = false
 		if (hasStorage()) updateLibrary(false)
-		else Toast.makeText(this, "Indexium needs permission to look for PDFs. You can also pick a folder in Folders → Add a folder…, or use Open PDF.", Toast.LENGTH_LONG).show()
+		else Toast.makeText(this, NO_ACCESS, Toast.LENGTH_LONG).show()
 	}
 
 	private fun viewsAdapter(rows: List<View>) = object : BaseAdapter() {
@@ -1115,6 +1159,7 @@ class LibraryActivity : Activity() {
 	/* ---------- opening ---------- */
 
 	private fun pickPdf() {
+		picking = true
 		// No type filter: some pickers (e.g. on Fire OS) showed nothing with one.
 		val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
 			.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)

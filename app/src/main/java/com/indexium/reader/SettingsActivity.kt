@@ -113,6 +113,8 @@ class SettingsActivity : Activity() {
 			background = Ui.round(Ui.CARD, Ui.dpf(c, 12f), Ui.dp(c, 1f), Ui.LINE)
 			setPadding(Ui.dp(c, 14f), Ui.dp(c, 10f), Ui.dp(c, 14f), Ui.dp(c, 10f))
 			setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
+			// The drawable is near-black; tint it so it shows in the dark theme.
+			if (android.os.Build.VERSION.SDK_INT >= 23) compoundDrawableTintList = android.content.res.ColorStateList.valueOf(Ui.MUTED)
 			compoundDrawablePadding = Ui.dp(c, 10f)
 		}
 		body.addView(search)

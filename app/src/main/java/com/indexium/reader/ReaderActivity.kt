@@ -4125,8 +4125,10 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val sheet = fresh() && Ui.portrait(this)
 		val lp = panel.layoutParams as FrameLayout.LayoutParams
 		lp.width = panelWidth()
-		val tall = if (panelTab == P_SEARCH) 0.92f else if (sheetFull) 0.92f else 0.56f
-		lp.height = if (sheet && root.height > 0) (root.height * tall).toInt() else Ui.MATCH
+		// Search fills the screen: a fixed-height bottom sheet pushed the typing box off the top
+		// once the keyboard shrank the window.
+		val tall = if (sheetFull) 0.92f else 0.56f
+		lp.height = if (sheet && panelTab != P_SEARCH && root.height > 0) (root.height * tall).toInt() else Ui.MATCH
 		lp.gravity = if (sheet) Gravity.BOTTOM else Gravity.END
 		panel.layoutParams = lp
 		(panel.background as? android.graphics.drawable.GradientDrawable)?.let { bg ->
