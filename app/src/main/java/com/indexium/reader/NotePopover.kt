@@ -155,7 +155,7 @@ class NotePopover(
 				setOnLongClickListener { act.editColour?.invoke(i); act.editColour != null }
 			}
 			swatches += v
-			sw.addView(v, LinearLayout.LayoutParams(dp(22f), dp(22f)).apply { setMargins(dp(5f), 0, dp(5f), 0) })
+			sw.addView(v, LinearLayout.LayoutParams(dp(30f), dp(30f)).apply { setMargins(dp(5f), 0, dp(5f), 0) })
 		}
 		markColour(colour)
 		notePane.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(sw) })
@@ -163,8 +163,9 @@ class NotePopover(
 		actions.addView(textButton("Edit", Ui.ACCENT) { act.edit() })
 		act.reply?.let { r -> actions.addView(textButton("Reply", Ui.ACCENT) { r() }) }
 		actions.addView(Ui.icon(c, R.drawable.ic_notebook, Ui.INK, 36f, "Send to notebook") { act.sendNotebook() })
-		actions.addView(textButton("Delete", Ui.DANGER_ON) { act.delete() })
 		act.more?.let { m -> actions.addView(Ui.icon(c, R.drawable.ic_more, Ui.INK, 36f) { v -> m(v) }) }
+		actions.addView(View(c), Ui.lp(0, 1, 1f))
+		actions.addView(textButton("Delete", Ui.DANGER_ON) { act.delete() })
 		notePane.addView(actions, Ui.lp(Ui.MATCH, dp(44f)))
 		col.addView(notePane, Ui.lp(Ui.MATCH, 0, 1f))
 

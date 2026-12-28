@@ -5556,20 +5556,32 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
 		var dlg: Dialog? = null
 		fun run(f: () -> Unit) { dlg?.dismiss(); f() }
-		val grid = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
-		// Everything that is not in the bottom bar, then Settings.
+		// Everything that is not in the bottom bar, grouped: things added to the page, then page actions and Settings.
 		val bar = Store.mainBar(c)
+		val adds = setOf("note", "textbox", "typewriter", "picture", "stamp", "file", "capture")
+		val addTiles = ArrayList<Triple<Int, String, () -> Unit>>()
 		val tiles = ArrayList<Triple<Int, String, () -> Unit>>()
-		for (id in Store.BAR_ITEMS) if (id !in bar && id !in setOf("contents", "goto", "search")) tiles.add(Triple(Store.itemIcon(id), Store.itemLabel(id)) { run { runItem(id, null) } })
+		for (id in Store.BAR_ITEMS) if (id !in bar && id !in setOf("contents", "goto", "search")) (if (id in adds) addTiles else tiles).add(Triple(Store.itemIcon(id), Store.itemLabel(id)) { run { runItem(id, null) } })
 		tiles.add(Triple(R.drawable.ic_settings, "Settings") { run { startActivity(Intent(c, SettingsActivity::class.java)) } })
-		var r: LinearLayout? = null
-		for ((k, t) in tiles.withIndex()) {
-			if (k % cols == 0) { r = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }; grid.addView(r) }
-			r!!.addView(bigTile(t.first, t.second) { t.third() }, Ui.lp(0, Ui.WRAP, 1f))
+		fun group(title: String, items: List<Triple<Int, String, () -> Unit>>, per: Int) = LinearLayout(c).apply {
+			orientation = LinearLayout.VERTICAL
+			addView(Ui.text(c, title, 12f, Ui.MUTED).apply { setPadding(Ui.dp(c, 6f), Ui.dp(c, 4f), 0, 0) })
+			var r: LinearLayout? = null
+			for ((k, t) in items.withIndex()) {
+				if (k % per == 0) { r = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }; addView(r) }
+				r!!.addView(bigTile(t.first, t.second) { t.third() }, Ui.lp(0, Ui.WRAP, 1f))
+			}
+			for (k in 0 until (per - items.size % per) % per) r?.addView(View(c), Ui.lp(0, 1, 1f))
 		}
-		val left = (cols - tiles.size % cols) % cols
-		for (k in 0 until left) r?.addView(View(c), Ui.lp(0, 1, 1f))
-		box.addView(grid)
+		// A sideways phone puts the two groups side by side so the menu fits without scrolling.
+		if (flat && addTiles.isNotEmpty()) box.addView(LinearLayout(c).apply {
+			orientation = LinearLayout.HORIZONTAL
+			addView(group("Add to page", addTiles, 4), Ui.lp(0, Ui.WRAP, 4f))
+			addView(group("Page", tiles, 3), Ui.lp(0, Ui.WRAP, 3f))
+		}) else {
+			if (addTiles.isNotEmpty()) box.addView(group("Add to page", addTiles, cols))
+			box.addView(group("Page", tiles, cols))
+		}
 		box.addView(Ui.line(c))
 		val rows = ArrayList<View>()
 		if (d != null && d.engine != null) {
