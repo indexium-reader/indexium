@@ -82,6 +82,7 @@ object Ui {
 	/** Resolves the theme choice into the token vars. Call first in every
 	 *  Activity.onCreate, before any view is built. Returns whether Dark is now active. */
 	fun applyTheme(c: Context): Boolean {
+		loadFonts(c)
 		val dark = isDark(c)
 		pal = if (dark) DARK else LIGHT
 		GROUND = pal.ground; PANEL = pal.panel; CARD = pal.card
@@ -132,9 +133,19 @@ object Ui {
 		else if (luminance(bg) > 0.18f) 0xFF1C1B19.toInt()
 		else 0xFFF1EDE3.toInt()
 
-	val SANS: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-	val SANS_MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-	val SERIF: Typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+	// Inter from Android 8; older versions keep the system fonts. SERIF is the heading face.
+	var SANS: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+	var SANS_MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+	var SERIF: Typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
+
+	private fun loadFonts(c: Context) {
+		if (android.os.Build.VERSION.SDK_INT < 26) return
+		try {
+			SANS = c.resources.getFont(R.font.inter_regular)
+			SANS_MEDIUM = c.resources.getFont(R.font.inter_medium)
+			SERIF = c.resources.getFont(R.font.inter_semibold)
+		} catch (_: Throwable) { }
+	}
 
 	fun portrait(c: Context) = c.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
 	/** An upright phone. Tablets (600dp and up) and sideways phones get tabs and small pop-up boxes. */

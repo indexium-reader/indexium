@@ -509,10 +509,10 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn("restoreScrollY",s)
         self.assertIn('"Page colour for new PDFs"',s)
         self.assertIn("Store.setDefaultColour(c, it)",s)
-        self.assertIn("Store.largeFolderText(c)",s)
+        self.assertNotIn("largeFolderText",s)
         self.assertNotIn("Long-press text:",s)
         # Reading is one card (no loose controls, no section header).
-        r=s[s.index("private fun readingSection()"):s.index("private fun toolsSection()")]
+        r=s[s.index("private fun readingSection()"):s.index("private fun librarySection()")]
         self.assertNotIn('header("',r)
         self.assertIn('arrayOf("Horizontal (bottom)", "Vertical (right edge)")',r)
         self.assertIn('"Layout for new PDFs"',r)
@@ -524,10 +524,10 @@ class StabilityChecks(unittest.TestCase):
         self.assertNotIn("toolDockSize",self.text("Store.kt"))
         self.assertNotIn("toolDockSize",self.text("ReaderActivity.kt"))
         self.assertIn("private fun sliderRowDp() = 46f",self.text("ReaderActivity.kt"))
-        # Customize Tools: Done persists all three surfaces; Cancel discards.
+        # Customize Tools: one screen, each change saved as it is made.
         t=self.text("Tools.kt")
-        self.assertIn("bar.save(c, bar.cur); text.save(c, text.cur); empty.save(c, empty.cur)",t)
-        self.assertIn('"Cancel"',t)
+        self.assertIn("s.save(c, s.cur)",t)
+        self.assertNotIn('"Cancel"',t)
         # Dead arranger removed.
         self.assertNotIn("fun arrange(",self.text("Sheets.kt"))
 
@@ -537,7 +537,7 @@ class StabilityChecks(unittest.TestCase):
         # one subpage (D7/D8 cuts excepted); no section headers anywhere.
         s=self.text("SettingsActivity.kt")
         self.assertIn("private fun navRow(",s)
-        for dest in ("reading","notebooks","tools","library","about"):
+        for dest in ("reading","notebooks","library","about"):
             self.assertIn('showSection("%s")'%dest,s)
         self.assertIn('arrayOf("Light", "Dark", "System")',s)  # theme stays inline on Home
         self.assertIn("Annotation colours are set on the reader's tool strip.",s)
@@ -553,10 +553,11 @@ class StabilityChecks(unittest.TestCase):
                        "Store.setKeepScreenOn(c, it)","Store.setNotebookAutoHide(c, it)","Store.setDirectTyping(c, it)",
                        "Store.setPaper(c, it)","Store.setSubjectNotebooks(c, it == 1)","Store.setAutoScan(c, it)",
                        "Store.setSubjectsOn(c, it)","Store.setInitialRenderBatch(c, batches[it])","Store.setAutoSave(c, it)",
-                       "Store.setLargeFolderText(c, it)","Store.setLibraryList(c, it)","Store.setFloatingCapture(c, it)"):
+                       "Store.setLibraryList(c, it)"):
             self.assertIn(setter,s)
-        # Tools: reset-capture row only while floating capture is on.
-        t=s[s.index("private fun toolsSection()"):s.index("private fun librarySection()")]
+        # Tools opens its own screen; reset-capture shows only while floating capture is on.
+        self.assertIn("Tools.open(c)",s)
+        t=self.text("Tools.kt")
         self.assertIn("if (Store.floatingCapture(c))",t)
         self.assertIn('"Reset capture button position"',t)
         # D8: paper is Plain/Lined only; a stored dotted/squared reads as lined.
@@ -585,10 +586,6 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("A docked notebook always shows its",s)
         self.assertIn("Pages prepared when a PDF first opens.",s)
         self.assertIn('"Library display"',s)
-        # Tools overview counts line inside the Tools subpage.
-        t=s[s.index("private fun toolsSection()"):s.index("private fun librarySection()")]
-        self.assertIn("Long-press text: ",t)
-        self.assertIn("Empty space: ",t)
         # Still no section headers / single scroll.
         self.assertNotIn('header("',s)
 
@@ -700,7 +697,7 @@ class StabilityChecks(unittest.TestCase):
         self.assertIn("fun setFloatingCapture(ctx: Context",st)
         self.assertIn("fun captureBtnX(ctx: Context)",st)
         self.assertIn("fun setCaptureBtnPosition(ctx: Context",st)
-        s=self.text("SettingsActivity.kt")
+        s=self.text("Tools.kt")
         self.assertIn('"Floating capture button"',s)
         self.assertIn("Store.setFloatingCapture(c, it)",s)
         self.assertIn('"Reset capture button position"',s)
@@ -962,14 +959,12 @@ class StabilityChecks(unittest.TestCase):
         self.assertGreaterEqual(lib.count("sizeText(b)"),3)
         self.assertIn("ProgressLine(c, b.progress)",lib)
 
-    def test_tools_available_tiles_fixed_size(self):
-        # Available-tools tiles are a fixed 96x88dp wrapped by available width,
-        # not a stretched square grid (giant tiles on tablets).
+    def test_tools_single_list(self):
+        # One list with switches; no tile grid or nested Edit pages.
         t=self.text("Tools.kt")
-        self.assertIn("Ui.dp(c, 96f), Ui.dp(c, 88f)",t)
-        self.assertIn("availDp",t)
-        self.assertNotIn("super.onMeasure(w, w)",t)
-        self.assertNotIn("screenWidthDp >= 600) 4 else 3",t)
+        self.assertIn("On empty space",t)
+        self.assertIn('Turn one off first.',t)
+        self.assertNotIn('"Edit"',t)
 
     def test_drawables_exist(self):
         res=D.parents[3]/"res"

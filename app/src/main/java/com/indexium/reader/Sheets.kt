@@ -139,10 +139,10 @@ object Sheets {
 				if (android.os.Build.VERSION.SDK_INT >= 23) {
 					trackTintList = android.content.res.ColorStateList(
 						arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-						intArrayOf(Ui.ACCENT_FILL, Ui.LINE))
+						intArrayOf(Ui.ACCENT_FILL, Ui.MUTED))
 					thumbTintList = android.content.res.ColorStateList(
 						arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-						intArrayOf(Color.WHITE, if (Ui.isDark(c)) Ui.MUTED else Ui.CARD))
+						intArrayOf(Color.WHITE, Ui.MUTED))
 				}
 				setOnCheckedChangeListener { _, v -> change(v) }
 			}

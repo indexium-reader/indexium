@@ -81,7 +81,6 @@ class LibraryActivity : Activity() {
 	private val fresh get() = !Store.readerClassic(this)
 	private var builtClassic = false
 	private lateinit var headTitle: TextView
-	private lateinit var textSizeBtn: View
 	private lateinit var listBtn: View
 	private lateinit var tabsBar: View
 	private lateinit var navViews: List<TextView>
@@ -217,8 +216,6 @@ class LibraryActivity : Activity() {
 			background = Ui.ripple(null, Ui.dpf(c, 8f)); isClickable = true
 			setOnClickListener { flip(); text = label(); showBody() }
 		}
-		textSizeBtn = viewOption({ if (Store.largeFolderText(c)) "A−" else "A+" }) { Store.setLargeFolderText(c, !Store.largeFolderText(c)) }
-		head.addView(textSizeBtn)
 		// New layout: an icon beside the gear (grid while showing a list, lines while showing tiles). Classic keeps the word.
 		listBtn = if (!fresh) viewOption({ if (Store.libraryList(c)) "Tiles" else "List" }) { Store.setLibraryList(c, !Store.libraryList(c)) }
 		else Ui.icon(c, R.drawable.ic_grid) { v ->
@@ -404,7 +401,6 @@ class LibraryActivity : Activity() {
 		tabsBar.visibility = if (home || notes) View.GONE else View.VISIBLE
 		tabViews.forEachIndexed { k, v -> v.visibility = if (TAB_ORDER[k] == T_RECENT || TAB_ORDER[k] == T_NOTEBOOKS) View.GONE else View.VISIBLE }
 		cont.visibility = if (home && filter.isEmpty()) View.VISIBLE else View.GONE
-		textSizeBtn.visibility = if (tab == T_FOLDERS || tab == T_SUBJECTS) View.VISIBLE else View.GONE
 		listBtn.visibility = if (notes) View.GONE else View.VISIBLE
 		val on = if (home) 0 else if (notes) 2 else 1
 		navViews.forEachIndexed { k, v ->
@@ -483,9 +479,9 @@ class LibraryActivity : Activity() {
 		box.addView(grid, Ui.lp(Ui.MATCH, 0, 1f))
 	}
 
-	/** A folder/subject row; larger text when chosen in Settings. */
+	/** A folder/subject row: one readable size, the count on its own line. */
 	private fun row(c: android.content.Context, icon: Int, label: String, run: () -> Unit): View = Sheets.row(c, icon, label, run).also { v ->
-		if (Store.largeFolderText(c)) ((v as LinearLayout).getChildAt(1) as? TextView)?.apply { textSize = 19f; v.minimumHeight = Ui.dp(c, 60f) }
+		((v as LinearLayout).getChildAt(1) as? TextView)?.apply { textSize = 16f; v.minimumHeight = Ui.dp(c, 56f); setPadding(0, Ui.dp(c, 6f), 0, Ui.dp(c, 6f)) }
 	}
 
 	/** File size for a book meta line ("12.4 MB"); "" when unknown. Percent progress is not shown — it reads vague next to a concrete size/page count. */
@@ -506,7 +502,7 @@ class LibraryActivity : Activity() {
 				LinearLayout.LayoutParams(Ui.dp(c, 44f), Ui.dp(c, 58f)).apply { rightMargin = Ui.dp(c, 14f) })
 			addView(LinearLayout(c).apply {
 				orientation = LinearLayout.VERTICAL
-				addView(Ui.text(c, "", if (Store.largeFolderText(c)) 17f else 15f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+				addView(Ui.text(c, "", 15.5f, Ui.INK, Ui.SANS_MEDIUM).apply { maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
 				addView(Ui.text(c, "", 12f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 3f), 0, 0) })
 			}, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
 			layoutParams = AbsListView.LayoutParams(Ui.MATCH, Ui.WRAP)
@@ -625,7 +621,7 @@ class LibraryActivity : Activity() {
 		isClickable = true
 		contentDescription = label
 		addView(ImageView(c).apply { setImageResource(R.drawable.ic_folder); imageTintList = android.content.res.ColorStateList.valueOf(Ui.ACCENT) }, LinearLayout.LayoutParams(Ui.dp(c, 34f), Ui.dp(c, 34f)))
-		addView(Ui.text(c, label, if (Store.largeFolderText(c)) 16f else 13f, Ui.INK, Ui.SANS_MEDIUM).apply { gravity = Gravity.CENTER; maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, Ui.dp(c, 6f), 0, 0) })
+		addView(Ui.text(c, label, 14f, Ui.INK, Ui.SANS_MEDIUM).apply { gravity = Gravity.CENTER; maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; setPadding(0, Ui.dp(c, 6f), 0, 0) })
 		setOnClickListener { run() }
 	}
 
@@ -707,7 +703,7 @@ class LibraryActivity : Activity() {
 
 	/** " · 12 · 3 new" for a group of books. (The "% read" segment was removed everywhere by user decision.) */
 	private fun groupInfo(l: List<Book>): String {
-		var s = "  ·  " + l.size
+		var s = "\n" + l.size + (if (l.size == 1) " PDF" else " PDFs")
 		val n = l.count { it.isNew }
 		if (n > 0) s += " · $n new"
 		return s

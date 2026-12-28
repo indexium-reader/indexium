@@ -4206,9 +4206,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val tall = if (sheetFull) 0.92f else 0.56f
 		lp.height = if (sheet && panelTab != P_SEARCH && root.height > 0) (root.height * tall).toInt() else Ui.MATCH
 		lp.gravity = if (sheet) Gravity.BOTTOM else Gravity.END
-		val between = !sheet && fresh() && barsShown && panelTab != P_SEARCH && !(panelTab == P_PAGES && slim())
-		lp.topMargin = if (between) topWrap.height else 0
-		lp.bottomMargin = if (between) bottomBar.height else 0
+		lp.topMargin = 0
+		lp.bottomMargin = 0
 		panel.layoutParams = lp
 		(panel.background as? android.graphics.drawable.GradientDrawable)?.let { bg ->
 			val r = Ui.dpf(this, 16f)

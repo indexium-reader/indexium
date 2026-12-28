@@ -165,7 +165,7 @@ class SettingsActivity : Activity() {
 		nav.addView(Ui.line(c))
 		nav.addView(navRow("Notebooks", notebooksSummary, R.drawable.ic_notebook) { showSection("notebooks") })
 		nav.addView(Ui.line(c))
-		nav.addView(navRow("Tools", Store.mainBar(c).size.toString() + " / 6 tools", R.drawable.ic_settings) { showSection("tools") })
+		nav.addView(navRow("Tools", Store.mainBar(c).size.toString() + " / 6 tools", R.drawable.ic_settings) { Tools.open(c) { showHome() } })
 		nav.addView(Ui.line(c))
 		nav.addView(navRow("Files and saving", librarySummary, R.drawable.ic_library) { showSection("library") })
 		nav.addView(Ui.line(c))
@@ -196,7 +196,6 @@ class SettingsActivity : Activity() {
 		titleView.text = when (id) {
 			"reading" -> "Reading"
 			"notebooks" -> "Notebooks"
-			"tools" -> "Tools"
 			"library" -> "Files and saving"
 			else -> "About"
 		}
@@ -205,7 +204,6 @@ class SettingsActivity : Activity() {
 		body.addView(when (id) {
 			"reading" -> readingSection()
 			"notebooks" -> notebookCard()
-			"tools" -> toolsSection()
 			"library" -> librarySection()
 			else -> aboutSection()
 		})
@@ -287,20 +285,6 @@ class SettingsActivity : Activity() {
 		} catch (t: Throwable) { toast("Folder access failed: ${t.message}") }
 	}
 
-	private fun toolsSection(): LinearLayout {
-		val c = this
-		val box = card()
-		box.addView(Ui.text(c, "Bottom bar: " + Store.mainBar(c).size + "/6 · Long-press text: " + Store.textMenu(c).size + "/7 · Empty space: " + Store.emptyMenu(c).size + "/8", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
-		box.addView(Sheets.row(c, R.drawable.ic_settings, "Customize Tools") { Tools.open(c) { showHome() } })
-		box.addView(Ui.line(c))
-		box.addView(Sheets.switchRow(c, "Floating capture button", Store.floatingCapture(c)) { Store.setFloatingCapture(c, it); showSection("tools") })
-		if (Store.floatingCapture(c)) {
-			box.addView(Ui.line(c))
-			box.addView(Sheets.row(c, R.drawable.ic_crop, "Reset capture button position") { Store.setCaptureBtnPosition(c, Float.NaN, Float.NaN); toast("Capture button position reset") })
-		}
-		return box
-	}
-
 	private fun librarySection(): LinearLayout {
 		val c = this
 		val box = card()
@@ -315,7 +299,6 @@ class SettingsActivity : Activity() {
 		box.addView(Ui.text(c, "Off: saved on tab switch or close.", 12.5f, Ui.MUTED).apply { setPadding(0, 0, 0, Ui.dp(c, 10f)) })
 		box.addView(Ui.line(c))
 		box.addView(Ui.text(c, "Library display", 12.5f, Ui.MUTED, Ui.SANS_MEDIUM).apply { setPadding(0, Ui.dp(c, 10f), 0, Ui.dp(c, 2f)) })
-		box.addView(Sheets.switchRow(c, "Larger text on folder and subject rows", Store.largeFolderText(c)) { Store.setLargeFolderText(c, it) })
 		box.addView(Sheets.switchRow(c, "PDFs as a list instead of tiles", Store.libraryList(c)) { Store.setLibraryList(c, it) })
 		return box
 	}
