@@ -107,6 +107,23 @@ class SettingsActivity : Activity() {
 		body.removeAllViews()
 		scrollView?.scrollTo(0, 0)
 
+		val search = Ui.styleEditText(android.widget.EditText(c)).apply {
+			hint = "Search settings"
+			setSingleLine(); textSize = 15f; setTextColor(Ui.INK)
+			background = Ui.round(Ui.CARD, Ui.dpf(c, 12f), Ui.dp(c, 1f), Ui.LINE)
+			setPadding(Ui.dp(c, 14f), Ui.dp(c, 10f), Ui.dp(c, 14f), Ui.dp(c, 10f))
+			setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0)
+			compoundDrawablePadding = Ui.dp(c, 10f)
+		}
+		body.addView(search)
+		body.addView(View(c), LinearLayout.LayoutParams(1, Ui.dp(c, 12f)))
+
+		val status = card()
+		status.addView(navRow(if (Store.autoSave(c)) "Auto-save is on" else "Auto-save is off",
+			if (Store.autoSave(c)) "Changes are saved as you go" else "Use Save now in the More menu", R.drawable.ic_doc) { showSection("library") })
+		body.addView(status)
+		body.addView(View(c), LinearLayout.LayoutParams(1, Ui.dp(c, 12f)))
+
 		val theme = card()
 		theme.addView(Ui.text(c, "App theme", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
 		theme.addView(Sheets.segment(c, arrayOf("Light", "Dark", "System"), Store.themeMode(c)) {
@@ -115,6 +132,9 @@ class SettingsActivity : Activity() {
 			recreate()
 		})
 		theme.addView(Ui.text(c, "System follows your device light/dark setting.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 4f)) })
+		theme.addView(Ui.text(c, "Reader and library layout", 14f).apply { setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 8f)) })
+		theme.addView(Sheets.segment(c, arrayOf("New", "Classic"), if (Store.readerClassic(c)) 1 else 0) { Store.setReaderClassic(c, it == 1) })
+		theme.addView(View(c), LinearLayout.LayoutParams(1, Ui.dp(c, 4f)))
 		body.addView(theme)
 		body.addView(View(c), LinearLayout.LayoutParams(1, Ui.dp(c, 12f)))
 
@@ -132,16 +152,38 @@ class SettingsActivity : Activity() {
 		val librarySummary = (if (Store.autoSave(c)) "Auto-save on" else "Auto-save off") + " · " + (if (Store.autoScan(c)) "Scan on" else "Scan off")
 
 		val nav = card()
+		// Each row with the words Search settings finds it by.
+		val words = listOf(
+			"reading page slider tool dock layout colour scroll bars screen volume orientation",
+			"notebooks notebook paper folder placement floating docked",
+			"tools favourites highlight pen note capture bar",
+			"files and saving library auto save scan subjects",
+			"about version licence log feedback help privacy")
 		nav.addView(navRow("Reading", readingSummary, R.drawable.ic_outline) { showSection("reading") })
 		nav.addView(Ui.line(c))
 		nav.addView(navRow("Notebooks", notebooksSummary, R.drawable.ic_notebook) { showSection("notebooks") })
 		nav.addView(Ui.line(c))
 		nav.addView(navRow("Tools", Store.mainBar(c).size.toString() + " / 6 tools", R.drawable.ic_settings) { showSection("tools") })
 		nav.addView(Ui.line(c))
-		nav.addView(navRow("Library", librarySummary, R.drawable.ic_library) { showSection("library") })
+		nav.addView(navRow("Files and saving", librarySummary, R.drawable.ic_library) { showSection("library") })
 		nav.addView(Ui.line(c))
 		nav.addView(navRow("About", aboutSummary, R.drawable.ic_launcher) { showSection("about") })
 		body.addView(nav)
+		search.addTextChangedListener(object : android.text.TextWatcher {
+			override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+			override fun onTextChanged(s: CharSequence?, a: Int, b: Int, d: Int) {}
+			override fun afterTextChanged(s: android.text.Editable?) {
+				val q = s?.toString()?.trim()?.lowercase() ?: ""
+				// Rows sit at the even positions, with a line between them.
+				for ((k, w) in words.withIndex()) {
+					val v = if (w.contains(q)) View.VISIBLE else View.GONE
+					nav.getChildAt(k * 2).visibility = v
+					if (k > 0) nav.getChildAt(k * 2 - 1).visibility = v
+				}
+				val other = if (q.isEmpty()) View.VISIBLE else View.GONE
+				status.visibility = other; theme.visibility = other
+			}
+		})
 
 		body.addView(Ui.text(c, "Annotation colours are set on the reader's tool strip.", 12.5f, Ui.MUTED).apply { setPadding(0, Ui.dp(c, 16f), 0, 0) })
 	}
@@ -153,7 +195,7 @@ class SettingsActivity : Activity() {
 			"reading" -> "Reading"
 			"notebooks" -> "Notebooks"
 			"tools" -> "Tools"
-			"library" -> "Library"
+			"library" -> "Files and saving"
 			else -> "About"
 		}
 		body.removeAllViews()

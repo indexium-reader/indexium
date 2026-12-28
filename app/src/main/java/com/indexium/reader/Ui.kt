@@ -136,6 +136,10 @@ object Ui {
 	val SANS_MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
 	val SERIF: Typeface = Typeface.create(Typeface.SERIF, Typeface.NORMAL)
 
+	fun portrait(c: Context) = c.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
+	/** An upright phone. Tablets (600dp and up) and sideways phones get tabs and small pop-up boxes. */
+	fun uprightPhone(c: Context) = portrait(c) && c.resources.configuration.smallestScreenWidthDp < 600
+
 	fun dp(c: Context, v: Float): Int =
 		TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.resources.displayMetrics).toInt()
 

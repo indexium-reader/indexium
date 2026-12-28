@@ -28,6 +28,7 @@ import android.widget.GridView
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.ListView
 import android.widget.PopupMenu
 import android.widget.TextView
@@ -73,6 +74,15 @@ class LibraryActivity : Activity() {
 	private lateinit var tabScroll: HorizontalScrollView
 	private lateinit var body: FrameLayout
 	private var tab = 0
+	/* New layout: Home / Books / Notebooks along the bottom, over the same six tab values. */
+	private val fresh get() = !Store.readerClassic(this)
+	private var builtClassic = false
+	private lateinit var headTitle: TextView
+	private lateinit var textSizeBtn: View
+	private lateinit var listBtn: TextView
+	private lateinit var tabsBar: View
+	private lateinit var navViews: List<TextView>
+	private var lastBooksTab = T_ALL
 	private var filter = ""
 
 	/* Folders tab: the folder being browsed (null = list of added folders). */
@@ -145,6 +155,8 @@ class LibraryActivity : Activity() {
 	private var appliedDark = false
 
 	override fun onResume() {
+		// The layout may have been switched in Settings.
+		if (builtClassic == fresh) { recreate(); super.onResume(); return }
 		super.onResume()
 		if (Ui.isDark(this) != appliedDark) { Ui.applyTheme(this); recreate(); return }
 		resumed = true
@@ -180,7 +192,9 @@ class LibraryActivity : Activity() {
 		val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(Ui.dp(c, 20f), Ui.dp(c, 18f), Ui.dp(c, 20f), 0) }
 
 		val head = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-		head.addView(Ui.text(c, "Library", 32f, Ui.INK, Ui.SERIF).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }, Ui.lp(0, Ui.WRAP, 1f))
+		builtClassic = !fresh
+		headTitle = Ui.text(c, "Library", 32f, Ui.INK, Ui.SERIF).apply { setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }
+		head.addView(headTitle, Ui.lp(0, Ui.WRAP, 1f))
 		// View options live in the header utility zone (beside refresh/settings), not in the tab row:
 		// at phone width the tab row needs its full width for the six tabs.
 		fun viewOption(label: () -> String, flip: () -> Unit) = Ui.text(c, label(), 14f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
@@ -188,8 +202,10 @@ class LibraryActivity : Activity() {
 			background = Ui.ripple(null, Ui.dpf(c, 8f)); isClickable = true
 			setOnClickListener { flip(); text = label(); showBody() }
 		}
-		head.addView(viewOption({ if (Store.largeFolderText(c)) "A−" else "A+" }) { Store.setLargeFolderText(c, !Store.largeFolderText(c)) })
-		head.addView(viewOption({ if (Store.libraryList(c)) "Tiles" else "List" }) { Store.setLibraryList(c, !Store.libraryList(c)) })
+		textSizeBtn = viewOption({ if (Store.largeFolderText(c)) "A−" else "A+" }) { Store.setLargeFolderText(c, !Store.largeFolderText(c)) }
+		head.addView(textSizeBtn)
+		listBtn = viewOption({ if (Store.libraryList(c)) "Tiles" else "List" }) { Store.setLibraryList(c, !Store.libraryList(c)) }
+		head.addView(listBtn)
 		head.addView(Ui.icon(c, R.drawable.ic_refresh) { updateLibrary(false) }.apply { contentDescription = "Update library" })
 		head.addView(Ui.icon(c, R.drawable.ic_settings) { startActivity(Intent(c, SettingsActivity::class.java)) })
 		col.addView(head)
@@ -231,12 +247,25 @@ class LibraryActivity : Activity() {
 			addView(tabs)
 		}
 		bar.addView(tabScroll, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+		tabsBar = bar
 		col.addView(bar, Ui.lp(Ui.MATCH, Ui.WRAP))
 		col.addView(Ui.line(c))
 
 		body = FrameLayout(c)
 		col.addView(body, Ui.lp(Ui.MATCH, 0, 1f))
-		root.addView(col, Ui.flp(Ui.MATCH, Ui.MATCH, Gravity.NO_GRAVITY))
+		val navHeight = if (fresh) 60f else 0f
+		root.addView(col, Ui.flp(Ui.MATCH, Ui.MATCH, Gravity.NO_GRAVITY).apply { bottomMargin = Ui.dp(c, navHeight) })
+		val nav = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; setBackgroundColor(Ui.PANEL) }
+		navViews = listOf(Triple("Home", R.drawable.ic_library, T_RECENT), Triple("Books", R.drawable.ic_doc, -1), Triple("Notebooks", R.drawable.ic_notebook, T_NOTEBOOKS)).map { (label, icon, target) ->
+			Ui.text(c, label, 12f, Ui.MUTED, Ui.SANS_MEDIUM).apply {
+				gravity = Gravity.CENTER; isClickable = true; setPadding(0, Ui.dp(c, 8f), 0, Ui.dp(c, 6f))
+				setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0)
+				background = Ui.ripple(null)
+				setOnClickListener { setTab(if (target < 0) lastBooksTab else target) }
+				nav.addView(this, Ui.lp(0, Ui.MATCH, 1f))
+			}
+		}
+		if (fresh) root.addView(nav, Ui.flp(Ui.MATCH, Ui.dp(c, navHeight), Gravity.BOTTOM))
 
 		val open = LinearLayout(c).apply {
 			orientation = LinearLayout.HORIZONTAL
@@ -249,7 +278,7 @@ class LibraryActivity : Activity() {
 			isClickable = true
 			setOnClickListener { pickPdf() }
 		}
-		root.addView(open, FrameLayout.LayoutParams(Ui.WRAP, Ui.dp(c, 52f), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, Ui.dp(c, 20f), Ui.dp(c, 20f)) })
+		root.addView(open, FrameLayout.LayoutParams(Ui.WRAP, Ui.dp(c, 52f), Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, Ui.dp(c, 20f), Ui.dp(c, if (fresh) 76f else 20f)) })
 
 		setContentView(root)
 		window.statusBarColor = Ui.GROUND
@@ -313,10 +342,13 @@ class LibraryActivity : Activity() {
 			val sel = tabViews.getOrNull(TAB_ORDER.indexOf(tab)) ?: return
 			tabScroll.post { tabScroll.scrollTo(maxOf(0, sel.left - Ui.dp(this, 12f)), 0) }
 		}
+		applyLayoutStyle()
 		body.removeAllViews()
 		val all = Store.books(this).toList()
 		val g = group
 		when {
+			tab == T_RECENT && fresh && filter.isNotEmpty() -> showGrid(all.sortedBy { Files.prettyName(it.name).lowercase() }, "")
+			tab == T_RECENT && fresh -> showHome()
 			tab == T_RECENT -> showGrid(Store.recent(this).filter { it.opened > 0 }, "Your PDFs will show here. Tap Open PDF to start, or ↻ to find the PDFs on this tablet.")
 			tab == T_FAV -> showGrid(Store.recent(this).filter { it.fav }, "No favourites yet. Long-press a PDF and choose Add to Favourites.")
 			tab == T_NOTEBOOKS -> showNotebooks()
@@ -331,6 +363,58 @@ class LibraryActivity : Activity() {
 	}
 
 	private val OTHER_PLACES = "Other places"
+
+	/** New layout: title, tab row and continue card depend on which bottom-bar place is open. */
+	private fun applyLayoutStyle() {
+		if (!fresh) return
+		val home = tab == T_RECENT
+		val notes = tab == T_NOTEBOOKS
+		if (!home && !notes) lastBooksTab = tab
+		headTitle.text = if (home) "Library" else if (notes) "Notebooks" else "Books"
+		tabsBar.visibility = if (home || notes) View.GONE else View.VISIBLE
+		tabViews.forEachIndexed { k, v -> v.visibility = if (TAB_ORDER[k] == T_RECENT || TAB_ORDER[k] == T_NOTEBOOKS) View.GONE else View.VISIBLE }
+		cont.visibility = if (home && filter.isEmpty()) View.VISIBLE else View.GONE
+		textSizeBtn.visibility = if (tab == T_FOLDERS || tab == T_SUBJECTS) View.VISIBLE else View.GONE
+		listBtn.visibility = if (notes) View.GONE else View.VISIBLE
+		val on = if (home) 0 else if (notes) 2 else 1
+		navViews.forEachIndexed { k, v ->
+			val color = if (k == on) Ui.ACCENT else Ui.MUTED
+			v.setTextColor(color)
+			if (android.os.Build.VERSION.SDK_INT >= 23) v.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(color)
+		}
+	}
+
+	/** Home: Recent and Favourites, as rows of covers or as a list. */
+	private fun showHome() {
+		val c = this
+		val recent = Store.recent(c)
+		val opened = recent.filter { it.opened > 0 }
+		val current = opened.firstOrNull { !it.isMissing }
+		val others = opened.filter { it.key != current?.key }.take(12)
+		val favs = recent.filter { it.fav }
+		val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, Ui.dp(c, 90f)) }
+		if (opened.isEmpty() && favs.isEmpty()) box.addView(empty("Your PDFs will show here. Tap Open PDF to start, or ↻ to find the PDFs on this tablet."))
+		for ((title, books) in listOf("Recent" to others, "Favourites" to favs)) {
+			if (books.isEmpty()) continue
+			box.addView(section(title))
+			if (Store.libraryList(c)) for (b in books) box.addView(bookLine(b, null).apply {
+				isClickable = true
+				setOnClickListener { openBook(b) }
+				setOnLongClickListener { bookMenu(it, b); true }
+			}, LinearLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+			else {
+				val shelf = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
+				for (b in books) shelf.addView(bookCard(b, null, null).apply {
+					layoutParams = LinearLayout.LayoutParams(Ui.dp(c, 112f), Ui.WRAP).apply { rightMargin = Ui.dp(c, 14f) }
+					isClickable = true
+					setOnClickListener { openBook(b) }
+					setOnLongClickListener { bookMenu(it, b); true }
+				})
+				box.addView(HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(shelf) })
+			}
+		}
+		body.addView(ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(box) })
+	}
 
 	private fun showGrid(all: List<Book>, emptyText: String, title: String? = null, notes: List<Store.Notebook> = emptyList()) {
 		val list = if (filter.isNotEmpty()) all.filter { it.name.contains(filter, true) } else all
@@ -412,7 +496,7 @@ class LibraryActivity : Activity() {
 		val c = this
 		val card = (cv as? LinearLayout) ?: LinearLayout(c).apply {
 			orientation = LinearLayout.VERTICAL
-			val w = ((parent?.width ?: 0) / maxOf(1, (parent as? GridView)?.numColumns ?: 3))
+			val w = if (parent == null) Ui.dp(c, 112f) else (parent.width / maxOf(1, (parent as? GridView)?.numColumns ?: 3))
 			val frame = FrameLayout(c).apply { background = Ui.round(Ui.CARD, Ui.dpf(c, 6f), 1, Ui.LINE) }
 			frame.addView(ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setPadding(1, 1, 1, 1) }, Ui.flp(Ui.MATCH, Ui.MATCH, Gravity.NO_GRAVITY))
 			frame.addView(ImageView(c).apply { setImageResource(R.drawable.ic_star_on); visibility = View.GONE },

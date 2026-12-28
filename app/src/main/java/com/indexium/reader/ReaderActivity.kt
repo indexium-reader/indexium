@@ -199,6 +199,17 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private lateinit var topWrap: LinearLayout
 	/** The book's top bar never swaps: the notebook's bar lives inside the pane header. */
 	private lateinit var bookTop: LinearLayout
+	private lateinit var tabBar: View
+	private lateinit var countBtn: TextView
+	private lateinit var layoutBtn: View
+	private lateinit var viewBtn: View
+	private lateinit var panelTabRow: LinearLayout
+	private lateinit var matchBar: LinearLayout
+	private lateinit var matchLabel: TextView
+	private var matchIndex = 0
+	private var sheetFull = false
+	/** The redesigned reader, unless Settings › Reader layout says Classic. */
+	private fun fresh() = !Store.readerClassic(this)
 	/** Notebook switcher chip name, in the pane header. */
 	private lateinit var nbChipName: TextView
 	/** Pane-header hide button — docked mode only (a floating notebook hides on PDF touch). */
@@ -367,6 +378,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		// App theme may have been changed in Settings: rebuild with the new palette.
 		// onCreate restores the open tabs/book/page from prefs, so this is a relaunch in place.
 		if (Ui.isDark(this) != appliedDark) { Ui.applyTheme(this); recreate(); return }
+		applyLayoutStyle()
 		// Colours may have been changed in Settings.
 		val c = Store.colours(this)
 		if (!c.contentEquals(colours)) {
@@ -480,8 +492,22 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			setOnClickListener { openOriginalForNotebookTab() }
 		}
 		top.addView(nbOriginalBtn)
-		top.addView(Ui.icon(c, R.drawable.ic_layout) { layoutSheet() })
+		countBtn = Ui.text(c, "", 13f, Ui.INK, Ui.SANS_MEDIUM).apply {
+			gravity = Gravity.CENTER; isClickable = true; visibility = View.GONE
+			minWidth = Ui.dp(c, 26f); setPadding(Ui.dp(c, 6f), Ui.dp(c, 3f), Ui.dp(c, 6f), Ui.dp(c, 3f))
+			background = Ui.round(Color.TRANSPARENT, Ui.dpf(c, 6f), Ui.dp(c, 2f), Ui.INK)
+			setOnClickListener { openPdfList() }
+		}
+		top.addView(countBtn, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.dp(c, 6f) })
+		layoutBtn = Ui.icon(c, R.drawable.ic_layout) { layoutSheet() }
+		top.addView(layoutBtn)
 		top.addView(Ui.icon(c, R.drawable.ic_search) { togglePanel(P_SEARCH) })
+		viewBtn = Ui.text(c, "Aa", 17f, Ui.INK, Ui.SANS_MEDIUM).apply {
+			gravity = Gravity.CENTER; isClickable = true; contentDescription = "View options"
+			background = Ui.ripple(null, Ui.dpf(c, 22f))
+			setOnClickListener { layoutSheet() }
+		}
+		top.addView(viewBtn, LinearLayout.LayoutParams(Ui.dp(c, 44f), Ui.dp(c, 44f)))
 		top.addView(Ui.icon(c, R.drawable.ic_panel) { if (panel.visibility == View.VISIBLE) closePanel() else openPanel(lastSideTab) })
 		bookTop = top
 
@@ -491,6 +517,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		tabs.addView(tabScroll, Ui.lp(0, Ui.dp(c, 40f), 1f))
 		tabs.addView(Ui.icon(c, R.drawable.ic_plus, Ui.INK, 40f) { v -> plusMenu(v) })
 
+		tabBar = tabs
 		topWrap = LinearLayout(c).apply {
 			orientation = LinearLayout.VERTICAL
 			setBackgroundColor(Ui.PANEL)
@@ -503,6 +530,22 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		// Bottom: slider, the tool strip (when a tool is on), the dock.
 		bottomBar = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Ui.PANEL) }
 		bottomBar.addView(Ui.line(c))
+		matchBar = LinearLayout(c).apply {
+			orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+			setPadding(Ui.dp(c, 16f), 0, Ui.dp(c, 4f), 0); minimumHeight = Ui.dp(c, 48f)
+		}
+		matchLabel = Ui.text(c, "", 14f)
+		matchBar.addView(matchLabel, Ui.lp(0, Ui.WRAP, 1f))
+		fun matchButton(label: String, desc: String, run: () -> Unit) = Ui.text(c, label, 16f, Ui.ACCENT, Ui.SANS_MEDIUM).apply {
+			gravity = Gravity.CENTER; minWidth = Ui.dp(c, 44f); minHeight = Ui.dp(c, 44f); isClickable = true
+			background = Ui.ripple(null, Ui.dpf(c, 8f)); contentDescription = desc
+			setOnClickListener { run() }
+		}
+		matchBar.addView(matchButton("List", "All search results") { openPanel(P_SEARCH) })
+		matchBar.addView(matchButton("‹", "Previous match") { showMatch(matchIndex - 1) })
+		matchBar.addView(matchButton("›", "Next match") { showMatch(matchIndex + 1) })
+		matchBar.addView(matchButton("×", "Close matches") { matchBar.visibility = View.GONE; pages.clearHits(); slider.setHits(BooleanArray(0)) })
+		bottomBar.addView(matchBar, Ui.lp(Ui.MATCH, Ui.WRAP))
 		slider = PageSlider(c)
 		slider.chapterLabel = { p -> cur?.outline?.lastOrNull { it.page in 0..p }?.title }
 		slider.listener = this
@@ -531,6 +574,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		}
 		val ptabs = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(Ui.dp(c, 8f), 0, Ui.dp(c, 4f), 0); minimumHeight = Ui.dp(c, 52f) }
 		panelTabs = listOf("Contents", "Notes", "Pages", "Search").mapIndexed { i, s -> panelTabView(s) { showPanelTab(i) } }
+		panelTabRow = ptabs
 		for (t in panelTabs) ptabs.addView(t)
 		ptabs.addView(View(c), Ui.lp(0, 1, 1f))
 		ptabs.addView(Ui.icon(c, R.drawable.ic_close) { closePanel() })
@@ -543,7 +587,12 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 				when (ev.actionMasked) {
 					android.view.MotionEvent.ACTION_DOWN -> { dy0 = ev.rawY; true }
 					android.view.MotionEvent.ACTION_MOVE -> ev.rawY - dy0 > Ui.dp(c, 70f)
-					android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> { if (ev.rawY - dy0 > Ui.dp(c, 70f)) closePanel(); true }
+					android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+						// Down closes; in the new upright layout, up gives the full page grid or list.
+						if (ev.rawY - dy0 > Ui.dp(c, 70f)) closePanel()
+						else if (fresh() && Ui.portrait(c) && dy0 - ev.rawY > Ui.dp(c, 40f)) { sheetFull = true; placePanel() }
+						true
+					}
 					else -> true
 				}
 			}
@@ -684,6 +733,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 
 	private fun panelWidth(): Int {
 		val w = resources.displayMetrics.widthPixels
+		if (fresh()) return if (Ui.portrait(this)) w else minOf(Ui.dp(this, 360f), (w * 0.48f).toInt())
 		// Phones (<480dp) get a full-screen panel sheet over the page (page/scroll preserved underneath);
 		// larger screens keep the side panel beside the pages.
 		return if (w < Ui.dp(this, 480f)) w
@@ -843,6 +893,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun renderTabs() {
 		val c = this
 		tabRow.removeAllViews()
+		applyLayoutStyle()
 		for (d in docs) {
 			val active = d === cur
 			val chip = LinearLayout(c).apply {
@@ -4066,7 +4117,76 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	/* ---------- the side panel ---------- */
 
 	/** Wide screens (the Fire in landscape) keep the panel beside the pages instead of over them. */
-	private fun isWide() = resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 900f
+	private fun isWide() = if (fresh()) !Ui.portrait(this) && resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 600f
+		else resources.displayMetrics.widthPixels / resources.displayMetrics.density >= 900f
+
+	/** New layout: a bottom sheet when upright, a full-height panel at the side when sideways. */
+	private fun placePanel() {
+		val sheet = fresh() && Ui.portrait(this)
+		val lp = panel.layoutParams as FrameLayout.LayoutParams
+		lp.width = panelWidth()
+		val tall = if (panelTab == P_SEARCH) 0.92f else if (sheetFull) 0.92f else 0.56f
+		lp.height = if (sheet && root.height > 0) (root.height * tall).toInt() else Ui.MATCH
+		lp.gravity = if (sheet) Gravity.BOTTOM else Gravity.END
+		panel.layoutParams = lp
+		(panel.background as? android.graphics.drawable.GradientDrawable)?.let { bg ->
+			val r = Ui.dpf(this, 16f)
+			bg.setCornerRadii(if (sheet) floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) else floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r))
+		}
+	}
+
+	/** Contents, Pages, Notes in the new layout (Search opens from the header); the old order in Classic. */
+	private fun orderPanelTabs() {
+		val order = if (fresh()) intArrayOf(P_CONTENTS, P_PAGES, P_NOTES, P_SEARCH) else intArrayOf(P_CONTENTS, P_NOTES, P_PAGES, P_SEARCH)
+		for (t in panelTabs) panelTabRow.removeView(t)
+		for ((k, i) in order.withIndex()) panelTabRow.addView(panelTabs[i], k)
+		panelTabs[P_SEARCH].visibility = if (!fresh() || panelTab == P_SEARCH) View.VISIBLE else View.GONE
+	}
+
+	/** Header and tab row for the layout in use and the way the device is held. */
+	private fun applyLayoutStyle() {
+		if (!::countBtn.isInitialized) return
+		val new = fresh()
+		layoutBtn.visibility = if (new) View.GONE else View.VISIBLE
+		viewBtn.visibility = if (new) View.VISIBLE else View.GONE
+		val counted = new && Ui.uprightPhone(this)
+		tabBar.visibility = if (counted) View.GONE else View.VISIBLE
+		countBtn.visibility = if (counted && docs.size > 1) View.VISIBLE else View.GONE
+		countBtn.text = docs.size.toString()
+		countBtn.contentDescription = docs.size.toString() + " PDFs open"
+		if (!new) matchBar.visibility = View.GONE
+	}
+
+	/** The open PDFs, for an upright phone where there is no tab row. */
+	private fun openPdfList() {
+		val c = this
+		var dlg: Dialog? = null
+		val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+		for (d in docs.toList()) {
+			val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+			row.addView(Ui.text(c, (if (d.unsaved) "● " else "") + d.title, 15f, if (d === cur) Ui.ACCENT else Ui.INK).apply {
+				setSingleLine(); ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER_VERTICAL
+				minHeight = Ui.dp(c, 48f); isClickable = true
+				setOnClickListener { dlg?.dismiss(); activate(d) }
+			}, Ui.lp(0, Ui.WRAP, 1f))
+			row.addView(Ui.icon(c, R.drawable.ic_close_s) { dlg?.dismiss(); closeTab(d) }.apply { contentDescription = "Close " + d.title })
+			box.addView(row)
+		}
+		box.addView(Ui.line(c))
+		box.addView(Sheets.row(c, R.drawable.ic_plus, "Open another PDF") { dlg?.dismiss(); plusMenu(countBtn) })
+		dlg = Sheets.corner(this, "Open PDFs", ScrollView(c).apply { addView(box) })
+	}
+
+	private fun showMatch(i: Int) {
+		val d = cur ?: return
+		if (d.hits.isEmpty()) { matchBar.visibility = View.GONE; return }
+		matchIndex = (i % d.hits.size + d.hits.size) % d.hits.size
+		val h = d.hits[matchIndex]
+		pages.showHit(h.page, h.quads)
+		matchLabel.text = "Match " + (matchIndex + 1) + " of " + d.hits.size + " · page " + (h.page + 1)
+		matchBar.visibility = View.VISIBLE
+		showBars(true)
+	}
 
 	/**
 	 * The same button opens and closes: tapping it while its own tab is showing closes the panel;
@@ -4083,9 +4203,9 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		// below) are never hidden by it — it overlays them temporarily.
 		panel.visibility = View.VISIBLE
 		panel.bringToFront()
-		val lp = panel.layoutParams as FrameLayout.LayoutParams
-		lp.width = panelWidth()
-		panel.layoutParams = lp
+		sheetFull = false
+		panelTab = t
+		placePanel()
 		// Decisively in front of the notebook pane (4dp): high elevation AND
 		// translationZ (Z = elevation + translationZ), set on every open —
 		// a marginal 6dp-vs-4dp difference did not win on device.
@@ -4105,6 +4225,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 	private fun showPanelTab(t: Int) {
 		panelTab = t
 		if (t != P_SEARCH) lastSideTab = t
+		orderPanelTabs()
+		placePanel()
 		for ((i, v) in panelTabs.withIndex()) {
 			v.setTextColor(if (i == t) Ui.ACCENT else Ui.MUTED)
 			v.paintFlags = if (i == t) v.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG else v.paintFlags and android.graphics.Paint.UNDERLINE_TEXT_FLAG.inv()
@@ -5094,8 +5216,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		lv.adapter = ad
 		lv.setOnItemClickListener { _, _, p, _ ->
 			val h = d.hits[p]
-			pages.showHit(h.page, h.quads)
-			if (!isWide()) closePanel()
+			if (fresh()) { if (!isWide()) closePanel(); showMatch(p) }
+			else { pages.showHit(h.page, h.quads); if (!isWide()) closePanel() }
 		}
 		box.addView(lv, Ui.lp(Ui.MATCH, 0, 1f))
 		panelBody.addView(box)
@@ -5123,6 +5245,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 		val q = q0.trim()
 		d.token?.stopped = true
 		d.hits.clear()
+		matchBar.visibility = View.GONE
 		hitsAdapter?.notifyDataSetChanged()
 		pages.clearHits()
 		slider.setHits(BooleanArray(0))
@@ -5209,7 +5332,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			mark(i)
 		}
 		box.addView(row)
-		dlg = Sheets.bottom(this, "Layout", ScrollView(c).apply { addView(box) })
+		val sv = ScrollView(c).apply { addView(box) }
+		dlg = if (!fresh()) Sheets.bottom(this, "Layout", sv) else if (Ui.uprightPhone(this)) Sheets.bottom(this, "View", sv) else Sheets.corner(this, "View", sv)
 	}
 
 	private fun cropSet(b: Book): Set<Int>? = if (b.cropPages.isBlank()) null else b.cropPages.split(',').mapNotNull { it.toIntOrNull() }.filter { it >= 0 }.toSet()
@@ -5318,6 +5442,7 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			})
 			box.addView(bigRow(R.drawable.ic_outline, "Open log") { run { Sheets.textDialog(c, "Open log", d.engine?.logText() ?: "") } })
 		}
+		if (fresh() && Ui.uprightPhone(c)) box.addView(bigRow(R.drawable.ic_plus, "Open another PDF") { run { plusMenu(subView) } })
 		box.addView(Ui.line(c))
 		// Compact (phone) sheets stack the close actions full-width with bottom padding instead of squeezing three across.
 		val compactSheet = resources.displayMetrics.widthPixels < Ui.dp(c, 480f)
@@ -7139,10 +7264,8 @@ class ReaderActivity : Activity(), PageScrollView.Listener, PageSlider.Listener 
 			override fun onGlobalLayout() {
 				if (root.viewTreeObserver.isAlive) root.viewTreeObserver.removeOnGlobalLayoutListener(this)
 				if (isDestroyed) return
-				if (panel.visibility == View.VISIBLE) {
-					val lp = panel.layoutParams as FrameLayout.LayoutParams
-					lp.width = panelWidth(); panel.layoutParams = lp
-				}
+				applyLayoutStyle()
+				if (panel.visibility == View.VISIBLE) placePanel()
 				// New width: pick the dock's full/short labels for it again.
 				buildDock()
 				placeDock()

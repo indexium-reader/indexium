@@ -100,6 +100,29 @@ object Sheets {
 		return d
 	}
 
+	/** A small box in the top right corner, under the header buttons. */
+	fun corner(a: Activity, title: String, content: View): Dialog {
+		val d = Dialog(a)
+		d.requestWindowFeature(Window.FEATURE_NO_TITLE)
+		val box = LinearLayout(a).apply {
+			orientation = LinearLayout.VERTICAL
+			background = Ui.round(Ui.PANEL, Ui.dpf(a, 14f), Ui.dp(a, 1f), Ui.LINE)
+			setPadding(Ui.dp(a, 14f), Ui.dp(a, 10f), Ui.dp(a, 14f), Ui.dp(a, 12f))
+		}
+		box.addView(Ui.text(a, title, 16f, Ui.INK, Ui.SERIF).apply { setPadding(0, 0, 0, Ui.dp(a, 8f)) })
+		box.addView(content)
+		d.setContentView(box)
+		d.window?.let { w ->
+			w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+			w.setGravity(Gravity.TOP or Gravity.END)
+			w.attributes = w.attributes.apply { x = Ui.dp(a, 8f); y = Ui.dp(a, 56f) }
+			w.setLayout(minOf(a.resources.displayMetrics.widthPixels - Ui.dp(a, 16f), Ui.dp(a, 320f)), WindowManager.LayoutParams.WRAP_CONTENT)
+			w.setDimAmount(0.08f)
+		}
+		d.show()
+		return d
+	}
+
 	/** A row with a label and a switch. */
 	fun switchRow(c: Context, label: String, on: Boolean, change: (Boolean) -> Unit): View =
 		LinearLayout(c).apply {

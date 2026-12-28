@@ -288,6 +288,9 @@ object Store {
 	/** Library: larger text on folder/subject rows; PDFs as a list instead of tiles. */
 	fun largeFolderText(ctx: Context) = prefs(ctx).getBoolean("largeFolderText", false)
 	fun setLargeFolderText(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("largeFolderText", v).apply()
+	/** New layout (default) or the previous "Classic" one: Settings › Reader layout. */
+	fun readerClassic(ctx: Context) = prefs(ctx).getBoolean("readerClassic", false)
+	fun setReaderClassic(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("readerClassic", v).apply()
 	fun libraryList(ctx: Context) = prefs(ctx).getBoolean("libraryList", false)
 	fun setLibraryList(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("libraryList", v).apply()
 
