@@ -106,7 +106,7 @@ fun PageView(doc: DocState, app: AppState, modifier: Modifier = Modifier, over: 
 					app.finishTyping()
 					app.focus(doc)
 					if (e.button == PointerButton.Primary || e.button == PointerButton.Tertiary || e.button == null)
-						gestures.press(e.changes.first().position, e.button == PointerButton.Tertiary || app.spaceHeld, e.keyboardModifiers.isShiftPressed)
+						gestures.press(e.changes.first().position + Pen.rest, e.button == PointerButton.Tertiary || app.spaceHeld, e.keyboardModifiers.isShiftPressed)
 					else if (e.button == PointerButton.Secondary) gestures.menu(e.changes.first().position)
 				}
 				.onPointerEvent(PointerEventType.Move) { e ->
@@ -114,10 +114,10 @@ fun PageView(doc: DocState, app: AppState, modifier: Modifier = Modifier, over: 
 					if (c.pressed) {
 						// A fast pen gives several points at once.
 						c.historical.forEach { gestures.move(it.position) }
-						gestures.move(c.position)
+						gestures.move(c.position + Pen.rest)
 					}
 				}
-				.onPointerEvent(PointerEventType.Release) { gestures.release(it.changes.first().position) }
+				.onPointerEvent(PointerEventType.Release) { gestures.release(it.changes.first().position + Pen.rest) }
 		) {
 			val l = doc.layout ?: return@Canvas
 			val scroll = doc.scroll
@@ -236,7 +236,7 @@ private fun DrawScope.live(doc: DocState, g: Gestures, tools: ToolBox) {
 			val at = doc.toView(page, points[points.size - 2], points.last())
 			drawCircle(Color.White.copy(alpha = 0.7f), r, at)
 			drawCircle(Color.Gray, r, at, style = Stroke(1.5f))
-		} else stroke(doc, page, points, c.copy(alpha = if (tools.tool == Tool.MARKER) 0.35f else 1f), tools.width)
+		} else stroke(doc, page, points, c.copy(alpha = if (tools.tool == Tool.MARKER) 0.35f else 1f), tools.width * g.widthScale)
 	}
 	g.ghostLine?.let { (page, l) -> stroke(doc, page, l.asList(), c, tools.width) }
 	g.ghost?.let { (page, r) ->

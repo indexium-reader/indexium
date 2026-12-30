@@ -20,7 +20,7 @@ flatpak install --user ./Indexium-x86_64.flatpak
 flatpak run io.github.indexium_reader.Indexium
 ```
 
-The ARM version draws pens at one width, because the pen library has no ARM version. 32-bit PCs are not supported.
+32-bit PCs are not supported.
 
 ## Keys
 
@@ -45,7 +45,14 @@ The ARM version draws pens at one width, because the pen library has no ARM vers
 
 Notebooks are ordinary PDFs in `Documents/Indexium Notebooks`. Change the folder in Settings.
 
-**Pen test** in Settings shows whether your pen's pressure reaches the app.
+## Pen and touch
+
+- The width of a line follows how hard you press and how far the pen leans. You can turn this off in Settings.
+- The pen's eraser end rubs out, whatever tool is chosen.
+- With the pen, marker or eraser, hold the button on the pen's side to rub out. With other tools it is the right mouse button.
+- Once a pen has been used, only the pen draws and a finger scrolls. A palm on the screen does nothing while the pen is in use.
+
+**Pen test** in Settings > Tools shows what arrives from your pen: which end, pressure, tilt, the side button and the number of points in a line.
 
 ## Build it
 

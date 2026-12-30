@@ -168,7 +168,7 @@ private fun About(app: AppState) {
 	for ((k, what) in KEYS) Row { Text(k, Modifier.width(150.dp), color = MaterialTheme.colorScheme.primary); Text(what) }
 }
 
-const val VERSION = "0.4.1"
+const val VERSION = "0.4.2"
 
 private val KEYS = listOf(
 	"Ctrl+O, Ctrl+W" to "Open, close", "Ctrl+Tab" to "Next tab", "Ctrl+F, F3" to "Search, next one", "F8" to "Notebook", "F9" to "Contents", "F11" to "Only the pages",

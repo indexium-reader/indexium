@@ -10,7 +10,7 @@ jars=$(mktemp -d)
 trap 'rm -rf "$jars"' EXIT
 
 # Libraries inside jars, for this processor only.
-case "$(uname -m)" in x86_64) kinds=('*linux-x86-64/*.so' 'libstylus.so') ;; *) kinds=('*linux-aarch64/*.so') ;; esac
+case "$(uname -m)" in x86_64) kinds=('*linux-x86-64/*.so') ;; *) kinds=('*linux-aarch64/*.so') ;; esac
 for jar in "$app"/lib/app/*.jar; do
 	unzip -qo "$jar" "${kinds[@]}" -d "$jars/$(basename "$jar")" 2>/dev/null || true
 done

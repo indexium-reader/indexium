@@ -17,7 +17,8 @@ Kotlin 2.4, Compose Desktop 1.13, MuPDF 1.28.7 built from source, JDK 21. `PORT_
 | `core/.../PageLayout.kt`, `TextPage.kt`, `Hits.kt`, `Geometry.kt` | Page positions, text, what is under the pointer |
 | `core/.../Library.kt`, `Subjects.kt`, `Notebooks.kt` | Book list, subject classifier, notebook paper and pages |
 | `app/.../AppState.kt`, `DocState.kt` | The window's state; one open PDF: scroll, zoom, selection |
-| `app/.../PageView.kt`, `Gestures.kt`, `Tools.kt`, `Pen.kt` | Drawing pages, mouse and pen, tools |
+| `app/.../PageView.kt`, `Gestures.kt`, `Tools.kt` | Drawing pages, mouse and pen, tools |
+| `app/.../PenReader.kt`, `Pen.kt` | The pen: its device read from X11 on its own thread, then sent into the window as mouse events. Java's own events for it are dropped |
 | `app/.../Look.kt`, `Widgets.kt`, `Icons.kt` | Colours, font (Inter), corners; small parts used everywhere |
 | `app/.../Bars.kt`, `PageBar.kt`, `SidePanel.kt`, `PagesPanel.kt` | Top bar, tool rail, tool options; page slider and right-click menu; side panel |
 | `app/.../NotebookPane.kt`, `Typing.kt` | The notebook (beside, below, floating) and its lists; typing on the page |
@@ -28,7 +29,7 @@ Kotlin 2.4, Compose Desktop 1.13, MuPDF 1.28.7 built from source, JDK 21. `PORT_
 | `core/.../Bullets.kt` | Bullet points in plain text, the same form as on Android |
 | `app/.../Preview.kt` | A picture in large, and the small pictures of notes |
 | `app/.../Main.kt` | Window, keys, `--check` |
-| `app/.../PenTest.kt` | Pen pressure test window |
+| `app/.../PenTest.kt` | Window that shows what arrives from the pen |
 | `native/undo.patch` | Our fixes to MuPDF's undo. Changing it rebuilds MuPDF |
 | `native/build-mupdf.sh` | Builds MuPDF at a pinned commit into `native/out/` |
 | `packaging/` | AppImage and Flatpak builds and checks |
