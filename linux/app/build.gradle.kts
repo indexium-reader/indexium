@@ -41,7 +41,7 @@ compose.desktop {
 		jvmArgs("-Djava.library.path=\$APPDIR/resources", "-Xmx1g")
 		nativeDistributions {
 			packageName = "indexium"
-			packageVersion = "0.4.1"
+			packageVersion = "0.4.2"
 			targetFormats(TargetFormat.AppImage)
 			appResourcesRootDir.set(layout.dir(packagedResources.map { it.destinationDir }))
 			modules("jdk.unsupported")

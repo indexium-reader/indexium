@@ -1,14 +1,16 @@
-## Indexium for Linux 0.4.1, preview
+## Indexium for Linux 0.4.2, preview
 
 A PDF reader and notebook for Linux, ported from Indexium for Android. It marks up PDFs, keeps a library, and has notebooks you can fill beside a book.
 
-> **This is an early preview.** The automatic tests were not run on this version, and the ARM and Flatpak files are new and have not been opened yet. Use copies of PDFs that matter, and please report what you find.
+> **This is an early preview.** The automatic tests of the PDF, library and notebook code pass, but pens have been tried on few devices and the ARM files have had very little testing. Use copies of PDFs that matter, and please report what you find.
 
-### New in 0.4.1
+### New in 0.4.2
 
-- Runs on older distros: glibc 2.28 or later, such as Ubuntu 20.04, Debian 10 and RHEL 8.
-- A Flatpak, for nearly any distro.
-- Versions for 64-bit ARM, such as a Raspberry Pi 4 or 5 with a 64-bit system.
+- Pen strokes keep their shape. Before, a stroke could turn into one straight line.
+- The width of a line follows the pen's pressure and tilt, now on ARM too.
+- The pen's eraser end rubs out. So does holding the side button with the pen, marker or eraser; with other tools it is a right-click.
+- Once you have used a pen, a finger scrolls instead of drawing, and your palm is ignored while you write.
+- **Pen test** in Settings > Tools shows what arrives from your pen.
 
 ### Which file
 
@@ -35,7 +37,6 @@ flatpak run io.github.indexium_reader.Indexium
 
 ### Known limits
 
-- On ARM, pens draw at one width, because the pen library has no ARM version.
 - 32-bit PCs are not supported.
 
 ### Feedback
