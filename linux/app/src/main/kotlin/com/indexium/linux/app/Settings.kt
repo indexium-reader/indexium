@@ -22,6 +22,8 @@ object Places {
 	val cache = of("XDG_CACHE_HOME", ".cache")
 	val documents = File(home, "Documents")
 	val notebooks = File(documents, "Indexium Notebooks")
+	/** Copies made from borrowed PDFs when a blank page is added to them; pages may change here. */
+	val copies = File(documents, "Indexium Copies")
 }
 
 enum class Layout(val label: String) { SCROLL("Scroll"), SINGLE("One page"), TWO("Two pages") }
@@ -83,6 +85,8 @@ class Settings(private val file: File) {
 	var dark by mutableStateOf(false)
 	val usualPages: PageColour get() = if (pagesFollowTheme && dark && pageColour == PageColour.DAY) PageColour.NIGHT else pageColour
 	var autosave by flag(true)
+	/** Blank pages can be added inside a book; the first one is saved into the copies folder. */
+	var blankPages by flag(false)
 	var subjects by flag(true)
 	var libraryList by flag(false)
 	var notebooksFolder by text(Places.notebooks.path)

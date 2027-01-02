@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indexium for Linux — Blank pages in a book (plan mockup)</title>
+<style>
+:root{--ground:#E9E6DF;--panel:#F7F5F0;--ink:#1C1B19;--muted:#6B6862;--line:#D9D5CC;--accent:#0F766E;--accent-soft:rgba(15,118,110,.12)}
+*{box-sizing:border-box}html,body{margin:0;padding:0}
+body{font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;background:radial-gradient(1200px 700px at 30% -10%,#f4f1ea 0%,#e6e2d8 55%,#d9d4c7 100%);color:var(--ink);min-height:100vh}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.head{max-width:1160px;margin:0 auto;padding:20px 20px 4px}
+.head h1{font-family:Georgia,"Times New Roman",serif;font-size:24px;margin:0 0 6px;font-weight:600}
+.head p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55;max-width:780px}
+.wrap{max-width:1160px;margin:0 auto;padding:16px 20px 10px}
+/* ---- app window ---- */
+.window{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px rgba(28,27,25,.22);overflow:hidden}
+.titlebar{display:flex;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--line);background:#EFECE5}
+.titlebar .dots{display:flex;gap:7px}.titlebar .dots i{width:11px;height:11px;border-radius:50%;display:block}
+.titlebar .tab{background:#fff;border:1px solid var(--line);border-radius:8px;padding:4px 12px;font-size:12.5px;font-weight:600}
+.titlebar .fn{font-size:12.5px;color:var(--muted)}
+.toolbar{display:flex;align-items:center;gap:4px;padding:7px 12px;border-bottom:1px solid var(--line)}
+.tbtn{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center}
+.tbtn:hover{background:rgba(0,0,0,.05)}
+.tbtn.on{background:var(--accent-soft);color:var(--accent)}
+.tbtn svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.toolbar .sp{flex:1}
+.pill{font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:5px 12px;background:#fff}
+.body{display:grid;grid-template-columns:52px 1fr 238px;min-height:470px}
+.rail{border-right:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;align-items:center;gap:6px;background:#FBFAF7}
+.stage{background:#DDD9D0;padding:22px;display:flex;flex-direction:column;align-items:center;gap:18px;overflow:hidden}
+.sheet{background:#fff;width:340px;flex:none;box-shadow:0 6px 22px rgba(28,27,25,.18);padding:34px 36px;position:relative}
+.sheet .pno{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:10px;color:#9a978f}
+.sheet h3{font-family:Georgia,serif;font-size:16px;margin:0 0 12px}
+.txtline{height:7px;border-radius:4px;background:#E4E1D8;margin:0 0 9px}
+.hl{background:linear-gradient(transparent 55%,rgba(255,214,64,.55) 55%)}
+.newpage{outline:2px solid var(--accent);outline-offset:3px}
+.badge{position:absolute;top:-13px;right:14px;background:var(--accent);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:4px 11px;box-shadow:0 3px 8px rgba(15,118,110,.4)}
+.paper-plain{background:#fff}
+.paper-lined{background:repeating-linear-gradient(#fff 0 30px,#DCE3EA 30px 31px)}
+.paper-squared{background-image:linear-gradient(#E3E7EC 1px,transparent 1px),linear-gradient(90deg,#E3E7EC 1px,transparent 1px);background-size:26px 26px}
+.paper-dotted{background-image:radial-gradient(#C9CED6 1.6px,transparent 1.7px);background-size:24px 24px}
+.paper-black{background:#161513}
+.paper-black h3{color:#F2EFE6}
+.paper-black .pno{color:#6d6a63}
+.notebox{border:1.5px solid #E8C547;background:rgba(255,248,214,.65);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.45;margin-top:10px;color:#4a4433}
+.paper-black .notebox{background:rgba(255,248,214,.1);border-color:#8a7a2e;color:#EDE6CE}
+/* ---- pages panel ---- */
+.panel{border-left:1px solid var(--line);background:#FBFAF7;padding:12px;position:relative}
+.panel h4{margin:2px 0 10px;font-size:13px}
+.seg{display:flex;background:#ECE8DF;border-radius:10px;padding:3px;gap:3px;margin-bottom:10px}
+.seg button{flex:1;padding:6px 4px;border-radius:8px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.act{display:block;width:100%;text-align:left;font-size:13px;font-weight:600;color:var(--accent);padding:7px 10px;border-radius:9px;margin-bottom:8px;border:1px dashed rgba(15,118,110,.5);background:var(--accent-soft)}
+.thumbs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.thumb .pg{aspect-ratio:1/1.3;background:#fff;border:1px solid var(--line);border-radius:6px;position:relative;overflow:hidden}
+.thumb .pg i{position:absolute;inset:8px 9px auto;height:5px;border-radius:3px;background:#E4E1D8;box-shadow:0 10px #ECE9E1,0 20px #ECE9E1}
+.thumb.sel .pg{border:2px solid var(--accent)}
+.thumb.blank .pg{background:repeating-linear-gradient(#fff 0 9px,#DCE3EA 9px 10px);border:2px solid var(--accent)}
+.thumb.black .pg{background:#161513;border:2px solid var(--accent)}
+.thumb .n{text-align:center;font-size:11px;color:var(--muted);margin-top:3px}
+/* context menu */
+.menu{position:absolute;right:10px;top:238px;width:214px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 36px rgba(28,27,25,.25);padding:6px;z-index:5}
+.menu button{display:flex;width:100%;align-items:center;gap:9px;text-align:left;font-size:13px;padding:8px 10px;border-radius:8px}
+.menu button:hover{background:rgba(0,0,0,.05)}
+.menu button.new{color:var(--accent);font-weight:700;background:var(--accent-soft)}
+.menu .chip{margin-left:auto;font-size:10px;font-weight:700;background:var(--accent);color:#fff;border-radius:999px;padding:2px 8px}
+.menu .sep{height:1px;background:var(--line);margin:5px 8px}
+.menu .sub{font-size:10.5px;color:var(--muted);padding:4px 10px 2px;font-weight:700;letter-spacing:.04em}
+.menu .papers{display:flex;gap:5px;padding:2px 10px 7px;flex-wrap:wrap}
+.menu .papers button{width:auto;padding:4px 9px;border:1px solid var(--line);border-radius:999px;font-size:11.5px;font-weight:600}
+.menu .papers button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+/* ---- settings + dialogs row ---- */
+.row{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:0 8px 24px rgba(28,27,25,.08)}
+.card h4{margin:0 0 4px;font-size:15px}
+.card .sub2{font-size:12.5px;color:var(--muted);margin:0 0 12px;line-height:1.5}
+.srow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px 10px;border-radius:10px}
+.srow:hover{background:rgba(0,0,0,.035)}
+.srow .lab{flex:1;font-size:14px;line-height:1.35}
+.srow .hint{display:block;font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45}
+.newrow{border:1.5px solid var(--accent);background:rgba(15,118,110,.06)}
+.newtag{font-size:10px;font-weight:700;background:var(--accent);color:#fff;border-radius:999px;padding:2px 8px;vertical-align:2px;margin-left:7px}
+.switch{flex:none;width:48px;height:29px;border-radius:15px;background:#CFCBC2;position:relative;transition:background .15s}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:23px;height:23px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .15s}
+.switch.on{background:var(--accent)}.switch.on::after{left:22px}
+.dlg p{font-size:13.5px;line-height:1.6;color:#3d3a34;margin:0 0 12px}
+.chain{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 13px}
+.chain span{background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font-size:11.5px;font-weight:600}
+.chain em{color:var(--accent);font-style:normal;font-weight:700}
+.chain .done{border-color:var(--accent);color:var(--accent)}
+.locks{list-style:none;margin:0 0 14px;padding:12px 0 0;border-top:1px solid var(--line)}
+.locks li{font-size:12.5px;line-height:1.5;color:#3d3a34;padding:3px 0 3px 24px;position:relative}
+.locks li::before{content:"✓";position:absolute;left:4px;top:3px;color:var(--accent);font-weight:700}
+.locks li.amber::before{content:"○";color:#B07C1E}
+.locks b{color:var(--ink)}
+.dlg .btns{display:flex;gap:9px;justify-content:flex-end}
+.btn{font-size:13px;font-weight:600;border-radius:10px;padding:9px 16px;border:1px solid var(--line);background:#fff}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.dim{opacity:.55}
+/* ---- steps ---- */
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:13px 15px}
+.step>b{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;align-items:center;justify-content:center;font-size:12px;margin-bottom:7px}
+.step p{margin:0;font-size:12.5px;line-height:1.55;color:#3d3a34}
+.foot{max-width:1160px;margin:0 auto;padding:6px 20px 26px;color:var(--muted);font-size:12.5px;line-height:1.6}
+.flash{animation:fl 1s ease}
+@keyframes fl{0%{box-shadow:0 0 0 0 rgba(15,118,110,.55)}100%{box-shadow:0 0 0 16px rgba(15,118,110,0)}}
+@media(max-width:900px){.row,.steps{grid-template-columns:1fr}.body{grid-template-columns:52px 1fr}.panel{display:none}}
+</style>
+</head>
+<body>
+<div class="head">
+  <h1>Plan mockup — blank pages in a book</h1>
+  <p>Indexium for Linux. A Settings option lets a blank page be added <b>inside a normal PDF</b> for your own notes — today “Add a page” exists only in notebooks and Indexium-made PDFs. Try it: flip the switch, pick a paper in the page menu.</p>
+</div>
+
+<div class="wrap">
+  <div class="window">
+    <div class="titlebar">
+      <span class="dots"><i style="background:#E05D4D"></i><i style="background:#E8B93E"></i><i style="background:#5FB878"></i></span>
+      <span class="tab">Anatomy — Chapter 4.pdf</span>
+      <span class="fn">page 12 of 248 → 249 after adding</span>
+    </div>
+    <div class="toolbar">
+      <button class="tbtn" title="Select"><svg viewBox="0 0 24 24"><path d="M6 3l14 7-6 2-2 6z"/></svg></button>
+      <button class="tbtn" title="Highlight"><svg viewBox="0 0 24 24"><path d="M4 20h16M6 16l8-9 4 4-9 8H6z"/></svg></button>
+      <button class="tbtn on" title="Pen"><svg viewBox="0 0 24 24"><path d="M5 19c4-1 8-5 13-11l1 1c-6 5-10 9-11 13l-3-3z"/><path d="M14 6l4 4"/></svg></button>
+      <button class="tbtn" title="Eraser"><svg viewBox="0 0 24 24"><path d="M7 15l8-9 5 6-5 6H9l-2-3z"/><path d="M4 21h16"/></svg></button>
+      <button class="tbtn" title="Note"><svg viewBox="0 0 24 24"><path d="M5 4h14v12H9l-4 4z"/></svg></button>
+      <button class="tbtn" title="Text"><svg viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M9 19h6"/></svg></button>
+      <span class="sp"></span>
+      <span class="pill">100%</span><span class="pill">Day</span><span class="pill">Pages</span><span class="pill">Notebook&nbsp;·&nbsp;F8</span>
+    </div>
+    <div class="body">
+      <div class="rail">
+        <button class="tbtn" title="Library"><svg viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M15 5l4 1-4 14"/></svg></button>
+        <button class="tbtn on" title="Pages"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="9" rx="1"/><rect x="13" y="4" width="7" height="9" rx="1"/><rect x="4" y="15" width="7" height="6" rx="1"/><rect x="13" y="15" width="7" height="6" rx="1"/></svg></button>
+        <button class="tbtn" title="Contents"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg></button>
+        <button class="tbtn" title="Search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M15 15l5 5"/></svg></button>
+      </div>
+      <div class="stage">
+        <div class="sheet">
+          <h3>4.2 The brachial plexus</h3>
+          <div class="txtline" style="width:96%"></div><div class="txtline" style="width:100%"></div>
+          <div class="txtline" style="width:88%"></div><div class="txtline" style="width:100%"></div>
+          <div class="txtline hl" style="width:74%"></div><div class="txtline" style="width:100%"></div>
+          <div class="txtline" style="width:92%"></div><div class="txtline" style="width:60%"></div>
+          <span class="pno">12</span>
+        </div>
+        <div class="sheet newpage paper-lined" id="newpage">
+          <span class="badge">Inserted blank page</span>
+          <svg id="squiggle" viewBox="0 0 260 150" style="width:100%">
+            <path d="M14 44 C 60 20, 90 62, 140 40 S 220 30, 248 46" fill="none" stroke="#1C1B19" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M14 84 C 70 66, 120 96, 180 78 S 230 74, 244 82" fill="none" stroke="#1C1B19" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M14 122 C 50 110, 84 128, 120 116" fill="none" stroke="#0F766E" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+          <div class="notebox">My note: check the C5–T1 roots against the diagram on page 12.</div>
+          <span class="pno">13</span>
+        </div>
+      </div>
+      <div class="panel">
+        <h4>Pages</h4>
+        <div class="seg"><button>Browse</button><button class="on">Select</button></div>
+        <button class="act" id="addbtn">＋ Add a blank page after page 12</button>
+        <div class="thumbs">
+          <div class="thumb sel"><div class="pg"><i></i></div><div class="n">12</div></div>
+          <div class="thumb blank" id="thumbblank"><div class="pg"></div><div class="n">13 · blank</div></div>
+          <div class="thumb"><div class="pg"><i></i></div><div class="n">14</div></div>
+          <div class="thumb"><div class="pg"><i></i></div><div class="n">15</div></div>
+        </div>
+        <div class="menu" id="menu">
+          <button>Go to page 12</button>
+          <button>Copy this page</button>
+          <button>To the notebook</button>
+          <button>Move it to…</button>
+          <div class="sep"></div>
+          <button class="new" id="menunew">Add a blank page after it <span class="chip">NEW</span></button>
+          <div class="sub">PAPER FOR THE NEW PAGE</div>
+          <div class="papers" id="papers">
+            <button data-p="plain">Plain</button>
+            <button data-p="lined" class="on">Lined</button>
+            <button data-p="dotted">Dotted</button>
+            <button data-p="squared">Squared</button>
+            <button data-p="black">Black</button>
+          </div>
+          <div class="sep"></div>
+          <button class="dim">Delete it…</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card">
+      <h4>Settings · Reading</h4>
+      <p class="sub2">Where the new switch lives — next to “Save by itself”, off by default so originals stay protected.</p>
+      <button class="srow"><span class="lab">Page colour<span class="hint">Day · Sepia · Night · Black</span></span></button>
+      <button class="srow"><span class="lab">Save by itself<span class="hint">Writes changes into the PDF a moment after you make them.</span></span><span class="switch on"></span></button>
+      <button class="srow newrow" id="blanktoggle"><span class="lab">Blank pages in a book<span class="newtag">NEW</span><span class="hint">Allow adding an empty page inside any PDF for your notes. The first time, your copy is saved in Indexium Copies so the original stays untouched.</span></span><span class="switch on"></span></button>
+    </div>
+    <div class="card dlg">
+      <h4>Inserting the blank page — protected by place</h4>
+      <p class="sub2">No file picker: the copy always goes to one known folder.</p>
+      <p>“Anatomy — Chapter 4.pdf” is somebody else’s file, so it is never written to. Your copy is saved with the blank page already after page 12, here:</p>
+      <p style="font-family:ui-monospace,Consolas,monospace;font-size:12px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:8px 11px">~/Documents/Indexium Copies/<br>Anatomy — Chapter 4 (with my blank pages).pdf</p>
+      <div class="chain"><span>Write to temp file</span><em>→</em><span>Check it reads as a PDF, 249 pages</span><em>→</em><span class="done">Put in place in Indexium Copies ✓</span></div>
+      <ul class="locks">
+        <li><b>Place is the permission:</b> pages can only change in notebooks, in Indexium Copies, or in files Indexium saved for you — the engine refuses everywhere else, including this original’s folder.</li>
+        <li><b>One copy per book:</b> Indexium remembers your copy and reopens it next time — no second copy is created.</li>
+        <li><b>Original untouched:</b> its folder, name and dates stay exactly as they were.</li>
+      </ul>
+      <div class="btns"><button class="btn">Cancel</button><button class="btn primary">Add the blank page to my copy</button></div>
+    </div>
+  </div>
+
+  <div class="steps">
+    <div class="step"><b>1</b><p><b>Settings → Reading:</b> turn on “Blank pages in a book” (default off).</p></div>
+    <div class="step"><b>2</b><p><b>Pages panel:</b> right-click a page → “Add a blank page after it”, paper = Plain / Lined / Dotted / Squared / Black.</p></div>
+    <div class="step"><b>3</b><p><b>Protected by place:</b> copies live in Indexium Copies (like notebooks); the engine only changes pages there; your copy is remembered and reopened.</p></div>
+    <div class="step"><b>4</b><p><b>It is just a page:</b> pen, typing and notes work on it; undo in the session, or delete the blank page from your copy later.</p></div>
+  </div>
+</div>
+<p class="foot">Mockup only — follows the existing Pages panel, notebook-folder trust and atomic copy writes (<span style="white-space:nowrap">PageOps.writeSafely</span>) in the Linux app. If “black” is meant literally, it is the Black paper choice above; black pages want light pen colours. Implement after the cursor/pinch/autosave fixes, per the one-feature-per-chat note in <span style="white-space:nowrap">linux/CLAUDE.md</span>.</p>
+
+<script>
+const page=document.getElementById('newpage'),thumb=document.getElementById('thumbblank'),squig=document.getElementById('squiggle');
+document.getElementById('papers').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  document.querySelectorAll('#papers button').forEach(x=>x.classList.toggle('on',x===b));
+  page.className='sheet newpage paper-'+b.dataset.p;
+  thumb.className='thumb '+(b.dataset.p==='black'?'black':'blank');
+  squig.querySelectorAll('path').forEach(p=>p.setAttribute('stroke',b.dataset.p==='black'?'#F2EFE6':'#1C1B19'));
+  squig.querySelectorAll('path')[2].setAttribute('stroke',b.dataset.p==='black'?'#5FD4C4':'#0F766E');
+  flash();
+});
+document.getElementById('blanktoggle').addEventListener('click',function(){
+  this.querySelector('.switch').classList.toggle('on');
+});
+function flash(){page.classList.remove('flash');void page.offsetWidth;page.classList.add('flash');}
+document.getElementById('addbtn').addEventListener('click',flash);
+document.getElementById('menunew').addEventListener('click',flash);
+</script>
+</body>
+</html>

@@ -28,6 +28,22 @@ class LibraryTest : EngineTest() {
 		assertEquals("Law", again.subjectOf(Book("/x/Contracts and torts.pdf")))
 	}
 
+	@Test fun remembersTheCopyOfABook() {
+		val l = library()
+		val book = l.add(canary)
+		val copy = File(folder, "copies/book (with my blank pages).pdf").apply { parentFile.mkdirs(); writeBytes(canary.readBytes()) }
+		l.marks.add(Mark(book.path, 0, RectF(1f, 2f, 3f, 4f), "/nb.pdf", 5, 6f))
+		l.marks.add(Mark(book.path, 2, RectF(1f, 2f, 3f, 4f), "/nb.pdf", 7, 8f))
+		l.setCopyOf(canary, copy)
+		l.copyMarks(canary, copy, 0)
+		l.save()
+		val again = library()
+		assertEquals(copy.canonicalPath, again.find(canary)?.copy)
+		assertEquals(copy.canonicalPath, again.copyOf(canary)?.canonicalPath)
+		assertEquals(listOf(0, 3), again.marks.map { it.page })
+		assertTrue(again.marks.all { it.book == copy.canonicalPath })
+	}
+
 	@Test fun keepsAnUnreadableList() {
 		store.parentFile.mkdirs()
 		store.writeText("{ not json")

@@ -92,6 +92,7 @@ private fun Reading(app: AppState) {
 		// Already-open PDFs follow the switch now, not only after their next change.
 		for (d in app.tabs + listOfNotNull(app.notebook)) d.autosaveNow()
 	}
+	Toggle("Blank pages in a book", "Adds an empty page to any PDF for your notes. The first time, your copy is saved in Indexium Copies so the original stays untouched.", s.blankPages) { s.blankPages = it }
 }
 
 @Composable

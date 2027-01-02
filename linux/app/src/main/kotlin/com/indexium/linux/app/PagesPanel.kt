@@ -129,6 +129,7 @@ fun Pages(app: AppState, doc: DocState) {
 			}
 			if (own && app.copiedPages != null) act("Paste") { app.pastePages(doc, pages.maxOrNull()); chosen.clear() }
 			if (own && pages.isEmpty()) act("Add a page") { app.addPage(doc) }
+			if (!own && !doc.isNotebook && app.settings.blankPages && pages.isEmpty()) act("Add a blank page") { app.addBlankPage(doc) }
 		}
 		Text(if (own) "Drag a page to move it." else "Drag a page to move it. The original stays as it is: you save a new PDF first.", style = MaterialTheme.typography.bodySmall, color = LocalContentColor.current.copy(alpha = 0.6f))
 	}
@@ -211,6 +212,7 @@ private fun Grid(app: AppState, doc: DocState, count: Int) = Box(Modifier.fillMa
 						MenuItem("Copy this page", Icons.COPY) { run { app.copyPages(doc, listOf(i)) } }
 						if (doc !== app.notebook) MenuItem("To the notebook", Icons.NOTEBOOK) { run { app.pagesToNotebook(doc, listOf(i)) } }
 						if (count > 1) MenuItem("Move it to…") { run { askWhere(app, doc, count, listOf(i)) } }
+						if (app.settings.blankPages && !doc.isNotebook && !app.mayArrange(doc)) MenuItem("Add a blank page after it", Icons.PLUS) { run { app.addBlankPage(doc, i) } }
 						if (app.mayArrange(doc)) {
 							MenuItem("Add a page after it", Icons.PLUS) { run { app.addPage(doc, i) } }
 							MenuItem("Paste after it", Icons.PASTE, enabled = app.copiedPages != null) { run { app.pastePages(doc, i) } }

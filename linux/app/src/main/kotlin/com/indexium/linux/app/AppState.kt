@@ -179,6 +179,9 @@ class AppState(val settings: Settings, val library: Library) {
 
 	fun isNotebook(f: File) = f.path.startsWith(File(settings.notebooksFolder).path + "/")
 
+	/** The copies folder: PDFs there are yours to change pages in, like notebooks. */
+	fun isCopy(f: File) = f.path.startsWith(File(Places.copies.path).path + "/")
+
 	fun show(doc: DocState?) {
 		finishTyping()
 		if (doc !== book) { remember(); search.stop() }
@@ -485,6 +488,8 @@ class AppState(val settings: Settings, val library: Library) {
 
 	/** Changes which pages a notebook has: [order] lists the old pages, with -1 for each new one. */
 	fun arrange(nb: DocState, order: List<Int>, show: Int?, then: () -> Unit = {}, start: PdfEngine.(done: (String?) -> Unit) -> Unit) {
+		// The rule itself, not only hidden menus: pages change only in notebooks, your copies and your own PDFs.
+		if (!mayArrange(nb)) { say("Pages can only change in a notebook or in your copy"); return }
 		finishTyping()
 		nb.editPages(show, start) { library.notebookArranged(nb.file, order); library.bookArranged(nb.file, order); saveLibrary(); then() }
 	}
@@ -496,6 +501,51 @@ class AppState(val settings: Settings, val library: Library) {
 		arrange(nb, all.take(after + 1) + -1 + all.drop(after + 1), after + 1, then) { addPage(after, settings.paper, it) }
 	}
 
+	/** Adds one empty page after [after] for notes. In an original the page goes into your copy in Indexium Copies, made on the first such add. */
+	fun addBlankPage(nb: DocState, after: Int = nb.currentPage, then: () -> Unit = {}) {
+		if (!settings.blankPages) { say("Turn on “Blank pages in a book” in Settings, Reading, first"); return }
+		if (nb.isNotebook || mayArrange(nb)) { addPage(nb, after, then); return }
+		finishTyping()
+		fun inCopy(copy: File, fresh: Boolean) {
+			open(copy, after + 1)
+			val madeDoc = tabs.firstOrNull { it.file == (try { copy.canonicalFile } catch (_: IOException) { copy.absoluteFile }) } ?: return
+			madeDoc.onReady {
+				addPage(madeDoc, after) {
+					if (fresh) {
+						library.copyMarks(nb.file, copy, after)
+						library.find(copy)?.let { it.notebook = library.find(nb.file)?.notebook.orEmpty() }
+						saveLibrary()
+					}
+					then()
+				}
+			}
+		}
+		library.copyOf(nb.file)?.takeIf { isCopy(it) || library.isMade(it) }?.let { inCopy(it, false); return }
+		val folder = Places.copies
+		val dest = freeCopyFile(folder, nb)
+		dialog = Dialog.Confirm("Add a blank page to your copy?", "“${nb.title}” is an original, so its pages stay as they are. Your copy will be saved in ${folder.path} with a blank page after page ${after + 1}, and opened.", "Add the blank page to my copy") {
+			val e = nb.engine
+			if (e == null) { say("This PDF is not open"); return@Confirm }
+			fun convert() {
+				e.saveCopy(dest) { error ->
+					if (error != null) say("Not saved: $error")
+					else {
+						library.setMade(dest); library.setCopyOf(nb.file, dest); saveLibrary()
+						inCopy(dest, true)
+					}
+				}
+			}
+			if (nb.dirty || e.pendingEdits) nb.save { if (it == null) convert() else say("Not saved: $it") } else convert()
+		}
+	}
+
+	/** A name in Indexium Copies that is not taken, for the copy of [nb]. */
+	private fun freeCopyFile(folder: File, nb: DocState): File {
+		folder.mkdirs()
+		val stem = nb.file.nameWithoutExtension + " (with my blank pages)"
+		return generateSequence(1) { it + 1 }.map { File(folder, if (it == 1) "$stem.pdf" else "$stem $it.pdf") }.first { !it.exists() }
+	}
+
 	fun deletePages(nb: DocState, pages: List<Int>, then: () -> Unit = {}) {
 		val left = pagesOf(nb) - pages.toSet()
 		if (left.isEmpty()) { say("At least one page has to stay"); return }
@@ -505,8 +555,8 @@ class AppState(val settings: Settings, val library: Library) {
 		}
 	}
 
-	/** Notebooks and PDFs made with Indexium may have their pages changed. Every other PDF is somebody's original. */
-	fun mayArrange(doc: DocState) = doc.isNotebook || library.isMade(doc.file)
+	/** Notebooks, copies in Indexium Copies and PDFs made with Indexium may have their pages changed. Every other PDF is somebody's original. */
+	fun mayArrange(doc: DocState) = doc.isNotebook || isCopy(doc.file) || library.isMade(doc.file)
 
 	/** Moves [pages] to the place of page [target]: in the file itself when it is the user's own, otherwise in a new PDF. */
 	fun movePages(doc: DocState, pages: List<Int>, target: Int) {

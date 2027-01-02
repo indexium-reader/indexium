@@ -28,6 +28,8 @@ class Book(val path: String) {
 	var colour = -1
 	/** The notebook its notes go to. */
 	var notebook = ""
+	/** Your copy of this book, made when a blank page was added to it; empty until then. */
+	var copy = ""
 	/** The name shown instead of the file's. */
 	var title = ""
 	/** Hides the margins: found by itself, or [cropOdd] and [cropEven] set by hand ("left,top,right,bottom" as parts of the page). */
@@ -43,7 +45,7 @@ class Book(val path: String) {
 
 	internal fun json() = JSONObject().put("path", path).put("page", page).put("pages", pages).put("opened", opened).put("added", added)
 		.put("fav", favourite).put("finished", finished).put("subject", subject).put("words", words)
-		.put("layout", layout).put("colour", colour).put("notebook", notebook)
+		.put("layout", layout).put("colour", colour).put("notebook", notebook).put("copy", copy)
 		.put("title", title).put("crop", crop).put("cropOdd", cropOdd).put("cropEven", cropEven)
 
 	internal companion object {
@@ -51,7 +53,7 @@ class Book(val path: String) {
 			page = o.optInt("page"); pages = o.optInt("pages"); opened = o.optLong("opened"); added = o.optLong("added")
 			favourite = o.optBoolean("fav"); finished = o.optBoolean("finished"); subject = o.optString("subject")
 			words = if (o.has("words")) o.getString("words") else null
-			layout = o.optInt("layout", -1); colour = o.optInt("colour", -1); notebook = o.optString("notebook")
+			layout = o.optInt("layout", -1); colour = o.optInt("colour", -1); notebook = o.optString("notebook"); copy = o.optString("copy")
 			title = o.optString("title"); crop = o.optBoolean("crop"); cropOdd = o.optString("cropOdd"); cropEven = o.optString("cropEven")
 		}
 	}
@@ -208,6 +210,19 @@ class Library(private val file: File, private val covers: File) {
 
 	fun isMade(f: File) = key(f) in made
 	fun setMade(f: File) { made.add(key(f)) }
+
+	/** Remembers the copy made from [from] when a blank page was added to it. */
+	fun setCopyOf(from: File, to: File) { find(from)?.let { it.copy = key(to) } }
+
+	/** The copy remembered for [from], when it is still there. */
+	fun copyOf(from: File): File? = find(from)?.copy?.let(::File)?.takeIf { it.isFile }
+
+	/** Follows notes taken from [from] into its copy [to], where one page was added after [after] in [to]. */
+	fun copyMarks(from: File, to: File, after: Int) {
+		val a = key(from); val b = key(to)
+		val moved = marks.map { m -> if (m.book != a) m else Mark(b, if (m.page > after) m.page + 1 else m.page, m.rect, m.notebook, m.notebookPage, m.y) }
+		marks.clear(); marks.addAll(moved)
+	}
 
 	/** After the pages of a book were put in another [order]. */
 	fun bookArranged(f: File, order: List<Int>) {
