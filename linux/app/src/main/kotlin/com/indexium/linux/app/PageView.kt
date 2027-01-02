@@ -95,7 +95,7 @@ private val dotCursor: Cursor by lazy {
 		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
 		val ring = size * 0.72f
 		val at = (size - ring) / 2f
-		g.color = AwtColor(0xFF1C1B19)
+		g.color = AwtColor(0xFF1C1B19.toInt())
 		g.fillOval(at.roundToInt(), at.roundToInt(), ring.roundToInt(), ring.roundToInt())
 		val inner = ring - maxOf(2f, size * 0.08f)
 		val inAt = (size - inner) / 2f
@@ -103,7 +103,7 @@ private val dotCursor: Cursor by lazy {
 		g.fillOval(inAt.roundToInt(), inAt.roundToInt(), inner.roundToInt(), inner.roundToInt())
 		val dot = size * 0.34f
 		val dotAt = (size - dot) / 2f
-		g.color = AwtColor(0xFF1C1B19)
+		g.color = AwtColor(0xFF1C1B19.toInt())
 		g.fillOval(dotAt.roundToInt(), dotAt.roundToInt(), dot.roundToInt(), dot.roundToInt())
 		g.dispose()
 		Toolkit.getDefaultToolkit().createCustomCursor(image, Point(size / 2, size / 2), "Pen")
