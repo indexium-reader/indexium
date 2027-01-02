@@ -540,7 +540,12 @@ class DocState(val file: File, private val settings: Settings, val isNotebook: B
 		count.restart()
 		changes++
 		dirty = true
-		if (settings.autosave || isNotebook) autosave.restart()
+		autosaveNow()
+	}
+
+	/** Makes the autosave timer match the setting now: starts it for unsaved work, or stops it. */
+	fun autosaveNow() {
+		if (dirty && (settings.autosave || isNotebook)) autosave.restart() else autosave.stop()
 	}
 
 	/** Leaves notes out of the pictures while they are being edited on the page, or none. */

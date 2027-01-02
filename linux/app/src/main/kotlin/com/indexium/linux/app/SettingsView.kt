@@ -87,7 +87,11 @@ private fun Reading(app: AppState) {
 	Pick("Page colour", PageColour.entries, s.pageColour, PageColour::label) { app.usualLook { s.pageColour = it } }
 	Toggle("Night pages in a dark window", "When the window is dark, day pages are shown as night pages.", s.pagesFollowTheme) { app.usualLook { s.pagesFollowTheme = it } }
 	Pick("Page layout", Layout.entries, s.layout, Layout::label) { app.usualLayout(it) }
-	Toggle("Save by itself", "Writes changes into the PDF a moment after you make them. Notebooks always do.", s.autosave) { s.autosave = it }
+	Toggle("Save by itself", "Writes changes into the PDF a moment after you make them. Notebooks always do.", s.autosave) { on ->
+		s.autosave = on
+		// Already-open PDFs follow the switch now, not only after their next change.
+		for (d in app.tabs + listOfNotNull(app.notebook)) d.autosaveNow()
+	}
 }
 
 @Composable

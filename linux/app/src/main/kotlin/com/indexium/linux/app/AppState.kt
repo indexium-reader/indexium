@@ -302,7 +302,7 @@ class AppState(val settings: Settings, val library: Library) {
 			if (error == null) then()
 			else dialog = Dialog.Confirm("“${doc.title}” could not be saved", "$error\n\nCancel and use “Save a copy” to keep your changes.", "Close without saving") { lose() }
 		}
-		if (doc.dirty && !settings.autosave && !doc.isNotebook)
+		if ((doc.dirty || doc.engine?.pendingEdits == true) && !settings.autosave && !doc.isNotebook)
 			dialog = Dialog.Confirm("Save the changes to “${doc.title}”?", "They will be written into the PDF.", "Save", other = "Don't save" to ::lose) { save() }
 		else save()
 	}

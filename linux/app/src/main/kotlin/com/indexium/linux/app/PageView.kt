@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.v2.ScrollbarAdapter
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -32,8 +36,11 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -47,7 +54,12 @@ import androidx.compose.ui.unit.IntSize
 import com.indexium.linux.core.Art
 import com.indexium.linux.core.Hits
 import com.indexium.linux.core.PageLayout
+import java.awt.Color as AwtColor
 import java.awt.Cursor
+import java.awt.Point
+import java.awt.RenderingHints
+import java.awt.Toolkit
+import java.awt.image.BufferedImage
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -70,13 +82,44 @@ private fun invert(ink: Float, paper: Float): ColorFilter {
 	return ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(k, 0f, 0f, 0f, ink, 0f, k, 0f, 0f, ink, 0f, 0f, k, 0f, ink, 0f, 0f, 0f, 1f, 0f)))
 }
 
+/**
+ * The pen tip as a small dot, instead of the crosshair: white-ringed and dark-centred, so it shows
+ * on light and dark pages alike. Falls back to the crosshair where no custom cursor can be made.
+ */
+private val dotCursor: Cursor by lazy {
+	try {
+		val best = Toolkit.getDefaultToolkit().getBestCursorSize(32, 32)
+		val size = maxOf(best.width, best.height).coerceAtLeast(16)
+		val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+		val g = image.createGraphics()
+		g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+		val ring = size * 0.72f
+		val at = (size - ring) / 2f
+		g.color = AwtColor(0xFF1C1B19)
+		g.fillOval(at.roundToInt(), at.roundToInt(), ring.roundToInt(), ring.roundToInt())
+		val inner = ring - maxOf(2f, size * 0.08f)
+		val inAt = (size - inner) / 2f
+		g.color = AwtColor.WHITE
+		g.fillOval(inAt.roundToInt(), inAt.roundToInt(), inner.roundToInt(), inner.roundToInt())
+		val dot = size * 0.34f
+		val dotAt = (size - dot) / 2f
+		g.color = AwtColor(0xFF1C1B19)
+		g.fillOval(dotAt.roundToInt(), dotAt.roundToInt(), dot.roundToInt(), dot.roundToInt())
+		g.dispose()
+		Toolkit.getDefaultToolkit().createCustomCursor(image, Point(size / 2, size / 2), "Pen")
+	} catch (_: Throwable) {
+		Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR)
+	}
+}
+
 private val ACCENT = Color(0xFF0F9E92)
 private val SELECT = Color(0x553584E4)
 private val FOUND = Color(0x55FF9500)
 
 /**
- * The pages of one PDF. The wheel scrolls, Ctrl+wheel zooms at the pointer, the middle button drags
- * the page, and the left button does what the tool in hand does. [over] is drawn on top.
+ * The pages of one PDF. The wheel scrolls, Ctrl+wheel (or a trackpad pinch) zooms at the pointer,
+ * two fingers pinch to zoom, the middle button drags the page, and the left button does what the
+ * tool in hand does. [over] is drawn on top.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -84,19 +127,32 @@ fun PageView(doc: DocState, app: AppState, modifier: Modifier = Modifier, over: 
 	val density = LocalDensity.current.density
 	app.density = density
 	val gestures = remember(doc) { Gestures(doc, app) }
-	val cursor = when (app.tools.tool) { Tool.SELECT -> Cursor.DEFAULT_CURSOR; Tool.MARK, Tool.TYPE -> Cursor.TEXT_CURSOR; else -> Cursor.CROSSHAIR_CURSOR }
+	// Two fingers on the page pinch to zoom; the first finger alone still draws or pans.
+	var pinching by remember(doc) { mutableStateOf(false) }
+	var pinchDistance by remember(doc) { mutableFloatStateOf(0f) }
+	var pinchCentre by remember(doc) { mutableStateOf(Offset.Zero) }
+	fun touches(e: PointerEvent) = e.changes.filter { it.pressed && it.type == PointerType.Touch }
+	fun pair(t: List<PointerInputChange>): Pair<Float, Offset>? =
+		if (t.size < 2) null else (t[0].position - t[1].position).getDistance() to (t[0].position + t[1].position) / 2f
+	val cursor = when (app.tools.tool) {
+		Tool.SELECT -> Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR)
+		Tool.MARK, Tool.TYPE -> Cursor.getPredefinedCursor(Cursor.TEXT_CURSOR)
+		Tool.PEN, Tool.MARKER, Tool.ERASER -> dotCursor
+		else -> Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR)
+	}
 	Box(
 		modifier.clipToBounds().onSizeChanged { doc.resized(Size(it.width.toFloat(), it.height.toFloat()), density) }
 			.onGloballyPositioned { doc.inWindow = it.boundsInWindow() }
 	) {
 		Canvas(
-			Modifier.fillMaxSize().pointerHoverIcon(PointerIcon(Cursor.getPredefinedCursor(cursor)))
+			Modifier.fillMaxSize().pointerHoverIcon(PointerIcon(cursor))
 				.onPointerEvent(PointerEventType.Scroll) { e ->
 					val change = e.changes.first()
 					val d = change.scrollDelta
 					val step = 60f * density
 					when {
-						e.keyboardModifiers.isCtrlPressed -> doc.zoomBy(1.15f.pow(-d.y), change.position)
+						// Trackpads send a pinch as Ctrl+scroll; clamping keeps one wild tick from jumping the zoom.
+						e.keyboardModifiers.isCtrlPressed -> doc.zoomBy(1.15f.pow(-d.y).coerceIn(0.75f, 1.34f), change.position)
 						e.keyboardModifiers.isShiftPressed && d.x == 0f -> doc.scrollBy(d.y * step, 0f)
 						else -> doc.scrollBy(d.x * step, d.y * step)
 					}
@@ -105,19 +161,45 @@ fun PageView(doc: DocState, app: AppState, modifier: Modifier = Modifier, over: 
 				.onPointerEvent(PointerEventType.Press) { e ->
 					app.finishTyping()
 					app.focus(doc)
-					if (e.button == PointerButton.Primary || e.button == PointerButton.Tertiary || e.button == null)
+					val t = touches(e)
+					if (t.size >= 2) {
+						// A second finger turns whatever started into a pinch; nothing is committed.
+						pinching = true
+						gestures.cancel()
+						pair(t)?.let { (dist, centre) -> pinchDistance = dist; pinchCentre = centre }
+						t.forEach { it.consume() }
+					} else if (!pinching && (e.button == PointerButton.Primary || e.button == PointerButton.Tertiary || e.button == null))
 						gestures.press(e.changes.first().position + Pen.rest, e.button == PointerButton.Tertiary || app.spaceHeld, e.keyboardModifiers.isShiftPressed)
-					else if (e.button == PointerButton.Secondary) gestures.menu(e.changes.first().position)
+					else if (!pinching && e.button == PointerButton.Secondary) gestures.menu(e.changes.first().position)
 				}
 				.onPointerEvent(PointerEventType.Move) { e ->
-					val c = e.changes.first()
-					if (c.pressed) {
-						// A fast pen gives several points at once.
-						c.historical.forEach { gestures.move(it.position) }
-						gestures.move(c.position + Pen.rest)
+					if (pinching) {
+						val t = touches(e)
+						pair(t)?.let { (dist, centre) ->
+							if (pinchDistance > 0f && dist > 0f) {
+								doc.zoomBy(dist / pinchDistance, centre)
+								val d = centre - pinchCentre
+								if (d.x != 0f || d.y != 0f) doc.scrollBy(-d.x, -d.y)
+							}
+							pinchDistance = dist; pinchCentre = centre
+						}
+						t.forEach { it.consume() }
+					} else {
+						val c = e.changes.first()
+						if (c.pressed) {
+							// A fast pen gives several points at once.
+							c.historical.forEach { gestures.move(it.position) }
+							gestures.move(c.position + Pen.rest)
+						}
 					}
 				}
-				.onPointerEvent(PointerEventType.Release) { gestures.release(it.changes.first().position + Pen.rest) }
+				.onPointerEvent(PointerEventType.Release) { e ->
+					if (pinching) {
+						// The finger still down after a pinch must not start drawing on its own.
+						if (touches(e).size < 2) { pinching = false; pinchDistance = 0f; gestures.cancel() }
+						e.changes.forEach { it.consume() }
+					} else gestures.release(e.changes.first().position + Pen.rest)
+				}
 		) {
 			val l = doc.layout ?: return@Canvas
 			val scroll = doc.scroll

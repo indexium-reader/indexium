@@ -112,7 +112,7 @@ fun PreviewWindow(app: AppState) {
 			Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.82f))
 				// The second click of a double click must not close what the first one opened.
 				.pointerInput(p) { detectTapGestures { if (System.currentTimeMillis() - since > 500) close() } }
-				.onPointerEvent(PointerEventType.Scroll) { e -> zoom(1.15f.pow(-e.changes.first().scrollDelta.y)) },
+				.onPointerEvent(PointerEventType.Scroll) { e -> zoom(1.15f.pow(-e.changes.first().scrollDelta.y).coerceIn(0.75f, 1.34f)) },
 			Alignment.Center
 		) {
 			val im = p.pictures[at].image
